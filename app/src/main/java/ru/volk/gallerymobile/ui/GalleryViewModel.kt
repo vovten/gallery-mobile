@@ -170,16 +170,22 @@ class GalleryViewModel : ViewModel() {
     /** Папка: повторный тап по той же снимает фильтр. */
     fun toggleDir(path: String) {
         val next = if (state.dir == path) "" else path
-        state = state.copy(dir = next, year = null, month = null)
+        setDir(next)
+    }
+
+    /** Перейти в папку (пустой path — корень) — как клик по `.folder` в вебе. */
+    fun setDir(path: String) {
+        // без изменений фильтра — не дёргаем сервер
+        if (state.dir == path && state.year == null && state.month == null) return
+        state = state.copy(dir = path, year = null, month = null)
         reloadFacets()
         refresh(reset = true)
     }
 
-    fun clearDir() {
-        if (state.dir.isEmpty()) return
-        state = state.copy(dir = "", year = null, month = null)
-        reloadFacets()
-        refresh(reset = true)
+    /** Подняться на уровень выше. */
+    fun goUp() {
+        val idx = state.dir.lastIndexOf('/')
+        setDir(if (idx > 0) state.dir.substring(0, idx) else "")
     }
 
     /** Год: повторный тап снимает фильтр и месяцы. */
@@ -225,7 +231,8 @@ class GalleryViewModel : ViewModel() {
             val tl = withContext(Dispatchers.IO) {
                 r.timeline(dir = state.dir.ifBlank { null }, q = state.query.ifBlank { null })
             }
-            val fd = withContext(Dispatchers.IO) { r.folders(null) }
+            // как в вебе: список папок — это дети текущей папки (`?parent=`)
+            val fd = withContext(Dispatchers.IO) { r.folders(state.dir.ifBlank { null }) }
             val al = withContext(Dispatchers.IO) { r.albums() }
             timeline = tl
             timelineTotal = tl.sumOf { it.count }

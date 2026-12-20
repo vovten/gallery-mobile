@@ -57,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +75,7 @@ import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import ru.volk.gallerymobile.data.Album
 import ru.volk.gallerymobile.data.ApiFactory
+import ru.volk.gallerymobile.data.Folder
 import ru.volk.gallerymobile.data.MonthEntry
 import ru.volk.gallerymobile.data.Photo
 import ru.volk.gallerymobile.data.ShareResponse
@@ -107,6 +109,8 @@ fun AppRoot(viewModel: GalleryViewModel) {
 
     // ---- строка поиска: живёт в шапке, как #searchForm в веб-версии
     var searchText by remember { mutableStateOf("") }
+    // ---- папки скрыты по умолчанию, раскрываются кнопкой 📁 — как body.folders-collapsed
+    var foldersOpen by rememberSaveable { mutableStateOf(false) }
     val voiceLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -162,7 +166,9 @@ fun AppRoot(viewModel: GalleryViewModel) {
                             }
                         },
                         onOpen = { viewing = it },
-                        onLoadMore = { viewModel.loadMore() }
+                        onLoadMore = { viewModel.loadMore() },
+                        foldersOpen = foldersOpen,
+                        onToggleFolders = { foldersOpen = !foldersOpen }
                     )
 
                     Tab.ALBUMS -> AlbumsTab(
@@ -255,7 +261,9 @@ private fun PhotosTab(
     onSearchText: (String) -> Unit,
     onVoice: () -> Unit,
     onOpen: (Photo) -> Unit,
-    onLoadMore: () -> Unit
+    onLoadMore: () -> Unit,
+    foldersOpen: Boolean,
+    onToggleFolders: () -> Unit
 ) {
     val gridState = rememberLazyGridState()
 
@@ -278,6 +286,9 @@ private fun PhotosTab(
                     hidden = state.query.isNotEmpty(), // в поиске сервер сам решает порядок
                     onPick = { viewModel.setSort(it) }
                 )
+                Spacer(Modifier.width(7.dp))
+                // кнопка 📁 — прячет/показывает окно папок, как .foldersBtn в вебе
+                FoldersToggle(open = foldersOpen, onClick = onToggleFolders)
                 Spacer(Modifier.weight(1f))
                 Icon(
                     Icons.Filled.Refresh,
@@ -346,12 +357,23 @@ private fun PhotosTab(
             )
         }
 
+        // ---------------- окно папок (.folderbar) — раскрывается кнопкой 📁
+        if (foldersOpen) {
+            FolderPanel(
+                dir = state.dir,
+                folders = viewModel.folders,
+                onUp = { viewModel.goUp() },
+                onSelf = { viewModel.setDir(state.dir) },
+                onPick = { path -> viewModel.setDir(path) }
+            )
+        }
+
         // ---------------- фильтр дат: прибит к верху, не уезжает с фото
         val selectedYear = state.year
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = 340.dp)
+                .heightIn(max = if (foldersOpen) 300.dp else 340.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(start = 12.dp, end = 12.dp)
         ) {
@@ -360,8 +382,8 @@ private fun PhotosTab(
                     dir = state.dir,
                     year = state.year,
                     month = state.month,
-                    onRoot = { viewModel.clearDir(); viewModel.clearYear() },
-                    onClearDir = { viewModel.clearDir() },
+                    onRoot = { viewModel.setDir("") },
+                    onClearDir = { viewModel.setDir("") },
                     onClearYear = { viewModel.clearYear() },
                     onClearMonth = { viewModel.clearMonth() }
                 )
@@ -401,20 +423,8 @@ private fun PhotosTab(
                 Spacer(Modifier.height(7.dp))
             }
 
-            // папки
-            if (state.query.isEmpty() && viewModel.folders.isNotEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    items(viewModel.folders) { f ->
-                        Chip(
-                            "📁 ${f.name} · ${fmtNum(f.count)}",
-                            state.dir == f.path
-                        ) { viewModel.toggleDir(f.path) }
-                    }
-                }
-                Spacer(Modifier.height(6.dp))
-            }
-
-            if (gridStatusText(state) != null) StatusBar(state, onClearDir = { viewModel.clearDir() })
+            // папки-чипы убраны: папки живут в отдельном окне (.folderbar)
+            if (gridStatusText(state) != null) StatusBar(state, onClearDir = { viewModel.setDir("") })
         }
 
         // ---------------- только фотографии скроллятся
@@ -570,6 +580,137 @@ private fun SortMenu(current: String, hidden: Boolean, onPick: (String) -> Unit)
                     }
                 )
             }
+        }
+    }
+}
+
+/** Кнопка 📁 в тулбаре — как `.foldersBtn`: раскрыто — акцентная, стрелка вниз. */
+@Composable
+private fun FoldersToggle(open: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(WebColors.Panel2)
+            .border(
+                1.dp,
+                if (open) WebColors.Accent else WebColors.Line,
+                RoundedCornerShape(9.dp)
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 9.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("📁", fontSize = 14.sp)
+        Spacer(Modifier.width(3.dp))
+        Text(
+            if (open) "▾" else "▸",
+            color = if (open) WebColors.Accent else WebColors.Muted,
+            fontSize = 12.sp
+        )
+    }
+}
+
+/**
+ * Окно папок — как `.folderbar` в вебе: отдельная панель под тулбаром,
+ * две колонки, СВОЯ вертикальная прокрутка, «↰ Наверх» при заходе внутрь.
+ * Скрывается целиком кнопкой 📁 (body.folders-collapsed).
+ */
+@Composable
+private fun FolderPanel(
+    dir: String,
+    folders: List<Folder>,
+    onUp: () -> Unit,
+    onSelf: () -> Unit,
+    onPick: (String) -> Unit
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(WebColors.Panel)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                // как `.folderbar__list { max-height: 96px }` на телефоне
+                .heightIn(max = 150.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            val items = buildList<FolderRow> {
+                if (dir.isNotBlank()) {
+                    add(FolderRow("↰", "Наверх", null, false) { onUp() })
+                    add(FolderRow("📁", "Вся папка", null, true) { onSelf() })
+                }
+                folders.forEach { f ->
+                    add(FolderRow("📁", f.name, f.count, false) { onPick(f.path) })
+                }
+            }
+            // две колонки, как в вебе на телефоне (flex-wrap)
+            items.chunked(2).forEach { pair ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    pair.forEach { item ->
+                        FolderItem(item, Modifier.weight(1f))
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            if (items.isEmpty()) {
+                Text(
+                    "Нет папок с фото",
+                    color = WebColors.Muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+private class FolderRow(
+    val icon: String,
+    val name: String,
+    val count: Int?,
+    val self: Boolean,
+    val onClick: () -> Unit
+)
+
+/** Строка папки — как `.folder`: иконка, имя с ellipsis, счётчик справа. */
+@Composable
+private fun FolderItem(item: FolderRow, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (item.self) WebColors.AccentSoft else WebColors.Panel2)
+            .border(
+                1.dp,
+                if (item.self) WebColors.Accent.copy(alpha = 0.45f) else WebColors.Line,
+                RoundedCornerShape(9.dp)
+            )
+            .clickable { item.onClick() }
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(item.icon, fontSize = 12.sp, color = WebColors.Muted)
+        Spacer(Modifier.width(7.dp))
+        Text(
+            item.name,
+            color = when {
+                item.self -> WebColors.AccentText
+                item.icon == "↰" -> WebColors.Muted
+                else -> WebColors.Text
+            },
+            fontSize = 12.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        item.count?.let {
+            Spacer(Modifier.width(6.dp))
+            Text(fmtNum(it), color = WebColors.Muted, fontSize = 11.5.sp)
         }
     }
 }
