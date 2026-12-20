@@ -270,19 +270,12 @@ private fun PhotosTab(
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Все фото",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f)
-                )
                 SortMenu(
                     current = state.sort,
                     hidden = state.query.isNotEmpty(), // в поиске сервер сам решает порядок
                     onPick = { viewModel.setSort(it) }
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.weight(1f))
                 Icon(
                     Icons.Filled.Refresh,
                     contentDescription = "Обновить",
@@ -342,6 +335,17 @@ private fun PhotosTab(
                 })
             )
         }
+
+        // ---------------- хлебные крошки: Все фото › папка · год › месяц (как .crumbs)
+        Crumbs(
+            dir = state.dir,
+            year = state.year,
+            month = state.month,
+            onRoot = { viewModel.clearDir(); viewModel.clearYear() },
+            onClearDir = { viewModel.clearDir() },
+            onClearYear = { viewModel.clearYear() },
+            onClearMonth = { viewModel.clearMonth() }
+        )
 
         // ---------------- полоса лет (как .timeline в вебе: карточки с подписью и счётчиком)
         if (viewModel.timeline.isNotEmpty() && state.query.isEmpty()) {
@@ -425,6 +429,69 @@ private fun PhotosTab(
             }
         }
     }
+}
+
+/** Хлебные крошки — как `renderCrumbs()` в вебе: Все фото › <папка> · <год> › <месяц> */
+@Composable
+private fun Crumbs(
+    dir: String,
+    year: Int?,
+    month: Int?,
+    onRoot: () -> Unit,
+    onClearDir: () -> Unit,
+    onClearYear: () -> Unit,
+    onClearMonth: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        CrumbLink("Все фото", bold = dir.isBlank() && year == null) {
+            onRoot()
+        }
+        if (dir.isNotBlank()) {
+            CrumbSep("›")
+            CrumbLink(dir.trimEnd('/').substringAfterLast('/'), bold = true) { onClearDir() }
+        }
+        if (year != null) {
+            CrumbSep("·")
+            CrumbLink(year.toString(), bold = month == null) { onClearYear() }
+            if (month != null) {
+                CrumbSep("›")
+                CrumbLink(MONTHS.getOrElse(month - 1) { month.toString() }, bold = true) {
+                    onClearMonth()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CrumbLink(text: String, bold: Boolean, onClick: () -> Unit) {
+    Text(
+        text,
+        color = if (bold) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 13.sp,
+        fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 6.dp, vertical = 4.dp)
+    )
+}
+
+@Composable
+private fun CrumbSep(s: String) {
+    Text(
+        s,
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        fontSize = 13.sp,
+        modifier = Modifier.padding(horizontal = 2.dp)
+    )
 }
 
 /** Сортировка — как `<select id="sort">` в вебе; в поиске прячется. */
