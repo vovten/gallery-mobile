@@ -332,7 +332,7 @@ private fun PhotosTab(
         if (viewModel.timeline.isNotEmpty() && state.query.isEmpty()) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 item {
                     YearCard(
@@ -397,7 +397,7 @@ private fun PhotosTab(
             }
 
             else -> LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 108.dp),
+                columns = GridCells.Adaptive(minSize = 110.dp),
                 state = gridState,
                 contentPadding = PaddingValues(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -425,7 +425,7 @@ private fun YearCard(label: String, count: Int, active: Boolean, onClick: () -> 
             .background(bg)
             .border(1.dp, line, RoundedCornerShape(9.dp))
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .padding(horizontal = 11.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
@@ -463,9 +463,9 @@ private fun MonthGrid(
             .padding(horizontal = 12.dp)
             .padding(bottom = 8.dp)
     ) {
-        // как в вебе: grid-template-columns repeat(auto-fill, minmax(128px, 1fr))
+        // как в вебе на узком экране: minmax(104px), gap 6
         val gap = 6.dp
-        val cols = (((maxWidth + gap) / (128.dp + gap)).toInt()).coerceIn(2, 4)
+        val cols = (((maxWidth + gap) / (104.dp + gap)).toInt()).coerceIn(2, 4)
 
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             all.chunked(cols).forEach { row ->
@@ -520,7 +520,7 @@ private fun MonthCard(
             .background(bg)
             .border(1.dp, line, RoundedCornerShape(9.dp))
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
