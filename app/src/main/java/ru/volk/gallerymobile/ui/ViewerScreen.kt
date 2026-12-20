@@ -3,8 +3,11 @@ package ru.volk.gallerymobile.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,10 +35,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -86,8 +91,7 @@ fun ViewerScreen(
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             ZoomableImage(
                 photo = list[page],
-                onClick = { showInfo = !showInfo },
-                onZoomChanged = { /* зарезервировано */ }
+                onTap = { showInfo = !showInfo }
             )
         }
 
@@ -182,13 +186,11 @@ fun ViewerScreen(
 @Composable
 private fun ZoomableImage(
     photo: Photo,
-    onClick: () -> Unit,
-    onZoomChanged: (Float) -> Unit
+    onTap: () -> Unit
 ) {
     val context = LocalContext.current
-    var scale by remember(photo.id) { mutableFloatStateOf(1f) }
-    var offsetX by remember(photo.id) { mutableFloatStateOf(0f) }
-    var offsetY by remember(photo.id) { mutableFloatStateOf(0f) }
+    val scaleState = remember(photo.id) { mutableFloatStateOf(1f) }
+    val offsetState = remember(photo.id) { mutableStateOf(Offset.Zero) }
     var loading by remember(photo.id) { mutableStateOf(true) }
 
     val src = ApiFactory.absolute(context, photo.full ?: photo.thumb)
@@ -197,24 +199,50 @@ private fun ZoomableImage(
         Modifier
             .fillMaxSize()
             .pointerInput(photo.id) {
-                detectTapGestures(onTap = { onClick() })
-            }
-            .pointerInput(photo.id) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    val next = (scale * zoom).coerceIn(1f, 5f)
-                    scale = next
-                    if (next > 1f) {
-                        offsetX += pan.x
-                        offsetY += pan.y
-                    } else {
-                        offsetX = 0f
-                        offsetY = 0f
+                val slop = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    var handled = false   // жест забрали себе (зум/пан)
+                    var moved = 0f
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val pressed = event.changes.count { it.pressed }
+                        if (pressed == 0) break
+
+                        val multi = pressed > 1
+                        // при двух пальцах или уже увеличенном кадре — наш жест
+                        if (multi || scaleState.floatValue > 1f) {
+                            if (multi) {
+                                val z = event.calculateZoom()
+                                scaleState.floatValue = (scaleState.floatValue * z).coerceIn(1f, 5f)
+                            }
+                            if (scaleState.floatValue > 1f) {
+                                offsetState.value += event.calculatePan()
+                            } else {
+                                offsetState.value = Offset.Zero
+                            }
+                            event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            handled = true
+                        } else {
+                            // одиночный палец без зума — не трогаем, свайп уйдёт пагинатору
+                            moved += event.calculatePan().getDistance()
+                        }
                     }
-                    onZoomChanged(next)
+                    // короткий тап без движения: сброс зума либо переключение подписей
+                    if (!handled && moved < slop) {
+                        if (scaleState.floatValue > 1f) {
+                            scaleState.floatValue = 1f
+                            offsetState.value = Offset.Zero
+                        } else {
+                            onTap()
+                        }
+                    }
                 }
             },
         contentAlignment = Alignment.Center
     ) {
+        val scale = scaleState.floatValue
+        val offset = offsetState.value
         if (src != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context).data(src).crossfade(true).build(),
@@ -228,8 +256,8 @@ private fun ZoomableImage(
                     .graphicsLayer(
                         scaleX = scale,
                         scaleY = scale,
-                        translationX = offsetX,
-                        translationY = offsetY
+                        translationX = offset.x,
+                        translationY = offset.y
                     )
             )
         }
