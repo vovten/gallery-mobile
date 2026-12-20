@@ -38,6 +38,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -79,6 +81,13 @@ internal enum class Tab { PHOTOS, ALBUMS, SETTINGS }
 private val MONTHS = listOf(
     "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
     "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
+)
+
+private val SORTS = listOf(
+    "taken_desc" to "Сначала новые",
+    "taken_asc" to "Сначала старые",
+    "name_asc" to "По имени",
+    "size_desc" to "По размеру"
 )
 
 private fun fmtNum(n: Int): String =
@@ -262,12 +271,18 @@ private fun PhotosTab(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Фотографии",
+                    "Все фото",
                     color = MaterialTheme.colorScheme.onSurface,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
+                SortMenu(
+                    current = state.sort,
+                    hidden = state.query.isNotEmpty(), // в поиске сервер сам решает порядок
+                    onPick = { viewModel.setSort(it) }
+                )
+                Spacer(Modifier.width(12.dp))
                 Icon(
                     Icons.Filled.Refresh,
                     contentDescription = "Обновить",
@@ -407,6 +422,47 @@ private fun PhotosTab(
                 items(state.photos, key = { it.id }) { photo ->
                     PhotoTile(photo = photo, onClick = { onOpen(photo) })
                 }
+            }
+        }
+    }
+}
+
+/** Сортировка — как `<select id="sort">` в вебе; в поиске прячется. */
+@Composable
+private fun SortMenu(current: String, hidden: Boolean, onPick: (String) -> Unit) {
+    if (hidden) return
+    var open by remember { mutableStateOf(false) }
+    val label = SORTS.firstOrNull { it.first == current }?.second ?: "Сначала новые"
+
+    Box {
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(9.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .clickable { open = true }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            Spacer(Modifier.width(4.dp))
+            Text("▾", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            SORTS.forEach { (code, name) ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            name,
+                            fontSize = 14.sp,
+                            color = if (code == current) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface
+                        )
+                    },
+                    onClick = {
+                        open = false
+                        onPick(code)
+                    }
+                )
             }
         }
     }
