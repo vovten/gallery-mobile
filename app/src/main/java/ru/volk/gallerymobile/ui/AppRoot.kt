@@ -266,7 +266,7 @@ private fun PhotosTab(
         Column(
             Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
+                .background(WebColors.Bg)
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -279,8 +279,8 @@ private fun PhotosTab(
                 Icon(
                     Icons.Filled.Refresh,
                     contentDescription = "Обновить",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(24.dp).clickable { viewModel.refresh() }
+                    tint = WebColors.Muted,
+                    modifier = Modifier.size(22.dp).clickable { viewModel.refresh() }
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -323,11 +323,18 @@ private fun PhotosTab(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(26.dp),
+                shape = RoundedCornerShape(9.dp), // как `.search__input`
                 colors = TextFieldDefaults.colors(
+                    focusedContainerColor = WebColors.Panel2,
+                    unfocusedContainerColor = WebColors.Panel2,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent
+                    disabledIndicatorColor = Color.Transparent,
+                    focusedTextColor = WebColors.Text,
+                    unfocusedTextColor = WebColors.Text,
+                    cursorColor = WebColors.Accent,
+                    focusedPlaceholderColor = WebColors.Muted,
+                    unfocusedPlaceholderColor = WebColors.Muted
                 ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = {
@@ -336,92 +343,109 @@ private fun PhotosTab(
             )
         }
 
-        // ---------------- хлебные крошки: Все фото › папка · год › месяц (как .crumbs)
-        Crumbs(
-            dir = state.dir,
-            year = state.year,
-            month = state.month,
-            onRoot = { viewModel.clearDir(); viewModel.clearYear() },
-            onClearDir = { viewModel.clearDir() },
-            onClearYear = { viewModel.clearYear() },
-            onClearMonth = { viewModel.clearMonth() }
-        )
-
-        // ---------------- полоса лет (как .timeline в вебе: карточки с подписью и счётчиком)
-        if (viewModel.timeline.isNotEmpty() && state.query.isEmpty()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                item {
-                    YearCard(
-                        label = "Все",
-                        count = viewModel.timelineTotal,
-                        active = state.year == null
-                    ) { viewModel.clearYear() }
-                }
-                items(viewModel.timeline) { y ->
-                    YearCard(
-                        label = y.year.toString(),
-                        count = y.count,
-                        active = state.year == y.year
-                    ) { viewModel.toggleYear(y.year) }
-                }
-            }
-        }
-
-        // ---------------- месяцы выбранного года (как .months в вебе: сетка карточек)
+        // ---------------- фильтр дат: прибит к верху, не уезжает с фото
         val selectedYear = state.year
-        if (selectedYear != null && viewModel.currentMonths.isNotEmpty()) {
-            MonthGrid(
-                year = selectedYear,
-                yearCount = viewModel.timeline.firstOrNull { it.year == selectedYear }?.count ?: 0,
-                months = viewModel.currentMonths,
-                activeMonth = state.month,
-                onAll = { viewModel.clearMonth() },
-                onPick = { viewModel.toggleMonth(it) }
-            )
-        }
-
-        // ---------------- папки
-        if (state.query.isEmpty() && viewModel.folders.isNotEmpty()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(viewModel.folders) { f ->
-                    Chip(
-                        "📁 ${f.name} · ${fmtNum(f.count)}",
-                        state.dir == f.path
-                    ) { viewModel.toggleDir(f.path) }
-                }
-            }
-        }
-
-        // ---------------- статус
-        StatusBar(state, onClearDir = { viewModel.clearDir() })
-
-        when {
-            state.loading && state.photos.isEmpty() -> Center {
-                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-            }
-
-            state.photos.isEmpty() -> Center {
-                Text(
-                    text = state.error ?: "Ничего не найдено",
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = 16.sp,
-                    modifier = Modifier.padding(24.dp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp)
+        ) {
+            Box(Modifier.padding(top = 4.dp, bottom = 7.dp)) {
+                Crumbs(
+                    dir = state.dir,
+                    year = state.year,
+                    month = state.month,
+                    onRoot = { viewModel.clearDir(); viewModel.clearYear() },
+                    onClearDir = { viewModel.clearDir() },
+                    onClearYear = { viewModel.clearYear() },
+                    onClearMonth = { viewModel.clearMonth() }
                 )
             }
 
-            else -> LazyVerticalGrid(
+            // полоса лет (.timeline)
+            if (viewModel.timeline.isNotEmpty() && state.query.isEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    item {
+                        YearCard(
+                            label = "Все",
+                            count = viewModel.timelineTotal,
+                            active = state.year == null
+                        ) { viewModel.clearYear() }
+                    }
+                    items(viewModel.timeline) { y ->
+                        YearCard(
+                            label = y.year.toString(),
+                            count = y.count,
+                            active = state.year == y.year
+                        ) { viewModel.toggleYear(y.year) }
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+            }
+
+            // месяцы выбранного года (.months)
+            if (selectedYear != null && viewModel.currentMonths.isNotEmpty()) {
+                MonthGrid(
+                    year = selectedYear,
+                    yearCount = viewModel.timeline.firstOrNull { it.year == selectedYear }?.count ?: 0,
+                    months = viewModel.currentMonths,
+                    activeMonth = state.month,
+                    onAll = { viewModel.clearMonth() },
+                    onPick = { viewModel.toggleMonth(it) }
+                )
+                Spacer(Modifier.height(7.dp))
+            }
+
+            // папки
+            if (state.query.isEmpty() && viewModel.folders.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    items(viewModel.folders) { f ->
+                        Chip(
+                            "📁 ${f.name} · ${fmtNum(f.count)}",
+                            state.dir == f.path
+                        ) { viewModel.toggleDir(f.path) }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+
+            if (gridStatusText(state) != null) StatusBar(state, onClearDir = { viewModel.clearDir() })
+        }
+
+        // ---------------- только фотографии скроллятся
+        if (state.loading && state.photos.isEmpty()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator(color = WebColors.Accent)
+            }
+        } else if (state.photos.isEmpty()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                Text(
+                    text = state.error ?: "Ничего не найдено",
+                    color = WebColors.Muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(top = 24.dp)
+                )
+            }
+        } else {
+            LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 110.dp),
                 state = gridState,
-                contentPadding = PaddingValues(8.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.fillMaxSize()
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
             ) {
                 items(state.photos, key = { it.id }) { photo ->
                     PhotoTile(photo = photo, onClick = { onOpen(photo) })
@@ -431,7 +455,17 @@ private fun PhotosTab(
     }
 }
 
-/** Хлебные крошки — как `renderCrumbs()` в вебе: Все фото › <папка> · <год> › <месяц> */
+private fun gridStatusText(state: UiState): String? = when {
+    state.error != null -> state.error
+    state.query.isNotEmpty() -> "найдено ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}"
+    state.total > 0 -> "найдено ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}"
+    else -> null
+}
+
+/**
+ * Хлебные крошки — как `.crumbs` в вебе: серый текст, ссылки акцентные,
+ * разделители полупрозрачные, 13 px.
+ */
 @Composable
 private fun Crumbs(
     dir: String,
@@ -443,14 +477,10 @@ private fun Crumbs(
     onClearMonth: () -> Unit
 ) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CrumbLink("Все фото", bold = dir.isBlank() && year == null) {
-            onRoot()
-        }
+        CrumbLink("Все фото", bold = dir.isBlank() && year == null) { onRoot() }
         if (dir.isNotBlank()) {
             CrumbSep("›")
             CrumbLink(dir.trimEnd('/').substringAfterLast('/'), bold = true) { onClearDir() }
@@ -472,15 +502,15 @@ private fun Crumbs(
 private fun CrumbLink(text: String, bold: Boolean, onClick: () -> Unit) {
     Text(
         text,
-        color = if (bold) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (bold) WebColors.AccentText else WebColors.Accent,
         fontSize = 13.sp,
         fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(4.dp))
             .clickable { onClick() }
-            .padding(horizontal = 6.dp, vertical = 4.dp)
+            .padding(horizontal = 2.dp, vertical = 2.dp)
     )
 }
 
@@ -488,9 +518,9 @@ private fun CrumbLink(text: String, bold: Boolean, onClick: () -> Unit) {
 private fun CrumbSep(s: String) {
     Text(
         s,
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        color = WebColors.Muted.copy(alpha = 0.5f),
         fontSize = 13.sp,
-        modifier = Modifier.padding(horizontal = 2.dp)
+        modifier = Modifier.padding(horizontal = 5.dp)
     )
 }
 
@@ -505,24 +535,28 @@ private fun SortMenu(current: String, hidden: Boolean, onPick: (String) -> Unit)
         Row(
             Modifier
                 .clip(RoundedCornerShape(9.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .background(WebColors.Panel2)
+                .border(1.dp, WebColors.Line, RoundedCornerShape(9.dp))
                 .clickable { open = true }
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-            Spacer(Modifier.width(4.dp))
-            Text("▾", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            Text(label, color = WebColors.Text, fontSize = 13.5.sp)
+            Spacer(Modifier.width(6.dp))
+            Text("▾", color = WebColors.Muted, fontSize = 11.sp)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            modifier = Modifier.background(WebColors.Panel2)
+        ) {
             SORTS.forEach { (code, name) ->
                 DropdownMenuItem(
                     text = {
                         Text(
                             name,
                             fontSize = 14.sp,
-                            color = if (code == current) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface
+                            color = if (code == current) WebColors.Accent else WebColors.Text
                         )
                     },
                     onClick = {
@@ -535,13 +569,11 @@ private fun SortMenu(current: String, hidden: Boolean, onPick: (String) -> Unit)
     }
 }
 
-/** Карточка года: крупная цифра сверху, счётчик снизу — как `.year` на сайте. */
+/** Карточка года — как `.year`: подпись 14 px semibold, счётчик 11 px muted. */
 @Composable
 private fun YearCard(label: String, count: Int, active: Boolean, onClick: () -> Unit) {
-    val bg = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-    else MaterialTheme.colorScheme.surface
-    val line = if (active) MaterialTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    val bg = if (active) WebColors.AccentSoft else WebColors.Panel
+    val line = if (active) WebColors.Accent else WebColors.Line
     Column(
         Modifier
             .clip(RoundedCornerShape(9.dp))
@@ -553,13 +585,13 @@ private fun YearCard(label: String, count: Int, active: Boolean, onClick: () -> 
     ) {
         Text(
             label,
-            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            color = if (active) WebColors.AccentText else WebColors.Text,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )
         Text(
             fmtNum(count),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = if (active) WebColors.AccentMuted else WebColors.Muted,
             fontSize = 11.sp
         )
     }
@@ -580,12 +612,7 @@ private fun MonthGrid(
 ) {
     val all = listOf(MonthEntry(month = 0, count = yearCount)) + months
 
-    BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp)
-            .padding(bottom = 8.dp)
-    ) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         // как в вебе на узком экране: minmax(104px), gap 6
         val gap = 6.dp
         val cols = (((maxWidth + gap) / (104.dp + gap)).toInt()).coerceIn(2, 4)
@@ -626,16 +653,12 @@ private fun MonthCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val bg = when {
-        active -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
-        else -> MaterialTheme.colorScheme.surface
-    }
-    val line = if (active) MaterialTheme.colorScheme.primary
-    else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    val bg = if (active) WebColors.AccentSoft else WebColors.Panel
+    val line = if (active) WebColors.Accent else WebColors.Line
     val fg = when {
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-        active -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurface
+        !enabled -> WebColors.Text.copy(alpha = 0.3f)
+        active -> WebColors.AccentText
+        else -> WebColors.Text
     }
     Row(
         modifier
@@ -656,7 +679,11 @@ private fun MonthCard(
         )
         Text(
             if (count > 0) fmtNum(count) else "—",
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.35f),
+            color = when {
+                active -> WebColors.AccentMuted
+                enabled -> WebColors.Muted
+                else -> WebColors.Muted.copy(alpha = 0.3f)
+            },
             fontSize = 11.sp
         )
     }
@@ -664,23 +691,16 @@ private fun MonthCard(
 
 @Composable
 private fun StatusBar(state: UiState, onClearDir: () -> Unit) {
-    val text = when {
-        state.error != null -> state.error
-        state.query.isNotEmpty() -> "Поиск · найдено ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}"
-        state.total > 0 -> "Найдено: ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}"
-        else -> null
-    } ?: return
+    val text = gridStatusText(state) ?: return
 
     Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp),
+        Modifier.fillMaxWidth().padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 12.sp,
+            color = WebColors.Muted,
+            fontSize = 13.sp,
             modifier = Modifier.weight(1f),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
@@ -688,14 +708,15 @@ private fun StatusBar(state: UiState, onClearDir: () -> Unit) {
         if (state.dir.isNotBlank()) {
             Text(
                 "✕ папка",
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = 12.sp,
+                color = WebColors.Accent,
+                fontSize = 13.sp,
                 modifier = Modifier.clickable { onClearDir() }
             )
         }
     }
 }
 
+/** Плашка-папка — как `.folder`: тёмная панель, рамка, активная — синеватая. */
 @Composable
 internal fun Chip(
     label: String,
@@ -704,17 +725,26 @@ internal fun Chip(
     onClick: () -> Unit
 ) {
     val bg = when {
-        active -> MaterialTheme.colorScheme.primary
-        !enabled -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-        else -> MaterialTheme.colorScheme.surfaceVariant
+        active -> WebColors.AccentSoft
+        !enabled -> WebColors.Panel2.copy(alpha = 0.5f)
+        else -> WebColors.Panel2
     }
+    val line = if (active) WebColors.Accent.copy(alpha = 0.45f) else WebColors.Line
     val fg = when {
-        active -> MaterialTheme.colorScheme.onPrimary
-        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        active -> WebColors.AccentText
+        !enabled -> WebColors.Muted.copy(alpha = 0.45f)
+        else -> WebColors.Text
     }
-    Surface(onClick = { if (enabled) onClick() }, shape = RoundedCornerShape(16.dp), color = bg) {
-        Text(label, color = fg, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp))
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(bg)
+            .border(1.dp, line, RoundedCornerShape(9.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 11.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = fg, fontSize = 13.sp, maxLines = 1)
     }
 }
 
@@ -726,8 +756,8 @@ private fun PhotoTile(photo: Photo, onClick: () -> Unit) {
     Box(
         Modifier
             .aspectRatio(1f)
-            .clip(RoundedCornerShape(6.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clip(RoundedCornerShape(10.dp))
+            .background(WebColors.Panel2)
             .clickable { onClick() }
     ) {
         if (src != null) {
@@ -738,16 +768,17 @@ private fun PhotoTile(photo: Photo, onClick: () -> Unit) {
                 modifier = Modifier.fillMaxSize()
             )
         }
-        // в поиске по смыслу показываем относительную похожесть — как на сайте
+        // в поиске по смыслу показываем относительную похожесть — как `.tile__score`
         photo.score?.takeIf { it > 0 }?.let {
             Text(
                 "${Math.round(it)}%",
-                color = Color.White,
+                color = Color(0xFFB8F5CF),
                 fontSize = 11.sp,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .background(Color.Black.copy(alpha = 0.5f))
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                    .padding(6.dp)
+                    .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
     }

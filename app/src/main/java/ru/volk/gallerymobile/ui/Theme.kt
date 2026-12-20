@@ -1,38 +1,46 @@
 package ru.volk.gallerymobile.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-private val WolfNight = darkColorScheme(
-    primary = Color(0xFF9FC6E8),
-    onPrimary = Color(0xFF0B1520),
-    secondary = Color(0xFF7E9DB5),
-    background = Color(0xFF0B1016),
-    onBackground = Color(0xFFE6EDF3),
-    surface = Color(0xFF141C24),
-    onSurface = Color(0xFFE6EDF3),
-    surfaceVariant = Color(0xFF1E2A35),
-    onSurfaceVariant = Color(0xFFA9BCCB)
-)
+/**
+ * Палитра один-в-один как `:root` в webstyle.css — тёмная, как на сайте.
+ * --bg #0c0e12 · --panel #15181f · --panel-2 #1c202a · --line #262b36
+ * --text #e8ebf1 · --muted #8d95a5 · --accent #5b8dff
+ */
+object WebColors {
+    val Bg = Color(0xFF0C0E12)
+    val Panel = Color(0xFF15181F)
+    val Panel2 = Color(0xFF1C202A)
+    val Line = Color(0xFF262B36)
+    val Text = Color(0xFFE8EBF1)
+    val Muted = Color(0xFF8D95A5)
+    val Accent = Color(0xFF5B8DFF)
 
-private val WolfDay = lightColorScheme(
-    primary = Color(0xFF2C5C82),
-    onPrimary = Color.White,
-    secondary = Color(0xFF4A6B83),
-    background = Color(0xFFF6F8FA),
-    onBackground = Color(0xFF101820),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF101820),
-    surfaceVariant = Color(0xFFE7EDF2),
-    onSurfaceVariant = Color(0xFF44586A)
+    /** активная карточка: `background: rgba(91,141,255,.18)` + `color: #bcd0ff` */
+    val AccentSoft = Color(0x2E5B8DFF)
+    val AccentText = Color(0xFFBCD0FF)
+    val AccentMuted = Color(0xFF9DB6EE)
+}
+
+private val WebScheme = darkColorScheme(
+    primary = WebColors.Accent,
+    onPrimary = Color(0xFFFFFFFF),
+    secondary = WebColors.Accent,
+    onSecondary = Color(0xFFFFFFFF),
+    background = WebColors.Bg,
+    onBackground = WebColors.Text,
+    surface = WebColors.Panel,
+    onSurface = WebColors.Text,
+    surfaceVariant = WebColors.Panel2,
+    onSurfaceVariant = WebColors.Muted,
+    outline = WebColors.Line
 )
 
 @Composable
 fun GalleryMobileTheme(content: @Composable () -> Unit) {
-    val scheme = if (isSystemInDarkTheme()) WolfNight else WolfDay
-    MaterialTheme(colorScheme = scheme, content = content)
+    // у сайта нет светлой темы — не выдумываем свою
+    MaterialTheme(colorScheme = WebScheme, content = content)
 }
