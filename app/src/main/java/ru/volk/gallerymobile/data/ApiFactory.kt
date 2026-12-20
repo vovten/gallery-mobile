@@ -1,0 +1,81 @@
+package ru.volk.gallerymobile.data
+
+import android.content.Context
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import java.util.concurrent.TimeUnit
+
+/**
+ * Retrofit под текущий адрес сервера + подстановка токена.
+ *
+ * Схема: POST api/login -> token -> Authorization: Bearer <token>.
+ * Картинки (/img/...) авторизуются через ?token=, его добавляем в [absolute].
+ */
+object ApiFactory {
+
+    @Volatile private var cachedBase: String? = null
+    @Volatile private var cachedApi: GalleryApi? = null
+
+    fun api(context: Context): GalleryApi {
+        val base = Settings.baseUrl(context)
+        val existing = cachedApi
+        if (existing != null && cachedBase == base) return existing
+        synchronized(this) {
+            val again = cachedApi
+            if (again != null && cachedBase == base) return again
+            val client = OkHttpClient.Builder()
+                .connectTimeout(8, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
+                .addInterceptor { chain ->
+                    val req = chain.request()
+                    val token = TokenStore.token
+                    val out = if (token != null && req.header("Authorization") == null) {
+                        req.newBuilder().header("Authorization", "Bearer $token").build()
+                    } else req
+                    chain.proceed(out)
+                }
+                .addInterceptor(
+                    HttpLoggingInterceptor().apply {
+                        level = HttpLoggingInterceptor.Level.BASIC
+                    }
+                )
+                .build()
+            val api = Retrofit.Builder()
+                .baseUrl(base)
+                .client(client)
+                .addConverterFactory(GsonConverterFactory.create())
+                .build()
+                .create(GalleryApi::class.java)
+            cachedBase = base
+            cachedApi = api
+            TokenStore.clear()
+            return api
+        }
+    }
+
+    /** Сбросить клиента (после смены адреса). */
+    fun invalidate() {
+        synchronized(this) {
+            cachedApi = null
+            cachedBase = null
+            TokenStore.clear()
+        }
+    }
+
+    /** Полный URL картинки с токеном. */
+    fun absolute(context: Context, path: String?): String? {
+        if (path.isNullOrBlank()) return null
+        val full = if (path.startsWith("http://") || path.startsWith("https://")) {
+            path
+        } else {
+            Settings.baseUrl(context).trimEnd('/') + "/" + path.trimStart('/')
+        }
+        val token = TokenStore.token ?: return full
+        if (full.contains("token=")) return full
+        val parsed = full.toHttpUrlOrNull() ?: return full
+        return parsed.newBuilder().addQueryParameter("token", token).build().toString()
+    }
+}

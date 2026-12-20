@@ -1,0 +1,72 @@
+package ru.volk.gallerymobile.data
+
+import retrofit2.http.Body
+import retrofit2.http.GET
+import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
+
+/**
+ * Реальные эндпоинты галереи (проверены 2026-12-20).
+ *
+ * Авторизация: заголовок Authorization: Bearer <token> (его ставит AuthInterceptor).
+ * Картинки грузятся напрямую по /img/... — там токен передаётся в ?token=.
+ */
+interface GalleryApi {
+
+    @POST("api/login")
+    suspend fun login(@Body body: LoginRequest): LoginResponse
+
+    @GET("api/me")
+    suspend fun me(): LoginResponse
+
+    @GET("api/health")
+    suspend fun health(): Map<String, Any>
+
+    @GET("api/stats")
+    suspend fun stats(): Stats
+
+    /** Лента фото. sort: taken_desc | taken_asc | name_asc | size_desc */
+    @GET("api/photos")
+    suspend fun photos(
+        @Query("limit") limit: Int = 60,
+        @Query("offset") offset: Int = 0,
+        @Query("sort") sort: String = "taken_desc",
+        @Query("dir") dir: String? = null,
+        @Query("year") year: Int? = null,
+        @Query("month") month: Int? = null
+    ): PhotoPage
+
+    @GET("api/photos/{id}")
+    suspend fun photo(@Path("id") id: Long): Photo
+
+    /** Поиск: и по имени файла, и по описанию (сервер сам решает). */
+    @GET("api/search")
+    suspend fun search(
+        @Query("q") q: String,
+        @Query("limit") limit: Int = 60,
+        @Query("offset") offset: Int = 0,
+        @Query("dir") dir: String? = null
+    ): PhotoPage
+
+    @GET("api/folders")
+    suspend fun folders(@Query("parent") parent: String? = null): FolderResponse
+
+    @GET("api/timeline")
+    suspend fun timeline(
+        @Query("dir") dir: String? = null,
+        @Query("q") q: String? = null
+    ): Timeline
+
+    /** Альбомы = папки верхнего уровня. */
+    @GET("api/albums")
+    suspend fun albums(): AlbumResponse
+
+    /** Фото альбома. id — путь папки, Retrofit закодирует сам. */
+    @GET("api/albums/{id}/photos")
+    suspend fun albumPhotos(
+        @Path("id") id: String,
+        @Query("limit") limit: Int = 60,
+        @Query("offset") offset: Int = 0
+    ): PhotoPage
+}

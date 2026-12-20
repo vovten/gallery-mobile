@@ -1,0 +1,149 @@
+package ru.volk.gallerymobile.data
+
+import com.google.gson.annotations.SerializedName
+
+/**
+ * Контракт API фотогалереи (проверен вживую 2026-12-20).
+ *
+ * База: http://<host>:8091/
+ * Авторизация: POST api/login {username, password, remember} -> token.
+ * Дальше либо заголовок "Authorization: Bearer <token>", либо ?token=<token>.
+ * Все ответы JSON, ошибки — {"error": "..."} с кодом 4xx.
+ */
+data class Photo(
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("path") val path: String? = null,
+    @SerializedName("thumb") val thumb: String? = null,
+    @SerializedName("full") val full: String? = null,
+    @SerializedName("width") val width: Int? = null,
+    @SerializedName("height") val height: Int? = null,
+    @SerializedName("w") val w: Int? = null,
+    @SerializedName("h") val h: Int? = null,
+    @SerializedName("size") val size: Long? = null,
+    @SerializedName("date") val date: String? = null,
+    @SerializedName("ts") val ts: Double? = null,
+    @SerializedName("faces") val faces: Int? = null,
+    @SerializedName("score") val score: Double? = null,
+    @SerializedName("cos") val cos: Double? = null
+) {
+    val displayTitle: String get() = title ?: name ?: "Без названия"
+
+    val pixels: String?
+        get() {
+            val ww = width ?: w
+            val hh = height ?: h
+            return if (ww != null && hh != null && ww > 0 && hh > 0) "$ww×$hh" else null
+        }
+
+    val sizeText: String?
+        get() {
+            val s = size ?: return null
+            return when {
+                s >= 1024L * 1024L -> String.format("%.1f МБ", s / 1024.0 / 1024.0)
+                s >= 1024L -> String.format("%d КБ", s / 1024)
+                else -> "$s Б"
+            }
+        }
+
+    val dateText: String?
+        get() {
+            val d = date ?: return null
+            // "2026-11-29T20:20:40+00:00" -> "29.11.2026"
+            val datePart = d.substringBefore('T')
+            val parts = datePart.split('-')
+            return if (parts.size == 3) "${parts[2]}.${parts[1]}.${parts[0]}" else datePart
+        }
+}
+
+data class PhotoPage(
+    @SerializedName("items") val items: List<Photo> = emptyList(),
+    @SerializedName("photos") val photos: List<Photo> = emptyList(),
+    @SerializedName("total") val total: Int = 0,
+    @SerializedName("limit") val limit: Int = 0,
+    @SerializedName("offset") val offset: Int = 0,
+    @SerializedName("mode") val mode: String? = null,
+    @SerializedName("truncated") val truncated: Boolean = false
+) {
+    val list: List<Photo> get() = if (items.isNotEmpty()) items else photos
+}
+
+data class Folder(
+    @SerializedName("name") val name: String = "",
+    @SerializedName("path") val path: String = "",
+    @SerializedName("count") val count: Int = 0
+)
+
+/** Альбом = папка. id — путь папки. */
+data class Album(
+    @SerializedName("id") val id: String = "",
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("count") val count: Int = 0,
+    @SerializedName("count_photos") val countPhotos: Int = 0,
+    @SerializedName("path") val path: String? = null,
+    @SerializedName("cover") val cover: String? = null,
+    @SerializedName("cover_id") val coverId: Long? = null
+) {
+    val displayName: String get() = title ?: name ?: id.substringAfterLast('/')
+    val photoCount: Int get() = if (countPhotos > 0) countPhotos else count
+}
+
+data class AlbumResponse(
+    @SerializedName("albums") val albums: List<Album> = emptyList(),
+    @SerializedName("items") val items: List<Album> = emptyList()
+) {
+    val list: List<Album> get() = if (albums.isNotEmpty()) albums else items
+}
+
+data class FolderResponse(
+    @SerializedName("parent") val parent: String? = null,
+    @SerializedName("folders") val folders: List<Folder> = emptyList()
+)
+
+data class MonthEntry(
+    @SerializedName("month") val month: Int = 0,
+    @SerializedName("count") val count: Int = 0
+)
+
+data class YearEntry(
+    @SerializedName("year") val year: Int = 0,
+    @SerializedName("count") val count: Int = 0,
+    @SerializedName("months") val months: List<MonthEntry> = emptyList()
+)
+
+data class Timeline(
+    @SerializedName("years") val years: List<YearEntry> = emptyList(),
+    @SerializedName("total") val total: Int = 0
+)
+
+data class UserInfo(
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("username") val username: String? = null,
+    @SerializedName("is_admin") val isAdmin: Boolean = false
+)
+
+data class LoginResponse(
+    @SerializedName("user") val user: UserInfo? = null,
+    @SerializedName("token") val token: String? = null,
+    @SerializedName("expires_in") val expiresIn: Long = 0,
+    @SerializedName("roots") val roots: List<String> = emptyList(),
+    @SerializedName("can_scan") val canScan: Boolean = false
+)
+
+data class LoginRequest(
+    @SerializedName("username") val username: String,
+    @SerializedName("password") val password: String,
+    @SerializedName("remember") val remember: Boolean = true
+)
+
+data class Stats(
+    @SerializedName("photos") val photos: Int = 0,
+    @SerializedName("bytes") val bytes: Long = 0,
+    @SerializedName("human_bytes") val humanBytes: String? = null
+)
+
+data class ErrorResponse(
+    @SerializedName("error") val error: String? = null
+)

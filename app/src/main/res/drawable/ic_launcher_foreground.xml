@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- рамка кадра -->
+    <path
+        android:fillColor="#9FC6E8"
+        android:pathData="M30,28 h48 a4,4 0 0 1 4,4 v44 a4,4 0 0 1 -4,4 h-48 a4,4 0 0 1 -4,-4 v-44 a4,4 0 0 1 4,-4 z M30,34 v34 h48 v-34 z" />
+    <!-- горы и солнце -->
+    <path
+        android:fillColor="#9FC6E8"
+        android:pathData="M36,62 l10,-14 l8,11 l6,-7 l12,16 h-36 z" />
+    <path
+        android:fillColor="#9FC6E8"
+        android:pathData="M64,42 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+</vector>

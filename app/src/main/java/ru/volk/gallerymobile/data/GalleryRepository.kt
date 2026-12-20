@@ -1,0 +1,169 @@
+package ru.volk.gallerymobile.data
+
+import android.content.Context
+import retrofit2.HttpException
+import java.io.IOException
+
+/**
+ * Слой данных: логин, лента фото, поиск, папки, таймлайн.
+ * Все сетевые ошибки гасим здесь, наружу отдаём результат или null.
+ */
+class GalleryRepository(private val context: Context) {
+
+    private val api get() = ApiFactory.api(context)
+
+    /** Логин, если токена ещё нет. Возвращает текст ошибки или null. */
+    suspend fun ensureAuth(): String? {
+        if (TokenStore.token != null) return null
+        // На телефоне токен переживает перезапуск: 30 дней, нечего дёргать сервер зря.
+        Settings.loadToken(context)?.let {
+            TokenStore.token = it
+            return null
+        }
+        return try {
+            val resp = api.login(
+                LoginRequest(
+                    username = Settings.username(context),
+                    password = Settings.password(context),
+                    remember = true
+                )
+            )
+            val t = resp.token
+            if (t.isNullOrBlank()) "Сервер не выдал токен" else {
+                TokenStore.token = t
+                Settings.saveToken(context, t, resp.expiresIn)
+                null
+            }
+        } catch (e: HttpException) {
+            if (e.code() == 401 || e.code() == 403) {
+                Settings.clearToken(context)
+                "Неверный логин или пароль"
+            } else "Сервер ответил ${e.code()}"
+        } catch (e: IOException) {
+            "Нет связи с сервером: ${e.message ?: "сеть недоступна"}"
+        } catch (e: Exception) {
+            "Ошибка: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+
+    /** Сбросить протухший токен и попробовать ещё раз (для 401 на любом запросе). */
+    private fun dropAuth() {
+        TokenStore.clear()
+        Settings.clearToken(context)
+    }
+
+    suspend fun loadPhotos(
+        offset: Int,
+        limit: Int,
+        sort: String = "taken_desc",
+        dir: String? = null,
+        year: Int? = null,
+        month: Int? = null
+    ): PhotoPage? {
+        if (ensureAuth() != null) return null
+        return try {
+            api.photos(limit = limit, offset = offset, sort = sort, dir = dir, year = year, month = month)
+        } catch (e: HttpException) {
+            if (e.code() == 401) {
+                dropAuth()
+                try {
+                    api.photos(limit = limit, offset = offset, sort = sort, dir = dir, year = year, month = month)
+                } catch (e2: Exception) {
+                    null
+                }
+            } else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    suspend fun search(query: String, limit: Int = 60, offset: Int = 0, dir: String? = null): PhotoPage? {
+        ensureAuth()
+        return try {
+            api.search(q = query, limit = limit, offset = offset, dir = dir)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    suspend fun folders(parent: String? = null): List<Folder> {
+        ensureAuth()
+        return try {
+            api.folders(parent).folders
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun timeline(dir: String? = null, q: String? = null): List<YearEntry> {
+        ensureAuth()
+        return try {
+            api.timeline(dir, q).years
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun albums(): List<Album> {
+        ensureAuth()
+        return try {
+            api.albums().list
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun albumPhotos(id: String, offset: Int = 0, limit: Int = 60): PhotoPage? {
+        ensureAuth()
+        return try {
+            api.albumPhotos(id, limit, offset)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    suspend fun stats(): Stats? {
+        ensureAuth()
+        return try {
+            api.stats()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    suspend fun health(): Boolean {
+        ensureAuth()
+        return try {
+            api.health()["ok"] == true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Проверка соединения для экрана настроек. */
+    suspend fun testConnection(baseUrl: String, user: String, pass: String): String {
+        return try {
+            val client = okhttp3.OkHttpClient.Builder()
+                .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+            val api = retrofit2.Retrofit.Builder()
+                .baseUrl(if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/")
+                .client(client)
+                .addConverterFactory(retrofit2.converter.gson.GsonConverterFactory.create())
+                .build()
+                .create(GalleryApi::class.java)
+            val resp = api.login(LoginRequest(user, pass, true))
+            val t = resp.token
+            if (t.isNullOrBlank()) "Ответ без токена" else {
+                val name = resp.user?.username ?: user
+                "OK · пользователь $name · фото ${api.stats().photos}"
+            }
+        } catch (e: HttpException) {
+            if (e.code() == 401 || e.code() == 403) "Неверный логин или пароль"
+            else "Сервер ответил ${e.code()}"
+        } catch (e: Exception) {
+            "Нет связи: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+}
