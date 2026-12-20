@@ -62,6 +62,10 @@ interface GalleryApi {
     @GET("api/albums")
     suspend fun albums(): AlbumResponse
 
+    /** Публичная ссылка на фото (живёт ~30 дней, работает без входа). */
+    @POST("api/share")
+    suspend fun share(@Body body: ShareRequest): ShareResponse
+
     /** Фото альбома. id — путь папки, Retrofit закодирует сам. */
     @GET("api/albums/{id}/photos")
     suspend fun albumPhotos(

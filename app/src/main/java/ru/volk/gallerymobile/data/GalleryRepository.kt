@@ -122,6 +122,16 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /** Публичная ссылка на фото для «Поделиться». */
+    suspend fun share(path: String): ShareResponse? {
+        if (ensureAuth() != null) return null
+        return try {
+            api.share(ShareRequest(path))
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     suspend fun stats(): Stats? {
         ensureAuth()
         return try {

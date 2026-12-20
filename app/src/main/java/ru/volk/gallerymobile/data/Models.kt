@@ -147,3 +147,22 @@ data class Stats(
 data class ErrorResponse(
     @SerializedName("error") val error: String? = null
 )
+
+data class ShareRequest(
+    @SerializedName("p") val path: String
+)
+
+data class ShareResponse(
+    @SerializedName("token") val token: String? = null,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("expires") val expires: Double = 0.0,
+    @SerializedName("url") val url: String? = null
+) {
+    /** Сколько дней осталось жить ссылке. */
+    val daysLeft: Int
+        get() {
+            if (expires <= 0.0) return 0
+            val millis = (expires * 1000L) - System.currentTimeMillis()
+            return (millis / 86_400_000L).toInt().coerceAtLeast(0)
+        }
+}

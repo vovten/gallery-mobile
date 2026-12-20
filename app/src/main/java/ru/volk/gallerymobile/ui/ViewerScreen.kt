@@ -4,7 +4,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,12 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,25 +46,54 @@ import coil.request.ImageRequest
 import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Photo
 
+/**
+ * Полноэкранный просмотр: свайп пальцем влево/вправо переключает фото (HorizontalPager),
+ * щипок — зум 1..5x. В шапке — счётчик и «Поделиться», снизу — описание кадра.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ViewerScreen(photos: List<Photo>, start: Photo, onClose: () -> Unit) {
+fun ViewerScreen(
+    photos: List<Photo>,
+    start: Photo,
+    onClose: () -> Unit,
+    onEndReached: () -> Unit = {},
+    onShare: (Photo) -> Unit = {}
+) {
     if (photos.isEmpty()) {
-        onClose(); return
+        onClose()
+        return
     }
+
     val startIndex = photos.indexOfFirst { it.id == start.id }.coerceAtLeast(0)
     val pager = rememberPagerState(initialPage = startIndex) { photos.size }
     var showInfo by remember { mutableStateOf(true) }
 
+    // подгрузка следующей страницы, когда дошли до конца
+    LaunchedEffect(pager.currentPage, photos.size) {
+        if (pager.currentPage >= photos.size - 3) onEndReached()
+    }
+
+    val current = photos.getOrNull(pager.currentPage) ?: start
+
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-            ZoomableImage(photo = photos[page], onClick = { showInfo = !showInfo })
+            ZoomableImage(
+                photo = photos[page],
+                onClick = { showInfo = !showInfo },
+                onZoomChanged = { /* зарезервировано */ }
+            )
         }
 
+        // ---------- верхняя панель
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.7f), Color.Transparent)))
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent)
+                    )
+                )
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -74,39 +101,55 @@ fun ViewerScreen(photos: List<Photo>, start: Photo, onClose: () -> Unit) {
                 Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = "Назад",
                 tint = Color.White,
-                modifier = Modifier.size(28.dp).clickableNoRipple { onClose() }
+                modifier = Modifier
+                    .size(26.dp)
+                    .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) }
             )
             Spacer(Modifier.width(12.dp))
             Text(
-                text = "Фото ${pager.currentPage + 1} из ${photos.size}",
+                text = "${pager.currentPage + 1} / ${photos.size}",
                 color = Color.White,
                 fontSize = 15.sp,
                 modifier = Modifier.weight(1f)
             )
+            Icon(
+                Icons.Filled.Share,
+                contentDescription = "Поделиться",
+                tint = Color.White,
+                modifier = Modifier
+                    .size(24.dp)
+                    .pointerInput(current.id) {
+                        detectTapGestures(onTap = { onShare(current) })
+                    }
+            )
         }
 
+        // ---------- нижняя панель с описанием
         if (showInfo) {
-            val photo = photos[pager.currentPage]
             Column(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
+                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f))
+                        )
+                    )
                     .padding(horizontal = 16.dp, vertical = 18.dp)
             ) {
                 Text(
-                    photo.displayTitle,
+                    current.displayTitle,
                     color = Color.White,
-                    fontSize = 17.sp,
+                    fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 val meta = buildList {
-                    photo.dateText?.let { add(it) }
-                    photo.pixels?.let { add(it) }
-                    photo.sizeText?.let { add(it) }
-                    photo.faces?.takeIf { it > 0 }?.let { add("лиц: $it") }
+                    current.dateText?.let { add(it) }
+                    current.pixels?.let { add(it) }
+                    current.sizeText?.let { add(it) }
+                    current.faces?.takeIf { it > 0 }?.let { add("лиц: $it") }
                 }
                 if (meta.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
@@ -116,46 +159,63 @@ fun ViewerScreen(photos: List<Photo>, start: Photo, onClose: () -> Unit) {
                         fontSize = 13.sp
                     )
                 }
+                current.score?.takeIf { it > 0 }?.let {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Похожесть: ${Math.round(it)}%",
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 13.sp
+                    )
+                }
             }
         }
     }
-
-    LaunchedEffect(Unit) { /* плейсхолдер для будущей предзагрузки соседей */ }
 }
 
 @Composable
-private fun ZoomableImage(photo: Photo, onClick: () -> Unit) {
+private fun ZoomableImage(
+    photo: Photo,
+    onClick: () -> Unit,
+    onZoomChanged: (Float) -> Unit
+) {
     val context = LocalContext.current
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offsetX by remember { mutableFloatStateOf(0f) }
-    var offsetY by remember { mutableFloatStateOf(0f) }
+    var scale by remember(photo.id) { mutableFloatStateOf(1f) }
+    var offsetX by remember(photo.id) { mutableFloatStateOf(0f) }
+    var offsetY by remember(photo.id) { mutableFloatStateOf(0f) }
+    var loading by remember(photo.id) { mutableStateOf(true) }
 
     val src = ApiFactory.absolute(context, photo.full ?: photo.thumb)
 
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .pointerInput(photo.id) {
-                        detectTapGestures(onTap = { onClick() })
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(photo.id) {
+                detectTapGestures(onTap = { onClick() })
+            }
+            .pointerInput(photo.id) {
+                detectTransformGestures { _, pan, zoom, _ ->
+                    val next = (scale * zoom).coerceIn(1f, 5f)
+                    scale = next
+                    if (next > 1f) {
+                        offsetX += pan.x
+                        offsetY += pan.y
+                    } else {
+                        offsetX = 0f
+                        offsetY = 0f
                     }
-                    .pointerInput(photo.id) {
-                        detectTransformGestures { _, pan, zoom, _ ->
-                            scale = (scale * zoom).coerceIn(1f, 5f)
-                            if (scale > 1f) {
-                                offsetX += pan.x
-                                offsetY += pan.y
-                            } else {
-                                offsetX = 0f
-                                offsetY = 0f
-                            }
-                        }
-                    }
-            ) {
+                    onZoomChanged(next)
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
         if (src != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context).data(src).crossfade(true).build(),
                 contentDescription = photo.displayTitle,
                 contentScale = ContentScale.Fit,
+                onLoading = { loading = true },
+                onSuccess = { loading = false },
+                onError = { loading = false },
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer(
@@ -165,17 +225,9 @@ private fun ZoomableImage(photo: Photo, onClick: () -> Unit) {
                         translationY = offsetY
                     )
             )
-        } else {
-            Center {
-                Text("Не удалось загрузить", color = Color.White, fontSize = 16.sp)
-            }
+        }
+        if (loading || src == null) {
+            CircularProgressIndicator(color = Color.White.copy(alpha = 0.8f), strokeWidth = 2.dp)
         }
     }
 }
-@Composable
-private fun Modifier.clickableNoRipple(onClick: () -> Unit): Modifier =
-    this.then(
-        Modifier.pointerInput(onClick) {
-            detectTapGestures(onTap = { onClick() })
-        }
-    )

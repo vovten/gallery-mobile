@@ -12,11 +12,14 @@ import ru.volk.gallerymobile.data.Album
 import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Folder
 import ru.volk.gallerymobile.data.GalleryRepository
+import ru.volk.gallerymobile.data.MonthEntry
 import ru.volk.gallerymobile.data.Photo
+import ru.volk.gallerymobile.data.ShareResponse
 import ru.volk.gallerymobile.data.YearEntry
 
 data class UiState(
     val loading: Boolean = false,
+    val loadingMore: Boolean = false,
     val photos: List<Photo> = emptyList(),
     val total: Int = 0,
     val query: String = "",
@@ -24,171 +27,232 @@ data class UiState(
     val dir: String = "",
     val year: Int? = null,
     val month: Int? = null,
-    val error: String? = null,
-    val statsLine: String? = null
+    val truncated: Boolean = false,
+    val error: String? = null
 ) {
-    val subtitle: String?
-        get() {
-            if (query.isNotEmpty()) return "поиск: $query"
-            val parts = buildList {
-                if (dir.isNotBlank()) add(dir.substringAfterLast('/'))
-                if (year != null) {
-                    add(if (month != null) "$year/${month.toString().padStart(2, '0')}" else "$year")
-                }
-            }
-            return parts.joinToString(" / ").takeIf { it.isNotBlank() }
-        }
+    val hasMore: Boolean
+        get() = photos.size < total || (truncated && photos.isNotEmpty())
 }
 
+/**
+ * Состояние экрана. Повторяет логику веб-версии:
+ * один поиск на всё (сервер сам решает — имя или описание),
+ * годы и месяцы — фильтры таймлайна, папки — отдельная полоса.
+ */
 class GalleryViewModel : ViewModel() {
 
     var state by mutableStateOf(UiState())
         private set
 
+    var timeline by mutableStateOf<List<YearEntry>>(emptyList())
+        private set
+
+    var timelineTotal by mutableStateOf(0)
+        private set
+
+    var folders by mutableStateOf<List<Folder>>(emptyList())
+        private set
+
+    var albums by mutableStateOf<List<Album>>(emptyList())
+        private set
+
+    var facetsLoading by mutableStateOf(false)
+        private set
+
+    var authError by mutableStateOf<String?>(null)
+        private set
+
     private var repo: GalleryRepository? = null
-    private var cursorDir: String? = null
+    private var pendingReset: Boolean? = null
+
+    /** Месяцы выбранного года (пустой список, если год не выбран). */
+    val currentMonths: List<MonthEntry>
+        get() = timeline.firstOrNull { it.year == state.year }?.months ?: emptyList()
 
     fun attach(repository: GalleryRepository) {
         if (repo == null) {
             repo = repository
-            refresh()
+            reloadFacets()
+            refresh(reset = true)
         }
     }
 
-    fun refresh() {
+    fun refresh(reset: Boolean = true) {
         val r = repo ?: return
+        if (state.loading) {
+            pendingReset = pendingReset ?: reset
+            return
+        }
         viewModelScope.launch {
             state = state.copy(loading = true, error = null)
             val auth = withContext(Dispatchers.IO) { r.ensureAuth() }
             if (auth != null) {
+                authError = auth
                 state = state.copy(loading = false, error = auth)
                 return@launch
             }
-            val page = withContext(Dispatchers.IO) {
-                r.loadPhotos(
-                    offset = 0,
-                    limit = PAGE,
-                    sort = state.sort,
-                    dir = state.dir.ifBlank { null },
-                    year = state.year,
-                    month = state.month
+            authError = null
+            val offset = if (reset) 0 else state.photos.size
+            val page = withContext(Dispatchers.IO) { loadPage(r, offset) }
+            if (page == null) {
+                state = state.copy(
+                    loading = false,
+                    error = if (state.query.isNotEmpty()) "Поиск не ответил" else "Сервер не отвечает"
+                )
+            } else {
+                val merged = if (reset) {
+                    page.items
+                } else {
+                    (state.photos + page.items).distinctBy { it.id }
+                }
+                state = state.copy(
+                    loading = false,
+                    photos = merged,
+                    total = page.total,
+                    truncated = page.truncated,
+                    error = if (merged.isEmpty() && state.query.isNotEmpty()) {
+                        "По запросу «${state.query}» ничего не нашлось"
+                    } else null
                 )
             }
-            val st = withContext(Dispatchers.IO) { r.stats() }
-            state = state.copy(
-                loading = false,
-                photos = page?.items ?: emptyList(),
-                total = page?.total ?: 0,
-                statsLine = st?.let { "${it.photos} фото · ${it.humanBytes ?: ""}".trim() },
-                error = if (page == null) "Сервер не отвечает. Проверь адрес в настройках." else null
-            )
+            pendingReset?.let {
+                pendingReset = null
+                refresh(it)
+            }
         }
     }
+
+    private suspend fun loadPage(r: GalleryRepository, offset: Int) =
+        if (state.query.isNotEmpty()) {
+            r.search(state.query, limit = PAGE, offset = offset, dir = state.dir.ifBlank { null })
+        } else {
+            r.loadPhotos(
+                offset = offset,
+                limit = PAGE,
+                sort = state.sort,
+                dir = state.dir.ifBlank { null },
+                year = state.year,
+                month = state.month
+            )
+        }
 
     fun loadMore() {
+        if (state.loading || state.loadingMore || !state.hasMore) return
         val r = repo ?: return
-        if (state.loading || state.query.isNotEmpty()) return
-        if (state.photos.size >= state.total) return
+        if (state.query.isNotEmpty() && !state.truncated) return
         viewModelScope.launch {
-            state = state.copy(loading = true)
-            val page = withContext(Dispatchers.IO) {
-                r.loadPhotos(
-                    offset = state.photos.size,
-                    limit = PAGE,
-                    sort = state.sort,
-                    dir = state.dir.ifBlank { null },
-                    year = state.year,
-                    month = state.month
-                )
-            }
+            state = state.copy(loadingMore = true)
+            val page = withContext(Dispatchers.IO) { loadPage(r, state.photos.size) }
             val more = page?.items ?: emptyList()
             state = state.copy(
-                loading = false,
-                photos = state.photos + more.filter { np -> state.photos.none { it.id == np.id } },
-                total = page?.total ?: state.total
+                loadingMore = false,
+                photos = (state.photos + more).distinctBy { it.id },
+                total = page?.total ?: state.total,
+                truncated = page?.truncated ?: false
             )
         }
     }
 
-    fun search(query: String) {
-        val r = repo ?: return
-        val q = query.trim()
-        if (q.isEmpty()) {
-            clearSearch()
-            return
-        }
-        viewModelScope.launch {
-            state = state.copy(loading = true, query = q, error = null)
-            val auth = withContext(Dispatchers.IO) { r.ensureAuth() }
-            if (auth != null) {
-                state = state.copy(loading = false, error = auth)
-                return@launch
-            }
-            val page = withContext(Dispatchers.IO) {
-                r.search(q, limit = PAGE, dir = state.dir.ifBlank { null })
-            }
-            state = state.copy(
-                loading = false,
-                photos = page?.items ?: emptyList(),
-                total = page?.total ?: 0,
-                error = when {
-                    page == null -> "Поиск не ответил"
-                    page.items.isEmpty() -> "По запросу «$q» ничего не нашлось"
-                    else -> null
-                }
-            )
-        }
-    }
-
-    fun clearSearch() {
-        state = state.copy(query = "")
-        refresh()
+    /** Поиск: строка из шапки. Пустая строка = обычная лента. */
+    fun setQuery(text: String) {
+        val q = text.trim()
+        if (q == state.query) return
+        state = state.copy(query = q, year = null, month = null)
+        refresh(reset = true)
     }
 
     fun setSort(code: String) {
         if (state.sort == code) return
-        state = state.copy(sort = code, query = "")
-        refresh()
+        state = state.copy(sort = code)
+        refresh(reset = true)
     }
 
-    fun setDir(path: String?) {
-        state = state.copy(dir = path ?: "", query = "", year = null, month = null)
-        refresh()
+    /** Папка: повторный тап по той же снимает фильтр. */
+    fun toggleDir(path: String) {
+        val next = if (state.dir == path) "" else path
+        state = state.copy(dir = next, year = null, month = null)
+        reloadFacets()
+        refresh(reset = true)
     }
 
-    fun setYearMonth(year: Int?, month: Int?) {
-        state = state.copy(year = year, month = month, query = "")
-        refresh()
+    fun clearDir() {
+        if (state.dir.isEmpty()) return
+        state = state.copy(dir = "", year = null, month = null)
+        reloadFacets()
+        refresh(reset = true)
     }
 
-    suspend fun folders(parent: String? = null): List<Folder> {
-        val r = repo ?: return emptyList()
-        r.ensureAuth()
-        return withContext(Dispatchers.IO) { r.folders(parent) }
+    /** Год: повторный тап снимает фильтр и месяцы. */
+    fun toggleYear(year: Int) {
+        if (state.year == year) {
+            state = state.copy(year = null, month = null)
+        } else {
+            state = state.copy(year = year, month = null)
+        }
+        refresh(reset = true)
     }
 
-    suspend fun timeline(): List<YearEntry> {
-        val r = repo ?: return emptyList()
-        r.ensureAuth()
-        return withContext(Dispatchers.IO) { r.timeline(dir = state.dir.ifBlank { null }, q = null) }
+    fun clearYear() {
+        if (state.year == null) return
+        state = state.copy(year = null, month = null)
+        refresh(reset = true)
     }
 
-    suspend fun albums(): List<Album> {
-        val r = repo ?: return emptyList()
-        r.ensureAuth()
-        return withContext(Dispatchers.IO) { r.albums() }
+    /** Месяц: повторный тап снимает. */
+    fun toggleMonth(month: Int) {
+        if (state.year == null) return
+        state = state.copy(month = if (state.month == month) null else month)
+        refresh(reset = true)
     }
 
-    /** id фото, которое сейчас открыто (для перелистывания). */
-    fun indexOf(photo: Photo): Int = state.photos.indexOfFirst { it.id == photo.id }
+    fun clearMonth() {
+        if (state.month == null) return
+        state = state.copy(month = null)
+        refresh(reset = true)
+    }
+
+    /** Годы, папки и альбомы для полос фильтров. */
+    fun reloadFacets() {
+        val r = repo ?: return
+        viewModelScope.launch {
+            facetsLoading = true
+            val auth = withContext(Dispatchers.IO) { r.ensureAuth() }
+            if (auth != null) {
+                facetsLoading = false
+                authError = auth
+                return@launch
+            }
+            val tl = withContext(Dispatchers.IO) {
+                r.timeline(dir = state.dir.ifBlank { null }, q = state.query.ifBlank { null })
+            }
+            val fd = withContext(Dispatchers.IO) { r.folders(null) }
+            val al = withContext(Dispatchers.IO) { r.albums() }
+            timeline = tl
+            timelineTotal = tl.sumOf { it.count }
+            folders = fd
+            if (al.isNotEmpty()) albums = al
+            facetsLoading = false
+        }
+    }
+
+    suspend fun share(photo: Photo): ShareResponse? {
+        val r = repo ?: return null
+        val path = photo.path ?: return null
+        if (r.ensureAuth() != null) return null
+        return withContext(Dispatchers.IO) { r.share(path) }
+    }
 
     fun resetAndRefresh() {
         ApiFactory.invalidate()
+        timeline = emptyList()
+        folders = emptyList()
+        albums = emptyList()
         state = UiState()
-        refresh()
+        reloadFacets()
+        refresh(reset = true)
     }
 
-    private companion object {
-        const val PAGE = 60
+    companion object {
+        const val PAGE = 120
     }
 }
