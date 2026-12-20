@@ -51,7 +51,6 @@ object ApiFactory {
                 .create(GalleryApi::class.java)
             cachedBase = base
             cachedApi = api
-            TokenStore.clear()
             return api
         }
     }

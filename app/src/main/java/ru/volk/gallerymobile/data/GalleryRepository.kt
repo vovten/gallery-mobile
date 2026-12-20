@@ -143,9 +143,18 @@ class GalleryRepository(private val context: Context) {
     /** Проверка соединения для экрана настроек. */
     suspend fun testConnection(baseUrl: String, user: String, pass: String): String {
         return try {
+            var token: String? = null
             val client = okhttp3.OkHttpClient.Builder()
                 .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
-                .readTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                .addInterceptor { chain ->
+                    val t = token
+                    val req = chain.request()
+                    val out = if (t != null && req.header("Authorization") == null) {
+                        req.newBuilder().header("Authorization", "Bearer $t").build()
+                    } else req
+                    chain.proceed(out)
+                }
                 .build()
             val api = retrofit2.Retrofit.Builder()
                 .baseUrl(if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/")
@@ -155,10 +164,15 @@ class GalleryRepository(private val context: Context) {
                 .create(GalleryApi::class.java)
             val resp = api.login(LoginRequest(user, pass, true))
             val t = resp.token
-            if (t.isNullOrBlank()) "Ответ без токена" else {
-                val name = resp.user?.username ?: user
-                "OK · пользователь $name · фото ${api.stats().photos}"
+            if (t.isNullOrBlank()) return "Ответ без токена"
+            token = t
+            val name = resp.user?.username ?: user
+            val count = try {
+                api.stats().photos
+            } catch (e: Exception) {
+                null
             }
+            if (count == null) "OK · пользователь $name" else "OK · пользователь $name · фото $count"
         } catch (e: HttpException) {
             if (e.code() == 401 || e.code() == 403) "Неверный логин или пароль"
             else "Сервер ответил ${e.code()}"
