@@ -1,5 +1,6 @@
 package ru.volk.gallerymobile.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -59,26 +60,32 @@ fun ViewerScreen(
     onEndReached: () -> Unit = {},
     onShare: (Photo) -> Unit = {}
 ) {
-    if (photos.isEmpty()) {
-        onClose()
-        return
-    }
+    // если список почему-то пуст — всё равно показываем само фото, а не закрываемся
+    val list = photos.ifEmpty { listOf(start) }
 
-    val startIndex = photos.indexOfFirst { it.id == start.id }.coerceAtLeast(0)
-    val pager = rememberPagerState(initialPage = startIndex) { photos.size }
+    val startIndex = list.indexOfFirst { it.id == start.id }.coerceAtLeast(0)
+    val pager = rememberPagerState(initialPage = startIndex) { list.size }
     var showInfo by remember { mutableStateOf(true) }
 
+    BackHandler { onClose() }
+
     // подгрузка следующей страницы, когда дошли до конца
-    LaunchedEffect(pager.currentPage, photos.size) {
-        if (pager.currentPage >= photos.size - 3) onEndReached()
+    LaunchedEffect(pager.currentPage, list.size) {
+        if (pager.currentPage >= list.size - 3) onEndReached()
     }
 
-    val current = photos.getOrNull(pager.currentPage) ?: start
+    val current = list.getOrNull(pager.currentPage) ?: start
 
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            // глушим тапы по чёрному полю, чтобы они не уходили в сетку под просмотрщиком
+            .pointerInput(Unit) { detectTapGestures { } }
+    ) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             ZoomableImage(
-                photo = photos[page],
+                photo = list[page],
                 onClick = { showInfo = !showInfo },
                 onZoomChanged = { /* зарезервировано */ }
             )
@@ -107,7 +114,7 @@ fun ViewerScreen(
             )
             Spacer(Modifier.width(12.dp))
             Text(
-                text = "${pager.currentPage + 1} / ${photos.size}",
+                text = "${pager.currentPage + 1} / ${list.size}",
                 color = Color.White,
                 fontSize = 15.sp,
                 modifier = Modifier.weight(1f)

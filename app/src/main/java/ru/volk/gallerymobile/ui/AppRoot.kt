@@ -5,9 +5,11 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -67,8 +69,10 @@ import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import ru.volk.gallerymobile.data.Album
 import ru.volk.gallerymobile.data.ApiFactory
+import ru.volk.gallerymobile.data.MonthEntry
 import ru.volk.gallerymobile.data.Photo
 import ru.volk.gallerymobile.data.ShareResponse
+import ru.volk.gallerymobile.data.YearEntry
 
 internal enum class Tab { PHOTOS, ALBUMS, SETTINGS }
 
@@ -89,7 +93,7 @@ fun AppRoot(viewModel: GalleryViewModel) {
     var shareResult by remember { mutableStateOf<ShareResponse?>(null) }
     var shareBusy by remember { mutableStateOf(false) }
 
-    // ---- строкa поиска: живёт в шапке, как в веб-версии
+    // ---- строка поиска: живёт в шапке, как #searchForm в веб-версии
     var searchText by remember { mutableStateOf("") }
     val voiceLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -114,100 +118,103 @@ fun AppRoot(viewModel: GalleryViewModel) {
         viewModel.setQuery(searchText)
     }
 
-    // ---- просмотрщик фото
-    viewing?.let { photo ->
-        val list = state.photos
-        ViewerScreen(
-            photos = list,
-            start = photo,
-            onClose = { viewing = null },
-            onEndReached = { viewModel.loadMore() },
-            onShare = { p ->
-                shareTarget = p
-                shareResult = null
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                    NavTab("Фото", Tab.PHOTOS, tab, Icons.Filled.Home) { tab = it }
+                    NavTab("Альбомы", Tab.ALBUMS, tab, Icons.AutoMirrored.Filled.List) { tab = it }
+                    NavTab("Настройки", Tab.SETTINGS, tab, Icons.Filled.Settings) { tab = it }
+                }
+            }
+        ) { pad ->
+            Box(Modifier.fillMaxSize().padding(pad)) {
+                when (tab) {
+                    Tab.PHOTOS -> PhotosTab(
+                        state = state,
+                        viewModel = viewModel,
+                        searchText = searchText,
+                        onSearchText = { searchText = it },
+                        onVoice = {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Что искать?")
+                                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                            }
+                            try {
+                                voiceLauncher.launch(intent)
+                            } catch (e: Exception) {
+                                /* распознавателя нет — остаёмся с клавиатурой */
+                            }
+                        },
+                        onOpen = { viewing = it },
+                        onLoadMore = { viewModel.loadMore() }
+                    )
+
+                    Tab.ALBUMS -> AlbumsTab(
+                        albums = viewModel.albums,
+                        years = viewModel.timeline,
+                        busy = viewModel.facetsLoading,
+                        activeDir = state.dir,
+                        activeYear = state.year,
+                        onLoad = { viewModel.reloadFacets() },
+                        onPick = { album ->
+                            viewModel.toggleDir(album.id)
+                            tab = Tab.PHOTOS
+                        },
+                        onPickYear = { year ->
+                            viewModel.toggleYear(year)
+                            tab = Tab.PHOTOS
+                        }
+                    )
+
+                    Tab.SETTINGS -> SettingsScreen(
+                        onSaved = {
+                            viewModel.resetAndRefresh()
+                            searchText = ""
+                            tab = Tab.PHOTOS
+                        }
+                    )
+                }
+            }
+        }
+
+        // ---- просмотрщик фото: отдельный слой поверх сетки,
+        // сетка остаётся в памяти и не теряет позицию скролла
+        val opened = viewing
+        if (opened != null) {
+            ViewerScreen(
+                photos = state.photos,
+                start = opened,
+                onClose = { viewing = null },
+                onEndReached = { viewModel.loadMore() },
+                onShare = { p ->
+                    shareTarget = p
+                    shareResult = null
+                }
+            )
+        }
+
+        // ---- окно «Поделиться» — поверх просмотрщика
+        val target = shareTarget
+        if (target != null) {
+            LaunchedEffect(target.id) {
                 shareBusy = true
+                shareResult = viewModel.share(target)
+                shareBusy = false
             }
-        )
-    }
-
-    // ---- окно «Поделиться»
-    shareTarget?.let { photo ->
-        LaunchedEffect(photo.id) {
-            shareBusy = true
-            shareResult = viewModel.share(photo)
-            shareBusy = false
-        }
-        ShareSheet(
-            photo = photo,
-            link = shareResult?.url,
-            daysLeft = shareResult?.daysLeft ?: 0,
-            busy = shareBusy,
-            onClose = {
-                shareTarget = null
-                shareResult = null
-            }
-        )
-    }
-
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                NavTab("Фото", Tab.PHOTOS, tab, Icons.Filled.Home) { tab = it }
-                NavTab("Альбомы", Tab.ALBUMS, tab, Icons.AutoMirrored.Filled.List) { tab = it }
-                NavTab("Настройки", Tab.SETTINGS, tab, Icons.Filled.Settings) { tab = it }
-            }
-        }
-    ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad)) {
-            when (tab) {
-                Tab.PHOTOS -> PhotosTab(
-                    state = state,
-                    viewModel = viewModel,
-                    searchText = searchText,
-                    onSearchText = { searchText = it },
-                    onVoice = {
-                        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-                            putExtra(RecognizerIntent.EXTRA_PROMPT, "Что искать?")
-                            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                        }
-                        try {
-                            voiceLauncher.launch(intent)
-                        } catch (e: Exception) {
-                            /* распознавателя нет — молча остаёмся с клавиатурой */
-                        }
-                    },
-                    onOpen = { viewing = it },
-                    onLoadMore = { viewModel.loadMore() }
-                )
-
-                Tab.ALBUMS -> AlbumsTab(
-                    albums = viewModel.albums,
-                    years = viewModel.timeline,
-                    busy = viewModel.facetsLoading,
-                    activeDir = state.dir,
-                    activeYear = state.year,
-                    onLoad = { viewModel.reloadFacets() },
-                    onPick = { album ->
-                        viewModel.toggleDir(album.id)
-                        tab = Tab.PHOTOS
-                    },
-                    onPickYear = { year ->
-                        viewModel.toggleYear(year)
-                        tab = Tab.PHOTOS
-                    }
-                )
-
-                Tab.SETTINGS -> SettingsScreen(
-                    onSaved = {
-                        viewModel.resetAndRefresh()
-                        searchText = ""
-                        tab = Tab.PHOTOS
-                    }
-                )
-            }
+            ShareSheet(
+                photo = target,
+                link = shareResult?.url,
+                daysLeft = shareResult?.daysLeft ?: 0,
+                busy = shareBusy,
+                onClose = {
+                    shareTarget = null
+                    shareResult = null
+                }
+            )
         }
     }
 }
@@ -321,43 +328,40 @@ private fun PhotosTab(
             )
         }
 
-        // ---------------- полоса лет
+        // ---------------- полоса лет (как .timeline в вебе: карточки с подписью и счётчиком)
         if (viewModel.timeline.isNotEmpty() && state.query.isEmpty()) {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 item {
-                    Chip("Все · ${fmtNum(viewModel.timelineTotal)}", state.year == null) {
-                        viewModel.clearYear()
-                    }
+                    YearCard(
+                        label = "Все",
+                        count = viewModel.timelineTotal,
+                        active = state.year == null
+                    ) { viewModel.clearYear() }
                 }
                 items(viewModel.timeline) { y ->
-                    Chip("${y.year} · ${fmtNum(y.count)}", state.year == y.year) {
-                        viewModel.toggleYear(y.year)
-                    }
+                    YearCard(
+                        label = y.year.toString(),
+                        count = y.count,
+                        active = state.year == y.year
+                    ) { viewModel.toggleYear(y.year) }
                 }
             }
         }
 
-        // ---------------- месяцы выбранного года
-        if (state.year != null && viewModel.currentMonths.isNotEmpty()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                item {
-                    Chip("Весь ${state.year}", state.month == null) { viewModel.clearMonth() }
-                }
-                items(viewModel.currentMonths) { m ->
-                    val empty = m.count == 0
-                    Chip(
-                        label = "${MONTHS.getOrElse(m.month - 1) { m.month.toString() }} · ${if (empty) "—" else fmtNum(m.count)}",
-                        active = state.month == m.month,
-                        enabled = !empty
-                    ) { if (!empty) viewModel.toggleMonth(m.month) }
-                }
-            }
+        // ---------------- месяцы выбранного года (как .months в вебе: сетка карточек)
+        val selectedYear = state.year
+        if (selectedYear != null && viewModel.currentMonths.isNotEmpty()) {
+            MonthGrid(
+                year = selectedYear,
+                yearCount = viewModel.timeline.firstOrNull { it.year == selectedYear }?.count ?: 0,
+                months = viewModel.currentMonths,
+                activeMonth = state.month,
+                onAll = { viewModel.clearMonth() },
+                onPick = { viewModel.toggleMonth(it) }
+            )
         }
 
         // ---------------- папки
@@ -405,6 +409,133 @@ private fun PhotosTab(
                 }
             }
         }
+    }
+}
+
+/** Карточка года: крупная цифра сверху, счётчик снизу — как `.year` на сайте. */
+@Composable
+private fun YearCard(label: String, count: Int, active: Boolean, onClick: () -> Unit) {
+    val bg = if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+    else MaterialTheme.colorScheme.surface
+    val line = if (active) MaterialTheme.colorScheme.primary
+    else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(bg)
+            .border(1.dp, line, RoundedCornerShape(9.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            label,
+            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            fmtNum(count),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.sp
+        )
+    }
+}
+
+/**
+ * Месяцы выбранного года: сетка карточек 3 в ряд, название слева, счётчик справа,
+ * пустые месяцы приглушены — как `.months` / `.month` в веб-версии.
+ */
+@Composable
+private fun MonthGrid(
+    year: Int,
+    yearCount: Int,
+    months: List<MonthEntry>,
+    activeMonth: Int?,
+    onAll: () -> Unit,
+    onPick: (Int) -> Unit
+) {
+    val all = listOf(MonthEntry(month = 0, count = yearCount)) + months
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 8.dp)
+    ) {
+        // как в вебе: grid-template-columns repeat(auto-fill, minmax(128px, 1fr))
+        val gap = 6.dp
+        val cols = (((maxWidth + gap) / (128.dp + gap)).toInt()).coerceIn(2, 4)
+
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            all.chunked(cols).forEach { row ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(gap)
+                ) {
+                    row.forEach { m ->
+                        val isAll = m.month == 0
+                        val empty = !isAll && m.count == 0
+                        val active = if (isAll) activeMonth == null else activeMonth == m.month
+                        MonthCard(
+                            name = if (isAll) "Весь $year" else MONTHS.getOrElse(m.month - 1) { m.month.toString() },
+                            count = m.count,
+                            active = active,
+                            enabled = !empty,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (isAll) onAll() else onPick(m.month)
+                        }
+                    }
+                    repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthCard(
+    name: String,
+    count: Int,
+    active: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val bg = when {
+        active -> MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+        else -> MaterialTheme.colorScheme.surface
+    }
+    val line = if (active) MaterialTheme.colorScheme.primary
+    else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    val fg = when {
+        !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
+        active -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    Row(
+        modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(bg)
+            .border(1.dp, line, RoundedCornerShape(9.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            name,
+            color = fg,
+            fontSize = 12.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            if (count > 0) fmtNum(count) else "—",
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.35f),
+            fontSize = 11.sp
+        )
     }
 }
 
@@ -484,6 +615,7 @@ private fun PhotoTile(photo: Photo, onClick: () -> Unit) {
                 modifier = Modifier.fillMaxSize()
             )
         }
+        // в поиске по смыслу показываем относительную похожесть — как на сайте
         photo.score?.takeIf { it > 0 }?.let {
             Text(
                 "${Math.round(it)}%",
@@ -495,24 +627,13 @@ private fun PhotoTile(photo: Photo, onClick: () -> Unit) {
                     .padding(horizontal = 5.dp, vertical = 2.dp)
             )
         }
-        photo.faces?.takeIf { it > 0 }?.let {
-            Text(
-                "👤$it",
-                color = Color.White,
-                fontSize = 11.sp,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .background(Color.Black.copy(alpha = 0.5f))
-                    .padding(horizontal = 5.dp, vertical = 2.dp)
-            )
-        }
     }
 }
 
 @Composable
 private fun AlbumsTab(
     albums: List<Album>,
-    years: List<ru.volk.gallerymobile.data.YearEntry>,
+    years: List<YearEntry>,
     busy: Boolean,
     activeDir: String,
     activeYear: Int?,
@@ -554,11 +675,11 @@ private fun AlbumsTab(
 
         if (years.isNotEmpty()) {
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 items(years) { y ->
-                    Chip("${y.year} · ${fmtNum(y.count)}", activeYear == y.year) { onPickYear(y.year) }
+                    YearCard("${y.year}", y.count, activeYear == y.year) { onPickYear(y.year) }
                 }
             }
         }
