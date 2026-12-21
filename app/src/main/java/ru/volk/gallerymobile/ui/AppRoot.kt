@@ -239,6 +239,13 @@ private fun PhotosTab(
 ) {
     val gridState = rememberLazyGridState()
 
+    // месяцы выбранного года: раскрыты по умолчанию, можно свернуть
+    var monthsOpen by rememberSaveable { mutableStateOf(true) }
+    // выбрали другой год — раскрываем снова (или убрали год — сбрасываем флаг)
+    LaunchedEffect(state.year) {
+        if (state.year != null) monthsOpen = true
+    }
+
     LaunchedEffect(gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index, state.photos.size) {
         val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
         if (last >= state.photos.size - 12 && state.photos.isNotEmpty()) onLoadMore()
@@ -397,23 +404,60 @@ private fun PhotosTab(
                             label = y.year.toString(),
                             count = y.count,
                             active = state.year == y.year
-                        ) { viewModel.toggleYear(y.year) }
+                        ) {
+                            if (state.year == y.year) {
+                                // повторный тап по активному году — свернуть/раскрыть месяцы
+                                monthsOpen = !monthsOpen
+                            } else {
+                                viewModel.toggleYear(y.year)
+                                monthsOpen = true
+                            }
+                        }
                     }
                 }
                 Spacer(Modifier.height(7.dp))
             }
 
-            // месяцы выбранного года (.months)
-            if (selectedYear != null && viewModel.currentMonths.isNotEmpty()) {
-                MonthGrid(
-                    year = selectedYear,
-                    yearCount = viewModel.timeline.firstOrNull { it.year == selectedYear }?.count ?: 0,
-                    months = viewModel.currentMonths,
-                    activeMonth = state.month,
-                    onAll = { viewModel.clearMonth() },
-                    onPick = { viewModel.toggleMonth(it) }
-                )
-                Spacer(Modifier.height(7.dp))
+            // месяцы выбранного года (.months) — со своей кнопкой сворачивания
+            if (selectedYear != null) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        if (monthsOpen) "Месяцы" else "Месяцы свёрнуты",
+                        color = WebColors.Muted,
+                        fontSize = 11.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(WebColors.Panel2)
+                            .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
+                            .clickable { monthsOpen = !monthsOpen }
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            if (monthsOpen) "⌃" else "⌄",
+                            color = if (monthsOpen) WebColors.Accent else WebColors.Muted,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+                Spacer(Modifier.height(5.dp))
+
+                if (monthsOpen && viewModel.currentMonths.isNotEmpty()) {
+                    MonthGrid(
+                        year = selectedYear,
+                        yearCount = viewModel.timeline.firstOrNull { it.year == selectedYear }?.count ?: 0,
+                        months = viewModel.currentMonths,
+                        activeMonth = state.month,
+                        onAll = { viewModel.clearMonth() },
+                        onPick = { viewModel.toggleMonth(it) }
+                    )
+                    Spacer(Modifier.height(7.dp))
+                }
             }
 
             // папки-чипы убраны: папки живут в отдельном окне (.folderbar)
