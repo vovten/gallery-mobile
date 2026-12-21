@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.ExperimentalMaterialApi
@@ -43,7 +44,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -81,6 +85,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val repo = remember { GalleryRepository(context) }
     val scope = rememberCoroutineScope()
+    val focus = LocalFocusManager.current
 
     var base by remember { mutableStateOf(Settings.baseUrl(context)) }
     var user by remember { mutableStateOf(Settings.username(context)) }
@@ -102,8 +107,9 @@ fun SettingsScreen(
 
     var link by remember { mutableStateOf<LinkState>(LinkState.Idle) }
     var refreshing by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
 
-    suspend fun check() {
+    suspend fun doCheck() {
         if (base.isBlank() || user.isBlank() || pass.isBlank()) {
             link = LinkState.Fail(t("Заполни адрес, логин и пароль", "Fill in address, login and password"))
             return
@@ -113,17 +119,33 @@ fun SettingsScreen(
         link = if (res.startsWith("OK")) LinkState.Ok else LinkState.Fail(res)
     }
 
-    // Пока идёт ввод — никакой сети. Сохраняем и проверяем только после
-    // того, как человек ушёл с полей и выждал паузу.
+    suspend fun check() {
+        if (checking) return
+        checking = true
+        try {
+            doCheck()
+        } finally {
+            checking = false
+        }
+    }
+
+    // Одна проверка на «устоявшийся» ввод.
+    //
+    // Фокус сам по себе ненадёжен: человек может набрать пароль и остаться
+    // в поле, а без проверки он решит, что приложение сломалось. Поэтому
+    // ждём тишины в наборе. «Готово» на клавиатуре снимает фокус и ускоряет
+    // дело до 300 мс — но и без него проверка случится через 3 секунды.
     LaunchedEffect(typing, base, user, pass) {
-        if (typing) return@LaunchedEffect
         if (base.isBlank() || user.isBlank() || pass.isBlank()) {
-            link = LinkState.Fail(t("Заполни адрес, логин и пароль", "Fill in address, login and password"))
+            if (!typing) link = LinkState.Fail(
+                t("Заполни адрес, логин и пароль", "Fill in address, login and password")
+            )
             return@LaunchedEffect
         }
         val changed = base != savedBase || user.trim() != savedUser || pass != savedPass
         if (!changed) return@LaunchedEffect
-        delay(700)
+        delay(if (typing) 3000 else 300)
+        if (checking) return@LaunchedEffect
         Settings.save(context, base, user, pass)
         savedBase = Settings.baseUrl(context)
         savedUser = Settings.username(context)
@@ -193,7 +215,11 @@ fun SettingsScreen(
                 label = { Text(t("Адрес сервера", "Server address")) },
                 placeholder = { Text(t("URL или IP:порт", "URL or IP:port"), fontSize = 14.sp) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Uri,
+                    imeAction = ImeAction.Next
+                ),
+                keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }),
                 modifier = Modifier
                     .fillMaxWidth()
                     .onFocusChanged { baseFocus = it.isFocused }
@@ -204,6 +230,8 @@ fun SettingsScreen(
                 onValueChange = { user = it },
                 label = { Text(t("Логин", "Username")) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }),
                 modifier = Modifier
                     .fillMaxWidth()
                     .onFocusChanged { userFocus = it.isFocused }
@@ -215,9 +243,28 @@ fun SettingsScreen(
                 label = { Text(t("Пароль", "Password")) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        // «Готово» = закончил: убираем клавиатуру и проверяем сразу
+                        focus.clearFocus()
+                    }
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .onFocusChanged { passFocus = it.isFocused }
+            )
+
+            Text(
+                t(
+                    "Проверка запустится сама, когда закончишь ввод, — или нажми «Готово» на клавиатуре.",
+                    "The check starts by itself when you finish typing — or tap “Done” on the keyboard."
+                ),
+                fontSize = 12.sp,
+                color = WebColors.Muted
             )
 
             Spacer(Modifier.height(6.dp))
@@ -302,7 +349,7 @@ private fun LinkStatus(link: LinkState, typing: Boolean) {
         else -> WebColors.Muted
     }
     val text = when {
-        typing -> t("Проверю, когда закончишь ввод", "Will check when you finish typing")
+        typing -> t("Проверю через пару секунд…", "Will check in a couple of seconds…")
         link is LinkState.Idle -> t("Состояние связи неизвестно", "Connection state unknown")
         link is LinkState.Checking -> t("Проверяю…", "Checking…")
         link is LinkState.Ok -> t("Соединение установлено", "Connected")
