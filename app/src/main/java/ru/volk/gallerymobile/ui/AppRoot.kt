@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
@@ -36,11 +37,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.pullrefresh.PullRefreshIndicator
+import androidx.compose.material.pullrefresh.pullRefresh
+import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -223,6 +227,7 @@ fun AppRoot(viewModel: GalleryViewModel) {
     }
 }
 
+@OptIn(ExperimentalMaterialApi::class)
 @Composable
 private fun PhotosTab(
     state: UiState,
@@ -241,18 +246,26 @@ private fun PhotosTab(
 
     // месяцы выбранного года: раскрыты по умолчанию, можно свернуть
     var monthsOpen by rememberSaveable { mutableStateOf(true) }
-    // выбрали другой год — раскрываем снова (или убрали год — сбрасываем флаг)
     LaunchedEffect(state.year) {
         if (state.year != null) monthsOpen = true
     }
 
+    // свайп вниз = обновить (стандартное решение вместо кнопки ↻)
+    val refreshing = state.loading && state.photos.isNotEmpty()
+    val pullState = rememberPullRefreshState(
+        refreshing = refreshing,
+        onRefresh = { viewModel.refresh() }
+    )
+
+    // шапка фильтра — ОДИН заголовочный элемент сетки, поэтому уезжает вместе с фото
+    val filterHeaderCount = 1
     LaunchedEffect(gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index, state.photos.size) {
         val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-        if (last >= state.photos.size - 12 && state.photos.isNotEmpty()) onLoadMore()
+        if (last >= filterHeaderCount + state.photos.size - 12 && state.photos.isNotEmpty()) onLoadMore()
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        // ---------------- шапка с поиском
+        // ---------------- несгибаемая шапка: тулбар + поиск
         Column(
             Modifier
                 .fillMaxWidth()
@@ -260,7 +273,6 @@ private fun PhotosTab(
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                // дом — сразу в корень галереи, без подписи
                 Icon(
                     Icons.Filled.Home,
                     contentDescription = "В начало",
@@ -268,23 +280,15 @@ private fun PhotosTab(
                         WebColors.Accent else WebColors.Muted,
                     modifier = Modifier.size(22.dp).clickable { onHome() }
                 )
-                Spacer(Modifier.width(9.dp))
+                Spacer(Modifier.width(10.dp))
                 SortMenu(
                     current = state.sort,
-                    hidden = state.query.isNotEmpty(), // в поиске сервер сам решает порядок
+                    hidden = state.query.isNotEmpty(),
                     onPick = { viewModel.setSort(it) }
                 )
                 Spacer(Modifier.width(7.dp))
-                // кнопка 📁 — прячет/показывает окно папок, как .foldersBtn в вебе
                 FoldersToggle(open = foldersOpen, onClick = onToggleFolders)
                 Spacer(Modifier.weight(1f))
-                Icon(
-                    Icons.Filled.Refresh,
-                    contentDescription = "Обновить",
-                    tint = WebColors.Muted,
-                    modifier = Modifier.size(22.dp).clickable { viewModel.refresh() }
-                )
-                Spacer(Modifier.width(12.dp))
                 Icon(
                     Icons.Filled.Settings,
                     contentDescription = "Настройки",
@@ -324,7 +328,6 @@ private fun PhotosTab(
                             )
                             Spacer(Modifier.width(10.dp))
                         }
-                        // классический значок микрофона
                         Icon(
                             painterResource(R.drawable.ic_mic),
                             contentDescription = "Голосовой поиск",
@@ -337,7 +340,7 @@ private fun PhotosTab(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(9.dp), // как `.search__input`
+                shape = RoundedCornerShape(9.dp),
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = WebColors.Panel2,
                     unfocusedContainerColor = WebColors.Panel2,
@@ -368,142 +371,168 @@ private fun PhotosTab(
             )
         }
 
-        // ---------------- фильтр дат: прибит к верху, не уезжает с фото
-        val selectedYear = state.year
-        Column(
+        // ---------------- сетка: фильтр дат — её первый элемент, уезжает вверх при прокрутке
+        Box(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = if (foldersOpen) 300.dp else 340.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 12.dp, end = 12.dp)
+                .weight(1f)
         ) {
-            Box(Modifier.padding(top = 4.dp, bottom = 7.dp)) {
-                Crumbs(
-                    dir = state.dir,
-                    year = state.year,
-                    month = state.month,
-                    onRoot = { viewModel.setDir("") },
-                    onClearDir = { viewModel.setDir("") },
-                    onClearYear = { viewModel.clearYear() },
-                    onClearMonth = { viewModel.clearMonth() }
-                )
+            if (state.loading && state.photos.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = WebColors.Accent)
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 110.dp),
+                    state = gridState,
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pullRefresh(pullState)
+                ) {
+                    item(key = "filter", span = { GridItemSpan(maxLineSpan) }) {
+                        FilterHeader(
+                            state = state,
+                            viewModel = viewModel,
+                            monthsOpen = monthsOpen,
+                            onToggleMonths = { monthsOpen = !monthsOpen }
+                        )
+                    }
+
+                    if (state.photos.isEmpty()) {
+                        item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
+                            Text(
+                                text = state.error ?: "Ничего не найдено",
+                                color = WebColors.Muted,
+                                fontSize = 13.sp,
+                                modifier = Modifier.padding(top = 24.dp)
+                            )
+                        }
+                    }
+
+                    items(state.photos, key = { it.id }) { photo ->
+                        PhotoTile(photo = photo, onClick = { onOpen(photo) })
+                    }
+                }
             }
 
-            // полоса лет (.timeline)
-            if (viewModel.timeline.isNotEmpty() && state.query.isEmpty()) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    item {
-                        YearCard(
-                            label = "Все",
-                            count = viewModel.timelineTotal,
-                            active = state.year == null
-                        ) { viewModel.clearYear() }
-                    }
-                    items(viewModel.timeline) { y ->
-                        YearCard(
-                            label = y.year.toString(),
-                            count = y.count,
-                            active = state.year == y.year
-                        ) {
-                            if (state.year == y.year) {
-                                // повторный тап по активному году — свернуть/раскрыть месяцы
-                                monthsOpen = !monthsOpen
-                            } else {
-                                viewModel.toggleYear(y.year)
-                                monthsOpen = true
-                            }
+            PullRefreshIndicator(
+                refreshing = refreshing,
+                state = pullState,
+                modifier = Modifier.align(Alignment.TopCenter),
+                backgroundColor = WebColors.Panel2,
+                contentColor = WebColors.Accent,
+                scale = true
+            )
+        }
+    }
+}
+
+/**
+ * Блок фильтра по датам: крошки, полоса лет и месяцы.
+ * Живёт первым элементом сетки — то есть прокручивается вместе с фотографиями.
+ */
+@Composable
+private fun FilterHeader(
+    state: UiState,
+    viewModel: GalleryViewModel,
+    monthsOpen: Boolean,
+    onToggleMonths: () -> Unit
+) {
+    val selectedYear = state.year
+
+    Column(Modifier.fillMaxWidth()) {
+        Box(Modifier.padding(top = 4.dp, bottom = 7.dp)) {
+            Crumbs(
+                dir = state.dir,
+                year = state.year,
+                month = state.month,
+                onRoot = { viewModel.setDir("") },
+                onClearDir = { viewModel.setDir("") },
+                onClearYear = { viewModel.clearYear() },
+                onClearMonth = { viewModel.clearMonth() }
+            )
+        }
+
+        // полоса лет (.timeline)
+        if (viewModel.timeline.isNotEmpty() && state.query.isEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                item {
+                    YearCard(
+                        label = "Все",
+                        count = viewModel.timelineTotal,
+                        active = state.year == null
+                    ) { viewModel.clearYear() }
+                }
+                items(viewModel.timeline) { y ->
+                    YearCard(
+                        label = y.year.toString(),
+                        count = y.count,
+                        active = state.year == y.year
+                    ) {
+                        if (state.year == y.year) {
+                            // повторный тап по активному году — свернуть/раскрыть месяцы
+                            onToggleMonths()
+                        } else {
+                            viewModel.toggleYear(y.year)
                         }
                     }
                 }
-                Spacer(Modifier.height(7.dp))
             }
+            Spacer(Modifier.height(7.dp))
+        }
 
-            // месяцы выбранного года (.months) — со своей кнопкой сворачивания
-            if (selectedYear != null) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+        // месяцы выбранного года
+        if (selectedYear != null) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // свёрнуто — показываем выбранный месяц (или весь год), а не «Месяцы свёрнуты»
+                Text(
+                    text = if (monthsOpen) "Месяцы" else (state.month?.let {
+                        MONTHS.getOrElse(it - 1) { it.toString() }
+                    } ?: "Весь $selectedYear"),
+                    color = if (monthsOpen) WebColors.Muted else WebColors.AccentText,
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(WebColors.Panel2)
+                        .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
+                        .clickable { onToggleMonths() }
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
-                        if (monthsOpen) "Месяцы" else "Месяцы свёрнуты",
-                        color = WebColors.Muted,
-                        fontSize = 11.sp,
-                        modifier = Modifier.weight(1f)
+                        if (monthsOpen) "⌃" else "⌄",
+                        color = if (monthsOpen) WebColors.Accent else WebColors.Muted,
+                        fontSize = 12.sp
                     )
-                    Box(
-                        Modifier
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(WebColors.Panel2)
-                            .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
-                            .clickable { monthsOpen = !monthsOpen }
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            if (monthsOpen) "⌃" else "⌄",
-                            color = if (monthsOpen) WebColors.Accent else WebColors.Muted,
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-                Spacer(Modifier.height(5.dp))
-
-                if (monthsOpen && viewModel.currentMonths.isNotEmpty()) {
-                    MonthGrid(
-                        year = selectedYear,
-                        yearCount = viewModel.timeline.firstOrNull { it.year == selectedYear }?.count ?: 0,
-                        months = viewModel.currentMonths,
-                        activeMonth = state.month,
-                        onAll = { viewModel.clearMonth() },
-                        onPick = { viewModel.toggleMonth(it) }
-                    )
-                    Spacer(Modifier.height(7.dp))
                 }
             }
+            Spacer(Modifier.height(5.dp))
 
-            // папки-чипы убраны: папки живут в отдельном окне (.folderbar)
-            if (gridStatusText(state) != null) StatusBar(state, onClearDir = { viewModel.setDir("") })
-        }
-
-        // ---------------- только фотографии скроллятся
-        if (state.loading && state.photos.isEmpty()) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = WebColors.Accent)
-            }
-        } else if (state.photos.isEmpty()) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Text(
-                    text = state.error ?: "Ничего не найдено",
-                    color = WebColors.Muted,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(top = 24.dp)
+            if (monthsOpen && viewModel.currentMonths.isNotEmpty()) {
+                MonthGrid(
+                    year = selectedYear,
+                    yearCount = viewModel.timeline.firstOrNull { it.year == selectedYear }?.count ?: 0,
+                    months = viewModel.currentMonths,
+                    activeMonth = state.month,
+                    onAll = { viewModel.clearMonth() },
+                    onPick = { viewModel.toggleMonth(it) }
                 )
-            }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 110.dp),
-                state = gridState,
-                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-            ) {
-                items(state.photos, key = { it.id }) { photo ->
-                    PhotoTile(photo = photo, onClick = { onOpen(photo) })
-                }
+                Spacer(Modifier.height(7.dp))
             }
         }
+
+        if (gridStatusText(state) != null) {
+            StatusBar(state, onClearDir = { viewModel.setDir("") })
+        }
+        Spacer(Modifier.height(4.dp))
     }
 }
 
@@ -576,27 +605,24 @@ private fun CrumbSep(s: String) {
     )
 }
 
-/** Сортировка — как `<select id="sort">` в вебе; в поиске прячется. */
+/**
+ * Сортировка — стандартная пиктограмма (три полоски), в поиске прячется.
+ * Акцентная, когда порядок отличается от «сначала новые».
+ */
 @Composable
 private fun SortMenu(current: String, hidden: Boolean, onPick: (String) -> Unit) {
     if (hidden) return
     var open by remember { mutableStateOf(false) }
-    val label = SORTS.firstOrNull { it.first == current }?.second ?: "Сначала новые"
 
     Box {
-        Row(
-            Modifier
-                .clip(RoundedCornerShape(9.dp))
-                .background(WebColors.Panel2)
-                .border(1.dp, WebColors.Line, RoundedCornerShape(9.dp))
+        Icon(
+            painterResource(R.drawable.ic_sort),
+            contentDescription = "Порядок фото",
+            tint = if (current == "taken_desc") WebColors.Muted else WebColors.Accent,
+            modifier = Modifier
+                .size(22.dp)
                 .clickable { open = true }
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(label, color = WebColors.Text, fontSize = 13.5.sp)
-            Spacer(Modifier.width(6.dp))
-            Text("▾", color = WebColors.Muted, fontSize = 11.sp)
-        }
+        )
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
