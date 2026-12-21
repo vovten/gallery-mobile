@@ -133,7 +133,7 @@ fun SettingsScreen(
             value = base,
             onValueChange = { base = it },
             label = { Text("Адрес сервера") },
-            placeholder = { Text("http://…", fontSize = 14.sp) },
+            placeholder = { Text("URL или IP:порт", fontSize = 14.sp) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth()

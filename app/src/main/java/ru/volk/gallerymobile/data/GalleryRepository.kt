@@ -157,36 +157,76 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
-    /** Проверка соединения для экрана настроек. */
+    /**
+     * Проверка соединения для экрана настроек.
+     * Сначала стучимся в /api/health — так видно, галерея ли вообще по этому адресу,
+     * и «неверный пароль» больше не путается с «неверным адресом».
+     */
     suspend fun testConnection(baseUrl: String, user: String, pass: String): String {
-        return try {
-            var token: String? = null
-            val client = okhttp3.OkHttpClient.Builder()
-                .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
-                .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-                .addInterceptor { chain ->
-                    val t = token
-                    val req = chain.request()
-                    val out = if (t != null && req.header("Authorization") == null) {
-                        req.newBuilder().header("Authorization", "Bearer $t").build()
-                    } else req
-                    chain.proceed(out)
-                }
-                .build()
-            val api = retrofit2.Retrofit.Builder()
-                .baseUrl(if (baseUrl.endsWith("/")) baseUrl else "$baseUrl/")
-                .client(client)
-                .addConverterFactory(retrofit2.converter.gson.GsonConverterFactory.create())
-                .build()
-                .create(GalleryApi::class.java)
-            val resp = api.login(LoginRequest(user, pass, true))
-            if (resp.token.isNullOrBlank()) return "Ответ без токена"
-            "OK"
-        } catch (e: HttpException) {
-            if (e.code() == 401 || e.code() == 403) "Неверный логин или пароль"
-            else "Сервер ответил ${e.code()}"
+        val raw = baseUrl.trim()
+        if (raw.isEmpty()) return "Пустой адрес"
+
+        // адрес без схемы ловим до сети: Retrofit упадёт с невнятной ошибкой
+        val normalized = when {
+            raw.startsWith("http://") || raw.startsWith("https://") -> raw
+            else -> "http://$raw"
+        }
+        val host = try {
+            java.net.URI(normalized).host
         } catch (e: Exception) {
-            "Нет связи: ${e.message ?: e.javaClass.simpleName}"
+            null
+        }
+        if (host.isNullOrBlank()) return "Некорректный адрес"
+
+        var token: String? = null
+        val client = okhttp3.OkHttpClient.Builder()
+            .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                val t = token
+                val req = chain.request()
+                val out = if (t != null && req.header("Authorization") == null) {
+                    req.newBuilder().header("Authorization", "Bearer $t").build()
+                } else req
+                chain.proceed(out)
+            }
+            .build()
+        val api = retrofit2.Retrofit.Builder()
+            .baseUrl(if (normalized.endsWith("/")) normalized else "$normalized/")
+            .client(client)
+            .addConverterFactory(retrofit2.converter.gson.GsonConverterFactory.create())
+            .build()
+            .create(GalleryApi::class.java)
+
+        // 1. по этому адресу вообще галерея?
+        try {
+            api.health()
+        } catch (e: HttpException) {
+            return "По этому адресу не галерея (код ${e.code()})"
+        } catch (e: com.google.gson.JsonSyntaxException) {
+            return "По этому адресу отвечает не галерея"
+        } catch (e: IOException) {
+            return "Сервер не отвечает: ${e.message ?: "нет сети"}"
+        } catch (e: Exception) {
+            return "Сервер не отвечает: ${e.message ?: e.javaClass.simpleName}"
+        }
+
+        // 2. логин
+        return try {
+            val resp = api.login(LoginRequest(user, pass, true))
+            if (resp.token.isNullOrBlank()) "Сервер не выдал токен" else "OK"
+        } catch (e: HttpException) {
+            when (e.code()) {
+                401, 403 -> "Неверный логин или пароль"
+                429 -> "Слишком много попыток, подожди минуту"
+                else -> "Сервер ответил ${e.code()}"
+            }
+        } catch (e: com.google.gson.JsonSyntaxException) {
+            "По этому адресу отвечает не галерея"
+        } catch (e: IOException) {
+            "Сервер не отвечает: ${e.message ?: "нет сети"}"
+        } catch (e: Exception) {
+            "Ошибка: ${e.message ?: e.javaClass.simpleName}"
         }
     }
 }
