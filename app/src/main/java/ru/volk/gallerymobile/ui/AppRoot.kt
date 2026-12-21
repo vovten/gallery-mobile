@@ -88,6 +88,9 @@ import ru.volk.gallerymobile.data.YearEntry
 
 internal enum class Tab { PHOTOS, SETTINGS }
 
+/** Высота окна папок: три строки, дальше своя прокрутка. */
+private val FOLDER_PANEL_MAX = 118.dp
+
 private val MONTHS = listOf(
     "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
     "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
@@ -449,8 +452,7 @@ private fun FilterHeader(
                 folders = viewModel.folders,
                 onUp = { viewModel.goUp() },
                 onSelf = { viewModel.setDir(state.dir) },
-                onPick = { path -> viewModel.setDir(path) },
-                scrollable = false
+                onPick = { path -> viewModel.setDir(path) }
             )
             Spacer(Modifier.height(8.dp))
         }
@@ -683,9 +685,9 @@ private fun FolderPanel(
     folders: List<Folder>,
     onUp: () -> Unit,
     onSelf: () -> Unit,
-    onPick: (String) -> Unit,
-    scrollable: Boolean = true
+    onPick: (String) -> Unit
 ) {
+    // не вываливаем все папки простынёй: несколько строк и своя прокрутка внутри
     Column(
         Modifier
             .fillMaxWidth()
@@ -696,14 +698,8 @@ private fun FolderPanel(
         Column(
             Modifier
                 .fillMaxWidth()
-                .then(
-                    if (scrollable) {
-                        // как `.folderbar__list { max-height: 96px }` на телефоне
-                        Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState())
-                    } else {
-                        Modifier
-                    }
-                ),
+                .heightIn(max = FOLDER_PANEL_MAX)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             val items = buildList<FolderRow> {
