@@ -1,9 +1,9 @@
 package ru.volk.gallerymobile.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -32,7 +33,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,13 +44,20 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import ru.volk.gallerymobile.data.GalleryRepository
 import ru.volk.gallerymobile.data.Settings
 
+/** Состояние проверки связи — только для показа внизу экрана. */
+private sealed class LinkState {
+    object Idle : LinkState()
+    object Checking : LinkState()
+    class Ok(val text: String) : LinkState()
+    class Fail(val text: String) : LinkState()
+}
+
 /**
- * Настройки. Кнопки «Сохранить» нет — всё пишется само:
- * текст после паузы в наборе, ползунок сразу.
+ * Настройки. Кнопок нет: всё сохраняется само, связь проверяется сама
+ * через паузу после правки — внизу просто строка состояния.
  */
 @Composable
 fun SettingsScreen(
@@ -59,7 +66,6 @@ fun SettingsScreen(
     onDelayChanged: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val repo = remember { GalleryRepository(context) }
 
     var base by remember { mutableStateOf(Settings.baseUrl(context)) }
@@ -67,23 +73,37 @@ fun SettingsScreen(
     var pass by remember { mutableStateOf(Settings.password(context)) }
     var delayMs by remember { mutableStateOf(Settings.searchDelayMs(context)) }
 
-    // что уже сохранено — чтобы не дёргать сервер впустую
-    val savedBase = remember { Settings.baseUrl(context) }
-    val savedUser = remember { Settings.username(context) }
-    val savedPass = remember { Settings.password(context) }
+    // что уже сохранено — чтобы не дёргать сервер и ленту впустую
+    var savedBase by remember { mutableStateOf(Settings.baseUrl(context)) }
+    var savedUser by remember { mutableStateOf(Settings.username(context)) }
+    var savedPass by remember { mutableStateOf(Settings.password(context)) }
 
-    var testing by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf<String?>(null) }
+    var link by remember { mutableStateOf<LinkState>(LinkState.Idle) }
 
-    // автосохранение адреса/логина/пароля: пауза 700 мс после последней буквы
+    // адрес/логин/пароль: пауза 700 мс → сохранить → проверить связь
     LaunchedEffect(base, user, pass) {
-        if (base == savedBase && user == savedUser && pass == savedPass) return@LaunchedEffect
+        if (base.isBlank() || user.isBlank() || pass.isBlank()) {
+            link = LinkState.Fail("Заполни адрес, логин и пароль")
+            return@LaunchedEffect
+        }
+        link = LinkState.Checking
         delay(700)
-        Settings.save(context, base, user, pass)
-        onCredsChanged()
+        if (base != savedBase || user.trim() != savedUser || pass != savedPass) {
+            Settings.save(context, base, user, pass)
+            savedBase = Settings.baseUrl(context)
+            savedUser = Settings.username(context)
+            savedPass = Settings.password(context)
+            onCredsChanged()
+        }
+        val res = repo.testConnection(base, user.trim(), pass)
+        link = if (res.startsWith("OK")) {
+            LinkState.Ok(res.removePrefix("OK · ").ifBlank { "Связь есть" })
+        } else {
+            LinkState.Fail(res)
+        }
     }
 
-    // задержка поиска — сохраняем сразу, она ни на что не влияет кроме debounce
+    // задержка поиска — сохраняем сразу
     LaunchedEffect(delayMs) {
         Settings.setSearchDelayMs(context, delayMs)
         onDelayChanged()
@@ -115,7 +135,7 @@ fun SettingsScreen(
 
         OutlinedTextField(
             value = base,
-            onValueChange = { base = it; result = null },
+            onValueChange = { base = it },
             label = { Text("Адрес сервера") },
             placeholder = { Text("http://…", fontSize = 14.sp) },
             singleLine = true,
@@ -125,7 +145,7 @@ fun SettingsScreen(
 
         OutlinedTextField(
             value = user,
-            onValueChange = { user = it; result = null },
+            onValueChange = { user = it },
             label = { Text("Логин") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
@@ -133,45 +153,14 @@ fun SettingsScreen(
 
         OutlinedTextField(
             value = pass,
-            onValueChange = { pass = it; result = null },
+            onValueChange = { pass = it },
             label = { Text("Пароль") },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
         )
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SettingsButton(
-                label = "Проверить связь",
-                primary = false,
-                onClick = {
-                    testing = true
-                    result = null
-                    scope.launch {
-                        result = repo.testConnection(base, user.trim(), pass)
-                        testing = false
-                    }
-                }
-            )
-            Spacer(Modifier.width(12.dp))
-            if (testing) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = WebColors.Accent
-                )
-            }
-        }
-
-        result?.let {
-            Text(
-                text = it,
-                fontSize = 13.sp,
-                color = if (it.startsWith("OK")) WebColors.AccentText else MaterialTheme.colorScheme.error
-            )
-        }
-
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(2.dp))
 
         Text(
             "Задержка поиска: ${(delayMs / 1000.0).toString().let { v -> if (v.endsWith(".0")) v.dropLast(2) else v }} с",
@@ -189,23 +178,47 @@ fun SettingsScreen(
             valueRange = 300f..4000f,
             steps = 36
         )
+
+        Spacer(Modifier.height(10.dp))
+        LinkStatus(link)
     }
 }
 
+/** Строка состояния связи: зелёная точка — ок, красная — ошибка, спиннер — проверяю. */
 @Composable
-private fun SettingsButton(label: String, primary: Boolean, onClick: () -> Unit) {
-    val bg = if (primary) WebColors.AccentSoft else WebColors.Panel2
-    val line = if (primary) WebColors.Accent.copy(alpha = 0.5f) else WebColors.Line
-    val fg = if (primary) WebColors.AccentText else WebColors.Text
+private fun LinkStatus(link: LinkState) {
+    val green = Color(0xFF6BCB8B)
+    val red = Color(0xFFE06C6C)
+    val color = when (link) {
+        is LinkState.Ok -> green
+        is LinkState.Fail -> red
+        else -> WebColors.Muted
+    }
+    val text = when (link) {
+        LinkState.Idle -> "Проверяю связь…"
+        LinkState.Checking -> "Проверяю связь…"
+        is LinkState.Ok -> "Связь есть · ${link.text}"
+        is LinkState.Fail -> link.text
+    }
+
     Row(
         Modifier
+            .fillMaxWidth()
             .clip(RoundedCornerShape(9.dp))
-            .background(bg)
-            .border(1.dp, line, RoundedCornerShape(9.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 9.dp),
+            .background(WebColors.Panel)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = fg, fontSize = 13.5.sp)
+        if (link is LinkState.Checking || link is LinkState.Idle) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(14.dp),
+                strokeWidth = 2.dp,
+                color = WebColors.Muted
+            )
+        } else {
+            Box(Modifier.size(9.dp).clip(CircleShape).background(color))
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(text, color = color, fontSize = 13.sp, modifier = Modifier.weight(1f))
     }
 }
