@@ -533,11 +533,8 @@ private fun FilterHeader(
 
             if (monthsOpen && viewModel.currentMonths.isNotEmpty()) {
                 MonthGrid(
-                    year = selectedYear,
-                    yearCount = viewModel.timeline.firstOrNull { it.year == selectedYear }?.count ?: 0,
                     months = viewModel.currentMonths,
                     activeMonth = state.month,
-                    onAll = { viewModel.clearMonth() },
                     onPick = { viewModel.toggleMonth(it) }
                 )
                 Spacer(Modifier.height(7.dp))
@@ -848,39 +845,30 @@ private fun YearCard(label: String, count: Int, active: Boolean, onClick: () -> 
  */
 @Composable
 private fun MonthGrid(
-    year: Int,
-    yearCount: Int,
     months: List<MonthEntry>,
     activeMonth: Int?,
-    onAll: () -> Unit,
     onPick: (Int) -> Unit
 ) {
-    val all = listOf(MonthEntry(month = 0, count = yearCount)) + months
-
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // как в вебе на узком экране: minmax(104px), gap 6
         val gap = 6.dp
         val cols = (((maxWidth + gap) / (104.dp + gap)).toInt()).coerceIn(2, 4)
 
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            all.chunked(cols).forEach { row ->
+            months.chunked(cols).forEach { row ->
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(gap)
                 ) {
                     row.forEach { m ->
-                        val isAll = m.month == 0
-                        val empty = !isAll && m.count == 0
-                        val active = if (isAll) activeMonth == null else activeMonth == m.month
                         MonthCard(
-                            name = if (isAll) t("Весь $year", "All $year") else MONTHS.getOrElse(m.month - 1) { m.month.toString() },
+                            name = MONTHS.getOrElse(m.month - 1) { m.month.toString() },
                             count = m.count,
-                            active = active,
-                            enabled = !empty,
+                            // повторный тап по выбранному месяцу снимает выбор = весь год
+                            active = activeMonth == m.month,
+                            enabled = m.count > 0,
                             modifier = Modifier.weight(1f)
-                        ) {
-                            if (isAll) onAll() else onPick(m.month)
-                        }
+                        ) { onPick(m.month) }
                     }
                     repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
                 }
