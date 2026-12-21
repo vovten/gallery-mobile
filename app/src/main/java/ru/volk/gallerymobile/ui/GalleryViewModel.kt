@@ -72,6 +72,9 @@ class GalleryViewModel : ViewModel() {
     fun attach(repository: GalleryRepository) {
         if (repo == null) {
             repo = repository
+            // Пока подключение не настроено, грузить нечего: экран покажет
+            // инструкцию. Иначе в состояние уедет ложная ошибка связи.
+            if (!repository.isConfigured()) return
             reloadFacets()
             refresh(reset = true)
         }

@@ -49,7 +49,6 @@ class MainActivity : ComponentActivity() {
                 val repo = remember { GalleryRepository(context) }
 
                 LaunchedEffect(Unit) { vm.attach(repo) }
-
                 AppRoot(viewModel = vm)
             }
         }

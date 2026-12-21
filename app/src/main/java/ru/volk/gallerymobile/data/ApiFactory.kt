@@ -21,6 +21,10 @@ object ApiFactory {
 
     fun api(context: Context): GalleryApi {
         val base = Settings.baseUrl(context)
+        // С пустым адресом Retrofit бросает IllegalArgumentException из недр
+        // билдера. Говорим внятно: все вызовы репозитория и так в try/catch,
+        // а верхний уровень проверяет настройки заранее.
+        if (base.isBlank()) throw IllegalStateException("server address is not configured")
         val existing = cachedApi
         if (existing != null && cachedBase == base) return existing
         synchronized(this) {
@@ -67,10 +71,13 @@ object ApiFactory {
     /** Полный URL картинки с токеном. */
     fun absolute(context: Context, path: String?): String? {
         if (path.isNullOrBlank()) return null
+        val base = Settings.baseUrl(context)
+        // Пока адрес не настроен, картинок нет — пустая ссылка лучше битой.
+        if (base.isBlank() && !path.startsWith("http")) return null
         val full = if (path.startsWith("http://") || path.startsWith("https://")) {
             path
         } else {
-            Settings.baseUrl(context).trimEnd('/') + "/" + path.trimStart('/')
+            base.trimEnd('/') + "/" + path.trimStart('/')
         }
         val token = TokenStore.token ?: return full
         if (full.contains("token=")) return full

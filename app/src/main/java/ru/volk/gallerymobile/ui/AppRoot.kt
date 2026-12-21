@@ -110,6 +110,9 @@ fun AppRoot(viewModel: GalleryViewModel) {
     val state = viewModel.state
     val context = LocalContext.current
     var tab by remember { mutableStateOf(Tab.PHOTOS) }
+    // Настроено ли подключение. Держим в состоянии, чтобы экран сам
+    // переключался сразу после сохранения адреса и логина.
+    var configured by remember { mutableStateOf(Settings.isConfigured(context)) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
     var shareTarget by remember { mutableStateOf<Photo?>(null) }
     var shareResult by remember { mutableStateOf<ShareResponse?>(null) }
@@ -148,8 +151,14 @@ fun AppRoot(viewModel: GalleryViewModel) {
         BackHandler(enabled = tab == Tab.SETTINGS) { tab = Tab.PHOTOS }
 
         // нижней панели больше нет: навигация целиком в тулбаре
-        when (tab) {
-            Tab.PHOTOS -> PhotosTab(
+        when {
+            // Пока не настроено — никакой пустой сетки с ошибкой,
+            // а понятная инструкция и одна кнопка.
+            !configured && tab != Tab.SETTINGS -> SetupScreen(
+                onOpenSettings = { tab = Tab.SETTINGS }
+            )
+
+            tab == Tab.PHOTOS -> PhotosTab(
                 state = state,
                 viewModel = viewModel,
                 searchText = searchText,
@@ -180,12 +189,13 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 onSettings = { tab = Tab.SETTINGS }
             )
 
-            Tab.SETTINGS -> SettingsScreen(
+            else -> SettingsScreen(
                 onBack = { tab = Tab.PHOTOS },
                 onCredsChanged = {
                     // сменили адрес/логин/пароль — перелогиниваемся и обновляем ленту
+                    configured = Settings.isConfigured(context)
                     searchText = ""
-                    viewModel.resetAndRefresh()
+                    if (configured) viewModel.resetAndRefresh()
                 },
                 onDelayChanged = {
                     searchDelay = Settings.searchDelayMs(context)

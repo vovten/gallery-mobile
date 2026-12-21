@@ -68,12 +68,15 @@ private sealed class LinkState {
 }
 
 /**
- * Настройки. Кнопок нет: адрес/логин/пароль сохраняются, когда человек
- * закончил ввод, — и только тогда проверяется связь.
+ * Настройки. Кнопки «Сохранить» нет: адрес/логин/пароль пишутся сами, когда
+ * человек закончил ввод, — и только потом проверяется связь.
  *
  * Так сделано специально: сервер блокирует IP после 8 неудачных логинов
  * в минуту, а автопроверка на каждой паузе в наборе съедала этот лимит
  * за один заход в настройки.
+ *
+ * Стёртое поле — это тоже значение. Оно сохраняется пустым и остаётся пустым
+ * после перезапуска: умолчания подставляются только пока ключа нет вовсе.
  */
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
@@ -116,8 +119,14 @@ fun SettingsScreen(
     var resultSig by remember { mutableStateOf<String?>(null) }
 
     suspend fun doCheck() {
-        if (base.isBlank() || user.isBlank() || pass.isBlank()) {
-            link = LinkState.Fail(t("Заполни адрес, логин и пароль", "Fill in address, login and password"))
+        // Пароль может быть пустым по-настоящему (гостевой вход) — его не требуем.
+        // А без адреса и логина проверять нечего.
+        if (base.isBlank()) {
+            link = LinkState.Fail(t("Укажи адрес сервера", "Enter the server address"))
+            return
+        }
+        if (user.isBlank()) {
+            link = LinkState.Fail(t("Укажи логин", "Enter the username"))
             return
         }
         link = LinkState.Checking
@@ -144,17 +153,21 @@ fun SettingsScreen(
     // ждём тишины в наборе. «Готово» на клавиатуре снимает фокус и ускоряет
     // дело до 300 мс — но и без него проверка случится через 3 секунды.
     LaunchedEffect(typing, base, user, pass) {
-        if (base.isBlank() || user.isBlank() || pass.isBlank()) {
-            if (!typing) link = LinkState.Fail(
-                t("Заполни адрес, логин и пароль", "Fill in address, login and password")
-            )
-            return@LaunchedEffect
-        }
-        val changed = base != savedBase || user.trim() != savedUser || pass != savedPass
+        // Сравниваем в нормализованном виде, а не сырой текст поля: адрес
+        // "gallery.local:8091" и "http://gallery.local:8091/" — одно и то же,
+        // и без нормализации проверка крутилась бы на каждом переключении
+        // фокуса (а сервер блокирует IP после 8 неудачных логинов в минуту).
+        // Текст в поле при этом не трогаем — иначе курсор прыгал бы под руками.
+        val changed = Settings.normalizedBaseUrl(base) != savedBase || user.trim() != savedUser || pass != savedPass
         if (!changed) return@LaunchedEffect
-        delay(if (typing) 3000 else 300)
-        if (checking) return@LaunchedEffect
+        delay(if (typing) 1500 else 300)
+
+        // Сохраняем всегда, даже пустое: стёртое поле — это тоже решение,
+        // и оно должно пережить закрытие экрана. Раньше пустое значение
+        // блокировало запись, а поле при следующем входе возвращало умолчание —
+        // выглядело как «не сохраняется».
         Settings.save(context, base, user, pass)
+
         savedBase = Settings.baseUrl(context)
         savedUser = Settings.username(context)
         savedPass = Settings.password(context)
@@ -333,7 +346,7 @@ fun SettingsScreen(
             )
 
             Spacer(Modifier.height(10.dp))
-            LinkStatus(link, typing, resultSig == sig)
+            LinkStatus(link, typing, resultSig == sig, base.isBlank() || user.isBlank())
             Spacer(Modifier.height(24.dp))
         }
 
@@ -350,7 +363,28 @@ fun SettingsScreen(
 
 /** Строка состояния связи: зелёная точка — ок, красная — ошибка, спиннер — проверяю. */
 @Composable
-private fun LinkStatus(link: LinkState, typing: Boolean, fresh: Boolean) {
+private fun LinkStatus(link: LinkState, typing: Boolean, fresh: Boolean, incomplete: Boolean) {
+    // Нет адреса или логина — проверять нечего, и обещать проверку нельзя.
+    // Раньше в этом случае висело серое «Проверю через пару секунд…» вечно.
+    if (incomplete) {
+        val msg = if (typing) {
+            t("Заполни адрес и логин — тогда проверю связь", "Fill in address and login to test the connection")
+        } else {
+            t("Адрес или логин пустой — проверять нечего", "Address or login is empty — nothing to check")
+        }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(9.dp).clip(CircleShape).background(WebColors.Muted))
+            Spacer(Modifier.width(10.dp))
+            Text(msg, color = WebColors.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        }
+        return
+    }
+
     // Есть готовый вердикт по текущим данным — показываем его, даже если человек
     // ещё сидит в поле. Иначе он видит, как строка краснеет, но не видит причину.
     val showResult = fresh && (link is LinkState.Ok || link is LinkState.Fail)

@@ -14,9 +14,17 @@ class GalleryRepository(private val context: Context) {
 
     private val api get() = ApiFactory.api(context)
 
+    /** Настроено ли подключение — нужно до любых сетевых вызовов. */
+    fun isConfigured(): Boolean = Settings.isConfigured(context)
+
     /** Логин, если токена ещё нет. Возвращает текст ошибки или null. */
     suspend fun ensureAuth(): String? {
         if (TokenStore.token != null) return null
+        // Без адреса сервера Retrofit собрать нельзя — ругаемся по-человечески,
+        // а не роняем приложение исключением в недрах фабрики.
+        if (Settings.baseUrl(context).isBlank()) {
+            return t("Не указан адрес сервера — открой настройки", "Server address is not set — open settings")
+        }
         // На телефоне токен переживает перезапуск: 30 дней, нечего дёргать сервер зря.
         Settings.loadToken(context)?.let {
             TokenStore.token = it

@@ -18,21 +18,41 @@ object Settings {
     private const val KEY_THEME = "theme_mode"
     private const val KEY_LANG = "lang"
 
-    private const val DEFAULT_BASE = "http://192.168.1.10:8091/"
-    private const val DEFAULT_USER = "guest"
+    // Умолчаний нет намеренно: чужой сервер в чужом приложении — это либо
+    // мёртвый адрес, либо чужие данные. Пока не настроено — говорим об этом.
+    private const val DEFAULT_BASE = ""
+    private const val DEFAULT_USER = ""
     private const val DEFAULT_PASS = ""
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    fun baseUrl(context: Context): String =
-        normalize(prefs(context).getString(KEY_BASE_URL, null) ?: DEFAULT_BASE)
+    fun baseUrl(context: Context): String {
+        val p = prefs(context)
+        // Ключ есть, а значение пустое — человек стёр адрес специально.
+        if (p.contains(KEY_BASE_URL)) {
+            val raw = p.getString(KEY_BASE_URL, "") ?: ""
+            return if (raw.isBlank()) "" else normalize(raw)
+        }
+        return DEFAULT_BASE
+    }
 
-    fun username(context: Context): String =
-        prefs(context).getString(KEY_USER, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_USER
+    // Пустое значение — это осознанный выбор, а не «не настроено».
+    // Различаем по наличию ключа: иначе стёртый логин молча возвращался бы
+    // к умолчанию, и поле выглядело бы так, будто его не сохраняют.
+    fun username(context: Context): String {
+        val p = prefs(context)
+        return if (p.contains(KEY_USER)) p.getString(KEY_USER, "") ?: "" else DEFAULT_USER
+    }
 
-    fun password(context: Context): String =
-        prefs(context).getString(KEY_PASS, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_PASS
+    fun password(context: Context): String {
+        val p = prefs(context)
+        return if (p.contains(KEY_PASS)) p.getString(KEY_PASS, "") ?: "" else DEFAULT_PASS
+    }
+
+    /** Настроено ли подключение: без адреса и логина галерея не работает. */
+    fun isConfigured(context: Context): Boolean =
+        baseUrl(context).isNotBlank() && username(context).isNotBlank()
 
     /** Пауза после конца ввода перед запросом; в вебе было 1200 мс. */
     fun searchDelayMs(context: Context): Long =
@@ -58,9 +78,14 @@ object Settings {
         prefs(context).edit().putString(KEY_LANG, if (value == "en") "en" else "ru").apply()
     }
 
+    /**
+     * Сохранить учётные данные. Пустые значения — законный выбор: человек мог
+     * стереть поле. Поэтому пишем как есть, а не подставляем умолчания обратно.
+     */
     fun save(context: Context, baseUrl: String, user: String, pass: String) {
+        val base = baseUrl.trim()
         prefs(context).edit()
-            .putString(KEY_BASE_URL, normalize(baseUrl))
+            .putString(KEY_BASE_URL, if (base.isEmpty()) "" else normalize(base))
             .putString(KEY_USER, user.trim())
             .putString(KEY_PASS, pass)
             .remove(KEY_TOKEN)
@@ -96,11 +121,14 @@ object Settings {
 
     private fun normalize(raw: String): String {
         var v = raw.trim()
-        if (v.isEmpty()) v = DEFAULT_BASE
+        if (v.isEmpty()) return ""
         if (!v.startsWith("http://") && !v.startsWith("https://")) v = "http://$v"
         if (!v.endsWith("/")) v += "/"
         return v
     }
+
+    /** Приведённый к канону адрес — для сравнения «изменилось ли» без правки текста в поле. */
+    fun normalizedBaseUrl(raw: String): String = normalize(raw)
 }
 
 /** Токен сессии. Живёт в памяти, при рестарте логинимся заново. */
