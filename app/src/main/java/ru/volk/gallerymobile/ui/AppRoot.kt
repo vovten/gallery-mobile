@@ -246,6 +246,7 @@ private fun PhotosTab(
 
     // месяцы выбранного года: раскрыты по умолчанию, можно свернуть
     var monthsOpen by rememberSaveable { mutableStateOf(true) }
+    // выбрали другой год — раскрываем месяцы снова
     LaunchedEffect(state.year) {
         if (state.year != null) monthsOpen = true
     }
@@ -256,6 +257,11 @@ private fun PhotosTab(
         refreshing = refreshing,
         onRefresh = { viewModel.refresh() }
     )
+
+    // сменили фильтр/поиск/сортировку — возвращаемся к началу ленты
+    LaunchedEffect(state.dir, state.year, state.month, state.query, state.sort) {
+        gridState.scrollToItem(0)
+    }
 
     // шапка фильтра — ОДИН заголовочный элемент сетки, поэтому уезжает вместе с фото
     val filterHeaderCount = 1
