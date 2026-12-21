@@ -1,6 +1,7 @@
 package ru.volk.gallerymobile.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +73,7 @@ fun SettingsScreen(
     var user by remember { mutableStateOf(Settings.username(context)) }
     var pass by remember { mutableStateOf(Settings.password(context)) }
     var delayMs by remember { mutableStateOf(Settings.searchDelayMs(context)) }
+    var themeMode by remember { mutableStateOf(WebColors.mode) }
 
     // что уже сохранено — чтобы не дёргать сервер и ленту впустую
     var savedBase by remember { mutableStateOf(Settings.baseUrl(context)) }
@@ -156,7 +158,25 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(6.dp))
+
+        // ---------- внешний вид
+        Text("Внешний вид", fontSize = 12.sp, color = WebColors.Muted)
+        SegmentedRow(
+            options = listOf(
+                "dark" to "Тёмная",
+                "light" to "Светлая",
+                "system" to "Как в системе"
+            ),
+            selected = themeMode,
+            onSelect = {
+                themeMode = it
+                WebColors.mode = it
+                Settings.setThemeMode(context, it)
+            }
+        )
+
+        Spacer(Modifier.height(6.dp))
 
         Text(
             "Задержка поиска: ${(delayMs / 1000.0).toString().let { v -> if (v.endsWith(".0")) v.dropLast(2) else v }} с",
@@ -183,11 +203,9 @@ fun SettingsScreen(
 /** Строка состояния связи: зелёная точка — ок, красная — ошибка, спиннер — проверяю. */
 @Composable
 private fun LinkStatus(link: LinkState) {
-    val green = Color(0xFF6BCB8B)
-    val red = Color(0xFFE06C6C)
     val color = when (link) {
-        is LinkState.Ok -> green
-        is LinkState.Fail -> red
+        is LinkState.Ok -> WebColors.Ok
+        is LinkState.Fail -> WebColors.Bad
         else -> WebColors.Muted
     }
     val text = when (link) {
@@ -215,5 +233,45 @@ private fun LinkStatus(link: LinkState) {
         }
         Spacer(Modifier.width(10.dp))
         Text(text, color = color, fontSize = 13.sp, modifier = Modifier.weight(1f))
+    }
+}
+
+/**
+ * Ряд кнопок-переключателей (тема). Ровно как чипы в галерее:
+ * Panel2 + Line, активная — AccentSoft + AccentText.
+ */
+@Composable
+private fun SegmentedRow(
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { (key, label) ->
+            val active = key == selected
+            Box(
+                Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (active) WebColors.AccentSoft else WebColors.Panel2)
+                    .border(
+                        1.dp,
+                        if (active) WebColors.Accent.copy(alpha = 0.45f) else WebColors.Line,
+                        RoundedCornerShape(9.dp)
+                    )
+                    .clickable { onSelect(key) }
+                    .padding(vertical = 9.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    label,
+                    fontSize = 13.sp,
+                    color = if (active) WebColors.AccentText else WebColors.Text
+                )
+            }
+        }
     }
 }

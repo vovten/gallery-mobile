@@ -15,6 +15,7 @@ object Settings {
     private const val KEY_TOKEN = "token"
     private const val KEY_TOKEN_EXP = "token_exp"
     private const val KEY_SEARCH_DELAY = "search_delay_ms"
+    private const val KEY_THEME = "theme_mode"
 
     private const val DEFAULT_BASE = "http://192.168.1.10:8091/"
     private const val DEFAULT_USER = "guest"
@@ -38,6 +39,14 @@ object Settings {
 
     fun setSearchDelayMs(context: Context, value: Long) {
         prefs(context).edit().putLong(KEY_SEARCH_DELAY, value.coerceIn(300L, 4000L)).apply()
+    }
+
+    /** "dark" | "light" | "system" */
+    fun themeMode(context: Context): String =
+        prefs(context).getString(KEY_THEME, "dark") ?: "dark"
+
+    fun setThemeMode(context: Context, value: String) {
+        prefs(context).edit().putString(KEY_THEME, value).apply()
     }
 
     fun save(context: Context, baseUrl: String, user: String, pass: String) {
