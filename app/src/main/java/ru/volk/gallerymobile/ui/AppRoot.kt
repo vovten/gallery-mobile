@@ -512,15 +512,8 @@ private fun FilterHeader(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // свёрнуто — показываем выбранный месяц (или весь год), а не «Месяцы свёрнуты»
-                Text(
-                    text = if (monthsOpen) t("Месяцы", "Months") else (state.month?.let {
-                        MONTHS.getOrElse(it - 1) { it.toString() }
-                    } ?: t("Весь $selectedYear", "All $selectedYear")),
-                    color = if (monthsOpen) WebColors.Muted else WebColors.AccentText,
-                    fontSize = 11.sp,
-                    modifier = Modifier.weight(1f)
-                )
+                // подписи нет: и раскрытые месяцы, и выбранный месяц уже видны в крошках
+                Spacer(Modifier.weight(1f))
                 Box(
                     Modifier
                         .clip(RoundedCornerShape(7.dp))
@@ -681,7 +674,7 @@ private fun SortMenu(current: String, hidden: Boolean, onPick: (String) -> Unit)
 private fun FoldersToggle(open: Boolean, onClick: () -> Unit) {
     Icon(
         painterResource(R.drawable.ic_folder),
-        contentDescription = t("Папки", "Folders"),
+        contentDescription = t("Альбомы", "Albums"),
         tint = if (open) WebColors.Accent else WebColors.Muted,
         modifier = Modifier
             .size(22.dp)
@@ -715,7 +708,7 @@ private fun FolderPanel(
         // шапка окна: подпись + развернуть/свернуть вдвое (как у месяцев)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (expanded) t("Папки", "Folders") else t("Папки", "Folders") + " · ${folders.size}",
+                if (expanded) t("Альбомы", "Albums") else t("Альбомы", "Albums") + " · ${folders.size}",
                 color = WebColors.Muted,
                 fontSize = 11.sp,
                 modifier = Modifier.weight(1f)
@@ -746,7 +739,7 @@ private fun FolderPanel(
             val items = buildList<FolderRow> {
                 if (dir.isNotBlank()) {
                     add(FolderRow("↰", t("Наверх", "Up"), null, false) { onUp() })
-                    add(FolderRow("📁", t("Вся папка", "Whole folder"), null, true) { onSelf() })
+                    add(FolderRow("📁", t("Все альбомы", "All albums"), null, true) { onSelf() })
                 }
                 folders.forEach { f ->
                     add(FolderRow("📁", f.name, f.count, false) { onPick(f.path) })
@@ -766,7 +759,7 @@ private fun FolderPanel(
             }
             if (items.isEmpty()) {
                 Text(
-                    t("Нет папок с фото", "No folders with photos"),
+                    t("Нет альбомов с фото", "No albums with photos"),
                     color = WebColors.Muted,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(vertical = 6.dp)
@@ -959,7 +952,7 @@ private fun StatusBar(state: UiState, onClearDir: () -> Unit) {
         )
         if (state.dir.isNotBlank()) {
             Text(
-                t("✕ папка", "✕ folder"),
+                t("✕ альбом", "✕ album"),
                 color = WebColors.Accent,
                 fontSize = 13.sp,
                 modifier = Modifier.clickable { onClearDir() }
