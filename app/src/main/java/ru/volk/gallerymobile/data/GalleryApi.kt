@@ -46,7 +46,9 @@ interface GalleryApi {
         @Query("q") q: String,
         @Query("limit") limit: Int = 60,
         @Query("offset") offset: Int = 0,
-        @Query("dir") dir: String? = null
+        @Query("dir") dir: String? = null,
+        @Query("year") year: Int? = null,
+        @Query("month") month: Int? = null
     ): PhotoPage
 
     @GET("api/folders")

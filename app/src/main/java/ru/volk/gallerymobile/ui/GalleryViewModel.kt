@@ -111,7 +111,12 @@ class GalleryViewModel : ViewModel() {
                     total = page.total,
                     truncated = page.truncated,
                     error = if (merged.isEmpty() && state.query.isNotEmpty()) {
-                        "По запросу «${state.query}» ничего не нашлось"
+                        val where = when {
+                            state.month != null -> " за ${MONTH_NAMES.getOrElse(state.month!! - 1) { "" }} ${state.year}"
+                            state.year != null -> " за ${state.year} год"
+                            else -> ""
+                        }
+                        "По запросу «${state.query}»$where ничего не нашлось"
                     } else null
                 )
             }
@@ -124,7 +129,14 @@ class GalleryViewModel : ViewModel() {
 
     private suspend fun loadPage(r: GalleryRepository, offset: Int) =
         if (state.query.isNotEmpty()) {
-            r.search(state.query, limit = PAGE, offset = offset, dir = state.dir.ifBlank { null })
+            r.search(
+                query = state.query,
+                limit = PAGE,
+                offset = offset,
+                dir = state.dir.ifBlank { null },
+                year = state.year,
+                month = state.month
+            )
         } else {
             r.loadPhotos(
                 offset = offset,
@@ -153,11 +165,16 @@ class GalleryViewModel : ViewModel() {
         }
     }
 
-    /** Поиск: строка из шапки. Пустая строка = обычная лента. */
+    /**
+     * Поиск: строка из шапки. Пустая строка = обычная лента.
+     * Фильтр по дате НЕ сбрасываем: запрос ищется внутри выбранного года/месяца,
+     * а полоса лет пересчитывается под сам запрос (`/api/timeline?q=`).
+     */
     fun setQuery(text: String) {
         val q = text.trim()
         if (q == state.query) return
-        state = state.copy(query = q, year = null, month = null)
+        state = state.copy(query = q)
+        reloadFacets()
         refresh(reset = true)
     }
 
@@ -238,8 +255,13 @@ class GalleryViewModel : ViewModel() {
                 authError = auth
                 return@launch
             }
-            val tl = withContext(Dispatchers.IO) {
+            var tl = withContext(Dispatchers.IO) {
                 r.timeline(dir = state.dir.ifBlank { null }, q = state.query.ifBlank { null })
+            }
+            // сервер строит таймлайн по имени файла; для смыслового запроса он бывает пуст —
+            // тогда показываем общий список лет, чтобы дату всё равно можно было выбрать
+            if (tl.isEmpty() && state.query.isNotBlank()) {
+                tl = withContext(Dispatchers.IO) { r.timeline(dir = state.dir.ifBlank { null }) }
             }
             // как в вебе: список папок — это дети текущей папки (`?parent=`)
             val fd = withContext(Dispatchers.IO) { r.folders(state.dir.ifBlank { null }) }
@@ -271,5 +293,10 @@ class GalleryViewModel : ViewModel() {
 
     companion object {
         const val PAGE = 120
+
+        private val MONTH_NAMES = arrayOf(
+            "январь", "февраль", "март", "апрель", "май", "июнь",
+            "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"
+        )
     }
 }

@@ -77,10 +77,17 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
-    suspend fun search(query: String, limit: Int = 60, offset: Int = 0, dir: String? = null): PhotoPage? {
+    suspend fun search(
+        query: String,
+        limit: Int = 60,
+        offset: Int = 0,
+        dir: String? = null,
+        year: Int? = null,
+        month: Int? = null
+    ): PhotoPage? {
         ensureAuth()
         return try {
-            api.search(q = query, limit = limit, offset = offset, dir = dir)
+            api.search(q = query, limit = limit, offset = offset, dir = dir, year = year, month = month)
         } catch (e: Exception) {
             null
         }

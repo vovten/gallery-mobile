@@ -462,8 +462,8 @@ private fun FilterHeader(
             )
         }
 
-        // полоса лет (.timeline)
-        if (viewModel.timeline.isNotEmpty() && state.query.isEmpty()) {
+        // полоса лет (.timeline) — при поиске тоже, иначе дату не выбрать
+        if (viewModel.timeline.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 item {
                     YearCard(
