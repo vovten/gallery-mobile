@@ -26,8 +26,15 @@ class GalleryRepository(private val context: Context) {
         // Без адреса сервера Retrofit собрать нельзя — говорим по-человечески,
         // а не роняем приложение исключением в недрах фабрики.
         if (Settings.baseUrl(context).isBlank()) return msgNoAddress()
+
+        // СНАЧАЛА адрес, и только потом креды.
+        // Иначе при неверном адресе и пустом логине человек всегда видел
+        // «неверный логин или пароль» и правил не то поле.
+        probeAddress()?.let { return it }
+
         // Логин без пароля бывает (гостевой вход), а вот логин пустым — нет.
         if (Settings.username(context).isBlank()) return msgCheckCreds()
+
         // На телефоне токен переживает перезапуск: 30 дней, нечего дёргать сервер зря.
         Settings.loadToken(context)?.let {
             TokenStore.token = it
@@ -57,8 +64,6 @@ class GalleryRepository(private val context: Context) {
                 else -> msgServerError(e.code())
             }
         } catch (e: IOException) {
-            // Не разрешился хост, отбило соединение или таймаут — это почти всегда
-            // опечатка в адресе, а не упавший сервер. Говорим про адрес, а не про сеть.
             when (e) {
                 is java.net.UnknownHostException,
                 is java.net.ConnectException,
@@ -69,6 +74,32 @@ class GalleryRepository(private val context: Context) {
         } catch (e: Exception) {
             t("Ошибка: ", "Error: ") + (e.message ?: e.javaClass.simpleName)
         }
+    }
+
+    /**
+     * Проверить сам адрес: отвечает ли по нему галерея.
+     * Возвращает текст ошибки или null, если адрес в порядке.
+     */
+    private suspend fun probeAddress(): String? = try {
+        api.health()
+        null
+    } catch (e: HttpException) {
+        // Сервер ответил, но это не наша галерея (404 и прочее).
+        msgBadAddress()
+    } catch (e: com.google.gson.JsonSyntaxException) {
+        // По адресу живёт что-то другое: роутер, веб-морда, кто угодно.
+        msgBadAddress()
+    } catch (e: IOException) {
+        when (e) {
+            is java.net.UnknownHostException,
+            is java.net.ConnectException,
+            is java.net.SocketTimeoutException -> msgBadAddress()
+            else -> t("Нет связи с сервером: ", "No connection to server: ") +
+                (e.message ?: t("сеть недоступна", "network unavailable"))
+        }
+    } catch (e: Exception) {
+        // Пустой/кривой адрес Retrofit отбивает ещё в билдере.
+        msgBadAddress()
     }
 
     // Тексты ошибок собраны в одном месте. Один и тот же случай звучит по-разному

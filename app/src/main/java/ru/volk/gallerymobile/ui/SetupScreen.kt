@@ -43,29 +43,15 @@ fun SetupScreen(onOpenSettings: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = t("Нужно настроить", "Setup required"),
-            fontSize = 15.sp,
-            color = WebColors.Accent,
-            fontWeight = FontWeight.Medium
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = t("Укажите адрес сервера в настройках", "Set the server address in settings"),
-            fontSize = 26.sp,
-            color = WebColors.Text,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(
             text = t(
-                "Настройки — шестерёнка в правом верхнем углу. Там же логин и пароль.",
-                "Settings is the gear icon in the top right corner. Login and password are there too."
+                "Для работы приложения настройте подключение к серверу",
+                "Set up the server connection to use the app"
             ),
-            fontSize = 16.sp,
-            color = WebColors.Muted,
+            fontSize = 20.sp,
+            color = WebColors.Text,
             textAlign = TextAlign.Center,
-            lineHeight = 22.sp
+            lineHeight = 28.sp,
+            modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(28.dp))
         Button(
