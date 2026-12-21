@@ -109,14 +109,22 @@ fun SettingsScreen(
     var refreshing by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
 
+    // отпечаток введённых данных, для которых получен результат проверки.
+    // Нужен, чтобы отличать «результат по этим данным» от «результат по старым»:
+    // иначе человек правит пароль, а внизу висит вердикт от предыдущей попытки.
+    val sig = "$base|${user.trim()}|$pass"
+    var resultSig by remember { mutableStateOf<String?>(null) }
+
     suspend fun doCheck() {
         if (base.isBlank() || user.isBlank() || pass.isBlank()) {
             link = LinkState.Fail(t("Заполни адрес, логин и пароль", "Fill in address, login and password"))
             return
         }
         link = LinkState.Checking
+        resultSig = null
         val res = repo.testConnection(base, user.trim(), pass)
         link = if (res.startsWith("OK")) LinkState.Ok else LinkState.Fail(res)
+        resultSig = sig
     }
 
     suspend fun check() {
@@ -325,7 +333,7 @@ fun SettingsScreen(
             )
 
             Spacer(Modifier.height(10.dp))
-            LinkStatus(link, typing)
+            LinkStatus(link, typing, resultSig == sig)
             Spacer(Modifier.height(24.dp))
         }
 
@@ -342,19 +350,22 @@ fun SettingsScreen(
 
 /** Строка состояния связи: зелёная точка — ок, красная — ошибка, спиннер — проверяю. */
 @Composable
-private fun LinkStatus(link: LinkState, typing: Boolean) {
-    val color = when (link) {
-        is LinkState.Ok -> WebColors.Ok
-        is LinkState.Fail -> WebColors.Bad
+private fun LinkStatus(link: LinkState, typing: Boolean, fresh: Boolean) {
+    // Есть готовый вердикт по текущим данным — показываем его, даже если человек
+    // ещё сидит в поле. Иначе он видит, как строка краснеет, но не видит причину.
+    val showResult = fresh && (link is LinkState.Ok || link is LinkState.Fail)
+    val color = when {
+        showResult && link is LinkState.Ok -> WebColors.Ok
+        showResult && link is LinkState.Fail -> WebColors.Bad
         else -> WebColors.Muted
     }
     val text = when {
+        showResult && link is LinkState.Ok -> t("Соединение установлено", "Connected")
+        showResult && link is LinkState.Fail -> (link as LinkState.Fail).text
+        link is LinkState.Checking -> t("Проверяю…", "Checking…")
         typing -> t("Проверю через пару секунд…", "Will check in a couple of seconds…")
         link is LinkState.Idle -> t("Состояние связи неизвестно", "Connection state unknown")
-        link is LinkState.Checking -> t("Проверяю…", "Checking…")
-        link is LinkState.Ok -> t("Соединение установлено", "Connected")
-        link is LinkState.Fail -> link.text
-        else -> ""
+        else -> t("Данные изменены, проверю…", "Credentials changed, checking…")
     }
 
     // без панели: строка состояния — просто надпись на общем фоне
