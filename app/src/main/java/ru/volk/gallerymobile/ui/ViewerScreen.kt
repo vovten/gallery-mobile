@@ -110,7 +110,7 @@ fun ViewerScreen(
         ) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Назад",
+                contentDescription = t("Назад", "Back"),
                 tint = Color.White,
                 modifier = Modifier
                     .size(26.dp)
@@ -125,7 +125,7 @@ fun ViewerScreen(
             )
             Icon(
                 Icons.Filled.Share,
-                contentDescription = "Поделиться",
+                contentDescription = t("Поделиться", "Share"),
                 tint = Color.White,
                 modifier = Modifier
                     .size(24.dp)
@@ -172,7 +172,7 @@ fun ViewerScreen(
                 current.score?.takeIf { it > 0 }?.let {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Похожесть: ${Math.round(it)}%",
+                        t("Похожесть: ", "Similarity: ") + "${Math.round(it)}%",
                         color = Color.White.copy(alpha = 0.72f),
                         fontSize = 13.sp
                     )

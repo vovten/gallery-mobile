@@ -1,6 +1,8 @@
 package ru.volk.gallerymobile.data
 
 import com.google.gson.annotations.SerializedName
+import ru.volk.gallerymobile.ui.Lang
+import ru.volk.gallerymobile.ui.t
 
 /**
  * Контракт API фотогалереи (проверен вживую 2026-12-20).
@@ -41,9 +43,10 @@ data class Photo(
         get() {
             val s = size ?: return null
             return when {
-                s >= 1024L * 1024L -> String.format("%.1f МБ", s / 1024.0 / 1024.0)
-                s >= 1024L -> String.format("%d КБ", s / 1024)
-                else -> "$s Б"
+                s >= 1024L * 1024L ->
+                    String.format("%.1f ", s / 1024.0 / 1024.0) + t("МБ", "MB")
+                s >= 1024L -> String.format("%d ", s / 1024) + t("КБ", "KB")
+                else -> "$s " + t("Б", "B")
             }
         }
 
@@ -66,11 +69,7 @@ data class Photo(
             val m = parts[1].toIntOrNull() ?: return d.substringBefore('T')
             val day = parts[2].toIntOrNull() ?: return d.substringBefore('T')
             if (m !in 1..12) return d.substringBefore('T')
-            val months = arrayOf(
-                "января", "февраля", "марта", "апреля", "мая", "июня",
-                "июля", "августа", "сентября", "октября", "ноября", "декабря"
-            )
-            return "$day ${months[m - 1]} $y"
+            return Lang.dateLong(day, m, y)
         }
 }
 

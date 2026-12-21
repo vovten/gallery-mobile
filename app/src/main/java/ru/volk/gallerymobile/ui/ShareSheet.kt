@@ -79,7 +79,7 @@ fun ShareSheet(
             Column(Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Поделиться",
+                        t("Поделиться", "Share"),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -87,7 +87,7 @@ fun ShareSheet(
                     )
                     Icon(
                         Icons.Filled.Close,
-                        contentDescription = "Закрыть",
+                        contentDescription = t("Закрыть", "Close"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(24.dp).clickable { onClose() }
                     )
@@ -124,10 +124,13 @@ fun ShareSheet(
                         Spacer(Modifier.height(4.dp))
                         Text(
                             when {
-                                busy -> "Готовлю ссылку…"
-                                link == null -> "Не удалось создать ссылку"
-                                daysLeft > 0 -> "Ссылка работает без входа · $daysLeft дн."
-                                else -> "Ссылка работает без входа"
+                                busy -> t("Готовлю ссылку…", "Preparing link…")
+                                link == null -> t("Не удалось создать ссылку", "Could not create link")
+                                daysLeft > 0 -> t(
+                                    "Ссылка работает без входа · $daysLeft дн.",
+                                    "Public link · $daysLeft days left"
+                                )
+                                else -> t("Ссылка работает без входа", "Public link, no login needed")
                             },
                             fontSize = 12.sp,
                             color = if (link == null && !busy) MaterialTheme.colorScheme.error
@@ -174,10 +177,10 @@ private fun targetsFor(link: String, title: String): List<Target> {
         Target("MAX", R.drawable.ic_share_max, null) { _, _ ->
             "https://max.ru/:share?text=$both"
         },
-        Target("ВКонтакте", R.drawable.ic_share_vk, 0xFF0077FF) { _, _ ->
+        Target(t("ВКонтакте", "VK"), R.drawable.ic_share_vk, 0xFF0077FF) { _, _ ->
             "https://vk.com/share.php?url=$u&title=$t"
         },
-        Target("Одноклассники", R.drawable.ic_share_ok, 0xFFEE8208) { _, _ ->
+        Target(t("Одноклассники", "OK"), R.drawable.ic_share_ok, 0xFFEE8208) { _, _ ->
             "https://connect.ok.ru/offer?url=$u&title=$t"
         },
         Target("E-mail", R.drawable.ic_share_mail, 0xFF9AA7BD) { _, _ ->
@@ -188,7 +191,7 @@ private fun targetsFor(link: String, title: String): List<Target> {
 
 @Composable
 private fun ShareTargets(link: String, title: String, context: Context) {
-    val targets = remember(link) { targetsFor(link, title) }
+    val targets = remember(link, Lang.code) { targetsFor(link, title) }
 
     Column {
         targets.chunked(3).forEach { row ->
@@ -236,7 +239,7 @@ private fun ShareTargets(link: String, title: String, context: Context) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                "Скопировать ссылку",
+                t("Скопировать ссылку", "Copy link"),
                 color = MaterialTheme.colorScheme.onPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
@@ -253,7 +256,7 @@ private fun ShareTargets(link: String, title: String, context: Context) {
                     putExtra(Intent.EXTRA_TEXT, "$title\n$link")
                 }
                 try {
-                    context.startActivity(Intent.createChooser(intent, "Поделиться"))
+                    context.startActivity(Intent.createChooser(intent, t("Поделиться", "Share")))
                 } catch (e: Exception) {
                     copyToClipboard(context, link)
                 }
@@ -263,7 +266,7 @@ private fun ShareTargets(link: String, title: String, context: Context) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                "Другие приложения…",
+                t("Другие приложения…", "Other apps…"),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 15.sp,
                 modifier = Modifier.padding(vertical = 13.dp).fillMaxWidth(),
@@ -283,6 +286,10 @@ private fun openUrl(context: Context, url: String) {
 
 private fun copyToClipboard(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    cm.setPrimaryClip(ClipData.newPlainText("Ссылка на фото", text))
-    android.widget.Toast.makeText(context, "Ссылка скопирована", android.widget.Toast.LENGTH_SHORT).show()
+    cm.setPrimaryClip(ClipData.newPlainText(t("Ссылка на фото", "Photo link"), text))
+    android.widget.Toast.makeText(
+        context,
+        t("Ссылка скопирована", "Link copied"),
+        android.widget.Toast.LENGTH_SHORT
+    ).show()
 }
