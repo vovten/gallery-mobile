@@ -443,6 +443,8 @@ private fun FilterHeader(
     foldersOpen: Boolean
 ) {
     val selectedYear = state.year
+    // окно папок по умолчанию в три строки, можно развернуть вдвое — как месяцы
+    var foldersExpanded by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth()) {
         // окно папок — тоже часть прокручиваемого блока, уезжает вместе с датами
@@ -450,6 +452,8 @@ private fun FilterHeader(
             FolderPanel(
                 dir = state.dir,
                 folders = viewModel.folders,
+                expanded = foldersExpanded,
+                onToggleExpand = { foldersExpanded = !foldersExpanded },
                 onUp = { viewModel.goUp() },
                 onSelf = { viewModel.setDir(state.dir) },
                 onPick = { path -> viewModel.setDir(path) }
@@ -683,6 +687,8 @@ private fun FoldersToggle(open: Boolean, onClick: () -> Unit) {
 private fun FolderPanel(
     dir: String,
     folders: List<Folder>,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
     onUp: () -> Unit,
     onSelf: () -> Unit,
     onPick: (String) -> Unit
@@ -695,10 +701,34 @@ private fun FolderPanel(
             .background(WebColors.Panel)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
+        // шапка окна: подпись + развернуть/свернуть вдвое (как у месяцев)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (expanded) "Папки" else "Папки · ${folders.size}",
+                color = WebColors.Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(WebColors.Panel2)
+                    .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
+                    .clickable { onToggleExpand() }
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    if (expanded) "⌃" else "⌄",
+                    color = if (expanded) WebColors.Accent else WebColors.Muted,
+                    fontSize = 12.sp
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
         Column(
             Modifier
                 .fillMaxWidth()
-                .heightIn(max = FOLDER_PANEL_MAX)
+                .heightIn(max = if (expanded) FOLDER_PANEL_MAX * 2 else FOLDER_PANEL_MAX)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
