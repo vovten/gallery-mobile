@@ -180,12 +180,13 @@ fun AppRoot(viewModel: GalleryViewModel) {
 
             Tab.SETTINGS -> SettingsScreen(
                 onBack = { tab = Tab.PHOTOS },
-                onSaved = {
-                    // задержку могли поменять — перечитываем
-                    searchDelay = Settings.searchDelayMs(context)
-                    viewModel.resetAndRefresh()
+                onCredsChanged = {
+                    // сменили адрес/логин/пароль — перелогиниваемся и обновляем ленту
                     searchText = ""
-                    tab = Tab.PHOTOS
+                    viewModel.resetAndRefresh()
+                },
+                onDelayChanged = {
+                    searchDelay = Settings.searchDelayMs(context)
                 }
             )
         }

@@ -12,7 +12,6 @@ object Settings {
     private const val KEY_BASE_URL = "base_url"
     private const val KEY_USER = "username"
     private const val KEY_PASS = "password"
-    private const val KEY_VOICE_ENABLED = "voice_enabled"
     private const val KEY_TOKEN = "token"
     private const val KEY_TOKEN_EXP = "token_exp"
     private const val KEY_SEARCH_DELAY = "search_delay_ms"
@@ -33,9 +32,6 @@ object Settings {
     fun password(context: Context): String =
         prefs(context).getString(KEY_PASS, null)?.takeIf { it.isNotBlank() } ?: DEFAULT_PASS
 
-    fun voiceEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_VOICE_ENABLED, true)
-
     /** Пауза после конца ввода перед запросом; в вебе было 1200 мс. */
     fun searchDelayMs(context: Context): Long =
         prefs(context).getLong(KEY_SEARCH_DELAY, 1500L).coerceIn(300L, 4000L)
@@ -44,12 +40,11 @@ object Settings {
         prefs(context).edit().putLong(KEY_SEARCH_DELAY, value.coerceIn(300L, 4000L)).apply()
     }
 
-    fun save(context: Context, baseUrl: String, user: String, pass: String, voice: Boolean) {
+    fun save(context: Context, baseUrl: String, user: String, pass: String) {
         prefs(context).edit()
             .putString(KEY_BASE_URL, normalize(baseUrl))
             .putString(KEY_USER, user.trim())
             .putString(KEY_PASS, pass)
-            .putBoolean(KEY_VOICE_ENABLED, voice)
             .remove(KEY_TOKEN)
             .remove(KEY_TOKEN_EXP)
             .apply()
