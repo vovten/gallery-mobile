@@ -57,24 +57,53 @@ class GalleryRepository(private val context: Context) {
                 else -> msgServerError(e.code())
             }
         } catch (e: IOException) {
-            t("Нет связи с сервером: ", "No connection to server: ") + (e.message ?: t("сеть недоступна", "network unavailable"))
+            // Не разрешился хост, отбило соединение или таймаут — это почти всегда
+            // опечатка в адресе, а не упавший сервер. Говорим про адрес, а не про сеть.
+            when (e) {
+                is java.net.UnknownHostException,
+                is java.net.ConnectException,
+                is java.net.SocketTimeoutException -> msgBadAddress()
+                else -> t("Нет связи с сервером: ", "No connection to server: ") +
+                    (e.message ?: t("сеть недоступна", "network unavailable"))
+            }
         } catch (e: Exception) {
             t("Ошибка: ", "Error: ") + (e.message ?: e.javaClass.simpleName)
         }
     }
 
-    // Тексты ошибок собраны в одном месте: одни и те же формулировки нужны
-    // и на главном экране, и в настройках.
+    // Тексты ошибок собраны в одном месте. Один и тот же случай звучит по-разному
+    // в зависимости от того, откуда его читают: с главного экрана надо сказать,
+    // где править, а на самом экране настроек человек уже там — лишние слова мешают.
 
     /** Адрес не введён вообще. */
     fun msgNoAddress(): String =
         t("Укажите адрес сервера в настройках", "Set the server address in settings")
 
-    /** Логин/пароль пустые или сервер их не принял. */
-    fun msgCheckCreds(): String = t(
-        "Проверьте в настройках логин и пароль для подключения к серверу",
-        "Check the login and password for the server in settings"
-    )
+    /**
+     * Логин/пароль пустые или сервер их не принял.
+     * @param inSettings true — текст для экрана настроек, false — для главного экрана.
+     */
+    fun msgCheckCreds(inSettings: Boolean = false): String = if (inSettings) {
+        t("Неверно указан логин или пароль", "Wrong login or password")
+    } else {
+        t(
+            "Неверно указан логин или пароль в настройках приложения",
+            "Wrong login or password in the app settings"
+        )
+    }
+
+    /**
+     * Адрес сервера неверный или недоступный.
+     * @param inSettings true — текст для экрана настроек, false — для главного экрана.
+     */
+    fun msgBadAddress(inSettings: Boolean = false): String = if (inSettings) {
+        t("Неверно указан адрес сервера", "Wrong server address")
+    } else {
+        t(
+            "Неверно указан адрес сервера в настройках приложения",
+            "Wrong server address in the app settings"
+        )
+    }
 
     /** Сервер заблокировал вход после серии неудач. */
     fun msgTooManyAttempts(): String = t(
@@ -210,7 +239,9 @@ class GalleryRepository(private val context: Context) {
      */
     suspend fun testConnection(baseUrl: String, user: String, pass: String): String {
         val raw = baseUrl.trim()
-        if (raw.isEmpty()) return t("Пустой адрес", "Empty address")
+        // Всё, что здесь происходит — происходит на экране настроек,
+        // поэтому тексты короткие: человек уже там, где надо править.
+        if (raw.isEmpty()) return msgBadAddress(inSettings = true)
 
         // адрес без схемы ловим до сети: Retrofit упадёт с невнятной ошибкой
         val normalized = when {
@@ -222,7 +253,7 @@ class GalleryRepository(private val context: Context) {
         } catch (e: Exception) {
             null
         }
-        if (host.isNullOrBlank()) return t("Некорректный адрес", "Invalid address")
+        if (host.isNullOrBlank()) return msgBadAddress(inSettings = true)
 
         var token: String? = null
         val client = okhttp3.OkHttpClient.Builder()
@@ -248,17 +279,18 @@ class GalleryRepository(private val context: Context) {
         try {
             api.health()
         } catch (e: HttpException) {
-            return t(
-                "По этому адресу галерея не отвечает (код ${e.code()}) — проверьте адрес сервера",
-                "No gallery answers at this address (code ${e.code()}) — check the server address"
-            )
+            return msgBadAddress(inSettings = true)
         } catch (e: com.google.gson.JsonSyntaxException) {
-            return t(
-                "По этому адресу отвечает не галерея — проверьте адрес сервера",
-                "No gallery answers at this address — check the server address"
-            )
+            return msgBadAddress(inSettings = true)
         } catch (e: IOException) {
-            return t("Сервер не отвечает: ", "Server is not responding: ") + (e.message ?: t("нет сети", "no network"))
+            // Не разрешился хост / отбило / таймаут — это адрес, а не сеть.
+            return when (e) {
+                is java.net.UnknownHostException,
+                is java.net.ConnectException,
+                is java.net.SocketTimeoutException -> msgBadAddress(inSettings = true)
+                else -> t("Сервер не отвечает: ", "Server is not responding: ") +
+                    (e.message ?: t("нет сети", "no network"))
+            }
         } catch (e: Exception) {
             return t("Сервер не отвечает: ", "Server is not responding: ") + (e.message ?: e.javaClass.simpleName)
         }
@@ -269,17 +301,20 @@ class GalleryRepository(private val context: Context) {
             if (resp.token.isNullOrBlank()) msgNoToken() else "OK"
         } catch (e: HttpException) {
             when (e.code()) {
-                401, 403 -> msgCheckCreds()
+                401, 403 -> msgCheckCreds(inSettings = true)
                 429 -> msgTooManyAttempts()
                 else -> msgServerError(e.code())
             }
         } catch (e: com.google.gson.JsonSyntaxException) {
-            t(
-                "По этому адресу отвечает не галерея — проверьте адрес сервера",
-                "No gallery answers at this address — check the server address"
-            )
+            msgBadAddress(inSettings = true)
         } catch (e: IOException) {
-            t("Сервер не отвечает: ", "Server is not responding: ") + (e.message ?: t("нет сети", "no network"))
+            when (e) {
+                is java.net.UnknownHostException,
+                is java.net.ConnectException,
+                is java.net.SocketTimeoutException -> msgBadAddress(inSettings = true)
+                else -> t("Сервер не отвечает: ", "Server is not responding: ") +
+                    (e.message ?: t("нет сети", "no network"))
+            }
         } catch (e: Exception) {
             t("Ошибка: ", "Error: ") + (e.message ?: e.javaClass.simpleName)
         }
