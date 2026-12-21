@@ -55,6 +55,23 @@ data class Photo(
             val parts = datePart.split('-')
             return if (parts.size == 3) "${parts[2]}.${parts[1]}.${parts[0]}" else datePart
         }
+
+    /** Человеческая дата: "2026-12-21T…" -> "21 декабря 2026". */
+    val dateLong: String?
+        get() {
+            val d = date ?: return null
+            val parts = d.substringBefore('T').split('-')
+            if (parts.size != 3) return d.substringBefore('T')
+            val y = parts[0].toIntOrNull() ?: return d.substringBefore('T')
+            val m = parts[1].toIntOrNull() ?: return d.substringBefore('T')
+            val day = parts[2].toIntOrNull() ?: return d.substringBefore('T')
+            if (m !in 1..12) return d.substringBefore('T')
+            val months = arrayOf(
+                "января", "февраля", "марта", "апреля", "мая", "июня",
+                "июля", "августа", "сентября", "октября", "ноября", "декабря"
+            )
+            return "$day ${months[m - 1]} $y"
+        }
 }
 
 data class PhotoPage(

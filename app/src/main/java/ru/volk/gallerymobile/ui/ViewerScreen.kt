@@ -157,10 +157,9 @@ fun ViewerScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 val meta = buildList {
-                    current.dateText?.let { add(it) }
+                    current.dateLong?.let { add(it) }
                     current.pixels?.let { add(it) }
                     current.sizeText?.let { add(it) }
-                    current.faces?.takeIf { it > 0 }?.let { add("лиц: $it") }
                 }
                 if (meta.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))

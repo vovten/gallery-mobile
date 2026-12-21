@@ -286,13 +286,13 @@ private fun PhotosTab(
                         WebColors.Accent else WebColors.Muted,
                     modifier = Modifier.size(22.dp).clickable { onHome() }
                 )
-                Spacer(Modifier.width(10.dp))
+                Spacer(Modifier.width(14.dp))
                 SortMenu(
                     current = state.sort,
                     hidden = state.query.isNotEmpty(),
                     onPick = { viewModel.setSort(it) }
                 )
-                Spacer(Modifier.width(7.dp))
+                Spacer(Modifier.width(14.dp))
                 FoldersToggle(open = foldersOpen, onClick = onToggleFolders)
                 Spacer(Modifier.weight(1f))
                 Icon(
@@ -543,7 +543,8 @@ private fun FilterHeader(
 }
 
 private fun gridStatusText(state: UiState): String? = when {
-    state.error != null -> state.error
+    // текст ошибки уже показывается в самой сетке — второй раз не дублируем
+    state.error != null -> null
     state.query.isNotEmpty() -> "найдено ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}"
     state.total > 0 -> "найдено ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}"
     else -> null

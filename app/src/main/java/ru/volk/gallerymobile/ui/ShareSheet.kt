@@ -4,7 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.drawable.Drawable
 import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,24 +30,30 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.graphics.drawable.toBitmap
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Photo
 
 /**
- * Окно «Поделиться» — как в веб-версии: публичная ссылка + мессенджеры.
+ * Окно «Поделиться» — как в веб-версии: публичная ссылка + приложения.
  * Ссылку создаёт сервер (POST /api/share), она живёт ~30 дней и не требует входа.
+ * Приложения берутся из системы — со своими настоящими иконками.
  */
 @Composable
 fun ShareSheet(
@@ -147,54 +156,106 @@ fun ShareSheet(
     }
 }
 
+/** Приложение, умеющее принять текст: имя, пакет и настоящая иконка. */
+private class ShareApp(
+    val label: String,
+    val packageName: String,
+    val icon: ImageBitmap?
+)
+
+/** Спрашиваем у системы, какие приложения умеют «поделиться текстом». */
+private fun installedShareApps(context: Context, limit: Int = 8): List<ShareApp> {
+    val pm = context.packageManager
+    val probe = Intent(Intent.ACTION_SEND).apply { type = "text/plain" }
+    val resolved = try {
+        pm.queryIntentActivities(probe, PackageManager.MATCH_ALL)
+    } catch (e: Exception) {
+        emptyList()
+    }
+    return resolved.asSequence()
+        .filter { it.activityInfo != null }
+        .filter { it.activityInfo.packageName != context.packageName }
+        .distinctBy { it.activityInfo.packageName }
+        .take(limit)
+        .mapNotNull { ri ->
+            val info = ri.activityInfo ?: return@mapNotNull null
+            val icon: Drawable? = try {
+                info.loadIcon(pm)
+            } catch (e: Exception) {
+                null
+            }
+            ShareApp(
+                label = ri.loadLabel(pm).toString(),
+                packageName = info.packageName,
+                icon = try {
+                    icon?.toBitmap(96, 96)?.asImageBitmap()
+                } catch (e: Exception) {
+                    null
+                }
+            )
+        }
+        .toList()
+}
+
 @Composable
 private fun ShareTargets(link: String, title: String, context: Context) {
-    val u = Uri.encode(link)
-    val t = Uri.encode(title)
-    val both = Uri.encode("$title $link")
-
-    val targets = listOf(
-        Triple("Telegram", "✈️", "tg://msg_url?url=$u&text=$t"),
-        Triple("MAX", "🟣", "https://max.ru/:share?text=$both"),
-        Triple("ВКонтакте", "🔵", "https://vk.com/share.php?url=$u&title=$t"),
-        Triple("Одноклассники", "🟠", "https://connect.ok.ru/offer?url=$u&title=$t"),
-        Triple("E-mail", "✉️", "mailto:?subject=$t&body=$both")
-    )
+    val apps = remember(context, link) { installedShareApps(context) }
 
     Column {
-        targets.chunked(3).forEach { row ->
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                row.forEach { (label, glyph, href) ->
-                    Surface(
-                        onClick = { openUrl(context, href) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    ) {
+        if (apps.isNotEmpty()) {
+            apps.chunked(4).forEach { row ->
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    row.forEach { app ->
                         Column(
-                            Modifier.padding(vertical = 12.dp),
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { sendTo(context, app.packageName, link, title) }
+                                .padding(vertical = 6.dp, horizontal = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Text(glyph, fontSize = 20.sp)
-                            Spacer(Modifier.height(4.dp))
+                            Box(
+                                Modifier
+                                    .size(46.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val bmp = app.icon
+                                if (bmp != null) {
+                                    Image(
+                                        bitmap = bmp,
+                                        contentDescription = app.label,
+                                        modifier = Modifier.size(42.dp)
+                                    )
+                                } else {
+                                    Text(
+                                        app.label.take(1).uppercase(),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(5.dp))
                             Text(
-                                label,
-                                fontSize = 11.sp,
+                                app.label,
+                                fontSize = 10.5.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
 
-        Spacer(Modifier.height(4.dp))
         Surface(
             onClick = { copyToClipboard(context, link) },
             shape = RoundedCornerShape(12.dp),
@@ -207,7 +268,7 @@ private fun ShareTargets(link: String, title: String, context: Context) {
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(vertical = 13.dp).fillMaxWidth(),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                textAlign = TextAlign.Center
             )
         }
         Spacer(Modifier.height(8.dp))
@@ -233,17 +294,24 @@ private fun ShareTargets(link: String, title: String, context: Context) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontSize = 15.sp,
                 modifier = Modifier.padding(vertical = 13.dp).fillMaxWidth(),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                textAlign = TextAlign.Center
             )
         }
     }
 }
 
-private fun openUrl(context: Context, url: String) {
+/** Поделиться в конкретное приложение — стандартным системным интентом. */
+private fun sendTo(context: Context, packageName: String, link: String, title: String) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, "$title\n$link")
+        setPackage(packageName)
+    }
     try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        context.startActivity(intent)
     } catch (e: Exception) {
-        /* приложения нет — ничего не делаем */
+        copyToClipboard(context, link)
     }
 }
 
