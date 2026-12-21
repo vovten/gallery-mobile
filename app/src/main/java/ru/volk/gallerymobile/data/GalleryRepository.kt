@@ -180,16 +180,8 @@ class GalleryRepository(private val context: Context) {
                 .build()
                 .create(GalleryApi::class.java)
             val resp = api.login(LoginRequest(user, pass, true))
-            val t = resp.token
-            if (t.isNullOrBlank()) return "Ответ без токена"
-            token = t
-            val name = resp.user?.username ?: user
-            val count = try {
-                api.stats().photos
-            } catch (e: Exception) {
-                null
-            }
-            if (count == null) "OK · пользователь $name" else "OK · пользователь $name · фото $count"
+            if (resp.token.isNullOrBlank()) return "Ответ без токена"
+            "OK"
         } catch (e: HttpException) {
             if (e.code() == 401 || e.code() == 403) "Неверный логин или пароль"
             else "Сервер ответил ${e.code()}"

@@ -51,7 +51,7 @@ import ru.volk.gallerymobile.data.Settings
 private sealed class LinkState {
     object Idle : LinkState()
     object Checking : LinkState()
-    class Ok(val text: String) : LinkState()
+    object Ok : LinkState()
     class Fail(val text: String) : LinkState()
 }
 
@@ -96,11 +96,7 @@ fun SettingsScreen(
             onCredsChanged()
         }
         val res = repo.testConnection(base, user.trim(), pass)
-        link = if (res.startsWith("OK")) {
-            LinkState.Ok(res.removePrefix("OK · ").ifBlank { "Связь есть" })
-        } else {
-            LinkState.Fail(res)
-        }
+        link = if (res.startsWith("OK")) LinkState.Ok else LinkState.Fail(res)
     }
 
     // задержка поиска — сохраняем сразу
@@ -195,9 +191,8 @@ private fun LinkStatus(link: LinkState) {
         else -> WebColors.Muted
     }
     val text = when (link) {
-        LinkState.Idle -> "Проверяю связь…"
-        LinkState.Checking -> "Проверяю связь…"
-        is LinkState.Ok -> "Связь есть · ${link.text}"
+        LinkState.Idle, LinkState.Checking -> "Проверяю…"
+        LinkState.Ok -> "Соединение установлено"
         is LinkState.Fail -> link.text
     }
 
