@@ -367,17 +367,6 @@ private fun PhotosTab(
             )
         }
 
-        // ---------------- окно папок (.folderbar) — раскрывается кнопкой 📁
-        if (foldersOpen) {
-            FolderPanel(
-                dir = state.dir,
-                folders = viewModel.folders,
-                onUp = { viewModel.goUp() },
-                onSelf = { viewModel.setDir(state.dir) },
-                onPick = { path -> viewModel.setDir(path) }
-            )
-        }
-
         // ---------------- сетка: фильтр дат — её первый элемент, уезжает вверх при прокрутке
         Box(
             Modifier
@@ -404,7 +393,8 @@ private fun PhotosTab(
                             state = state,
                             viewModel = viewModel,
                             monthsOpen = monthsOpen,
-                            onToggleMonths = { monthsOpen = !monthsOpen }
+                            onToggleMonths = { monthsOpen = !monthsOpen },
+                            foldersOpen = foldersOpen
                         )
                     }
 
@@ -446,11 +436,25 @@ private fun FilterHeader(
     state: UiState,
     viewModel: GalleryViewModel,
     monthsOpen: Boolean,
-    onToggleMonths: () -> Unit
+    onToggleMonths: () -> Unit,
+    foldersOpen: Boolean
 ) {
     val selectedYear = state.year
 
     Column(Modifier.fillMaxWidth()) {
+        // окно папок — тоже часть прокручиваемого блока, уезжает вместе с датами
+        if (foldersOpen) {
+            FolderPanel(
+                dir = state.dir,
+                folders = viewModel.folders,
+                onUp = { viewModel.goUp() },
+                onSelf = { viewModel.setDir(state.dir) },
+                onPick = { path -> viewModel.setDir(path) },
+                scrollable = false
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+
         Box(Modifier.padding(top = 4.dp, bottom = 7.dp)) {
             Crumbs(
                 dir = state.dir,
@@ -679,20 +683,27 @@ private fun FolderPanel(
     folders: List<Folder>,
     onUp: () -> Unit,
     onSelf: () -> Unit,
-    onPick: (String) -> Unit
+    onPick: (String) -> Unit,
+    scrollable: Boolean = true
 ) {
     Column(
         Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
             .background(WebColors.Panel)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
-                // как `.folderbar__list { max-height: 96px }` на телефоне
-                .heightIn(max = 150.dp)
-                .verticalScroll(rememberScrollState()),
+                .then(
+                    if (scrollable) {
+                        // как `.folderbar__list { max-height: 96px }` на телефоне
+                        Modifier.heightIn(max = 150.dp).verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier
+                    }
+                ),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             val items = buildList<FolderRow> {
