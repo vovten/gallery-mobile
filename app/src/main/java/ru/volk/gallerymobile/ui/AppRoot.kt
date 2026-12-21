@@ -2,6 +2,7 @@ package ru.volk.gallerymobile.ui
 
 import android.content.Intent
 import android.speech.RecognizerIntent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -20,7 +21,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -34,21 +37,16 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -65,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,15 +72,17 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
+import ru.volk.gallerymobile.R
 import ru.volk.gallerymobile.data.Album
 import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Folder
 import ru.volk.gallerymobile.data.MonthEntry
 import ru.volk.gallerymobile.data.Photo
+import ru.volk.gallerymobile.data.Settings
 import ru.volk.gallerymobile.data.ShareResponse
 import ru.volk.gallerymobile.data.YearEntry
 
-internal enum class Tab { PHOTOS, ALBUMS, SETTINGS }
+internal enum class Tab { PHOTOS, SETTINGS }
 
 private val MONTHS = listOf(
     "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
@@ -101,6 +102,7 @@ private fun fmtNum(n: Int): String =
 @Composable
 fun AppRoot(viewModel: GalleryViewModel) {
     val state = viewModel.state
+    val context = LocalContext.current
     var tab by remember { mutableStateOf(Tab.PHOTOS) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
     var shareTarget by remember { mutableStateOf<Photo?>(null) }
@@ -123,80 +125,65 @@ fun AppRoot(viewModel: GalleryViewModel) {
         }
     }
 
-    // пауза 1.2 с после последнего символа — как SEARCH_DELAY в веб-версии
+    // пауза после конца ввода — величина из настроек (по умолчанию 1.5 с)
+    var searchDelay by remember { mutableStateOf(Settings.searchDelayMs(context)) }
     var debounceReady by remember { mutableStateOf(false) }
     LaunchedEffect(searchText) {
         if (!debounceReady) {
             debounceReady = true
             return@LaunchedEffect
         }
-        delay(1200)
+        delay(searchDelay)
         viewModel.setQuery(searchText)
     }
 
     Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    NavTab("Фото", Tab.PHOTOS, tab, Icons.Filled.Home) { tab = it }
-                    NavTab("Альбомы", Tab.ALBUMS, tab, Icons.AutoMirrored.Filled.List) { tab = it }
-                    NavTab("Настройки", Tab.SETTINGS, tab, Icons.Filled.Settings) { tab = it }
-                }
-            }
-        ) { pad ->
-            Box(Modifier.fillMaxSize().padding(pad)) {
-                when (tab) {
-                    Tab.PHOTOS -> PhotosTab(
-                        state = state,
-                        viewModel = viewModel,
-                        searchText = searchText,
-                        onSearchText = { searchText = it },
-                        onVoice = {
-                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Что искать?")
-                                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                            }
-                            try {
-                                voiceLauncher.launch(intent)
-                            } catch (e: Exception) {
-                                /* распознавателя нет — остаёмся с клавиатурой */
-                            }
-                        },
-                        onOpen = { viewing = it },
-                        onLoadMore = { viewModel.loadMore() },
-                        foldersOpen = foldersOpen,
-                        onToggleFolders = { foldersOpen = !foldersOpen }
-                    )
+        // системная «назад» из настроек — в галерею
+        BackHandler(enabled = tab == Tab.SETTINGS) { tab = Tab.PHOTOS }
 
-                    Tab.ALBUMS -> AlbumsTab(
-                        albums = viewModel.albums,
-                        years = viewModel.timeline,
-                        busy = viewModel.facetsLoading,
-                        activeDir = state.dir,
-                        activeYear = state.year,
-                        onLoad = { viewModel.reloadFacets() },
-                        onPick = { album ->
-                            viewModel.toggleDir(album.id)
-                            tab = Tab.PHOTOS
-                        },
-                        onPickYear = { year ->
-                            viewModel.toggleYear(year)
-                            tab = Tab.PHOTOS
-                        }
-                    )
+        // нижней панели больше нет: навигация целиком в тулбаре
+        when (tab) {
+            Tab.PHOTOS -> PhotosTab(
+                state = state,
+                viewModel = viewModel,
+                searchText = searchText,
+                onSearchText = { searchText = it },
+                onVoice = {
+                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Что искать?")
+                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                    }
+                    try {
+                        voiceLauncher.launch(intent)
+                    } catch (e: Exception) {
+                        /* распознавателя нет — остаёмся с клавиатурой */
+                    }
+                },
+                onOpen = { viewing = it },
+                onLoadMore = { viewModel.loadMore() },
+                foldersOpen = foldersOpen,
+                onToggleFolders = { foldersOpen = !foldersOpen },
+                onHome = {
+                    // дом = полный сброс к корню: папка, год, месяц, поиск
+                    viewModel.goHome()
+                    if (searchText.isNotEmpty()) searchText = ""
+                    foldersOpen = false
+                },
+                onSettings = { tab = Tab.SETTINGS }
+            )
 
-                    Tab.SETTINGS -> SettingsScreen(
-                        onSaved = {
-                            viewModel.resetAndRefresh()
-                            searchText = ""
-                            tab = Tab.PHOTOS
-                        }
-                    )
+            Tab.SETTINGS -> SettingsScreen(
+                onBack = { tab = Tab.PHOTOS },
+                onSaved = {
+                    // задержку могли поменять — перечитываем
+                    searchDelay = Settings.searchDelayMs(context)
+                    viewModel.resetAndRefresh()
+                    searchText = ""
+                    tab = Tab.PHOTOS
                 }
-            }
+            )
         }
 
         // ---- просмотрщик фото: отдельный слой поверх сетки,
@@ -215,7 +202,6 @@ fun AppRoot(viewModel: GalleryViewModel) {
             )
         }
 
-        // ---- окно «Поделиться» — поверх просмотрщика
         val target = shareTarget
         if (target != null) {
             LaunchedEffect(target.id) {
@@ -238,22 +224,6 @@ fun AppRoot(viewModel: GalleryViewModel) {
 }
 
 @Composable
-private fun androidx.compose.foundation.layout.RowScope.NavTab(
-    label: String,
-    value: Tab,
-    current: Tab,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    onClick: (Tab) -> Unit
-) {
-    NavigationBarItem(
-        selected = current == value,
-        onClick = { onClick(value) },
-        icon = { Icon(icon, contentDescription = null) },
-        label = { Text(label, fontSize = 12.sp) }
-    )
-}
-
-@Composable
 private fun PhotosTab(
     state: UiState,
     viewModel: GalleryViewModel,
@@ -263,7 +233,9 @@ private fun PhotosTab(
     onOpen: (Photo) -> Unit,
     onLoadMore: () -> Unit,
     foldersOpen: Boolean,
-    onToggleFolders: () -> Unit
+    onToggleFolders: () -> Unit,
+    onHome: () -> Unit,
+    onSettings: () -> Unit
 ) {
     val gridState = rememberLazyGridState()
 
@@ -272,7 +244,7 @@ private fun PhotosTab(
         if (last >= state.photos.size - 12 && state.photos.isNotEmpty()) onLoadMore()
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         // ---------------- шапка с поиском
         Column(
             Modifier
@@ -281,6 +253,15 @@ private fun PhotosTab(
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // дом — сразу в корень галереи, без подписи
+                Icon(
+                    Icons.Filled.Home,
+                    contentDescription = "В начало",
+                    tint = if (state.dir.isBlank() && state.year == null && state.month == null && state.query.isEmpty())
+                        WebColors.Accent else WebColors.Muted,
+                    modifier = Modifier.size(22.dp).clickable { onHome() }
+                )
+                Spacer(Modifier.width(9.dp))
                 SortMenu(
                     current = state.sort,
                     hidden = state.query.isNotEmpty(), // в поиске сервер сам решает порядок
@@ -295,6 +276,13 @@ private fun PhotosTab(
                     contentDescription = "Обновить",
                     tint = WebColors.Muted,
                     modifier = Modifier.size(22.dp).clickable { viewModel.refresh() }
+                )
+                Spacer(Modifier.width(12.dp))
+                Icon(
+                    Icons.Filled.Settings,
+                    contentDescription = "Настройки",
+                    tint = WebColors.Muted,
+                    modifier = Modifier.size(22.dp).clickable { onSettings() }
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -312,15 +300,16 @@ private fun PhotosTab(
                         overflow = TextOverflow.Ellipsis
                     )
                 },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                leadingIcon = null,
                 trailingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (searchText.isNotEmpty()) {
                             Icon(
                                 Icons.Filled.Clear,
                                 contentDescription = "Очистить",
+                                tint = WebColors.Muted,
                                 modifier = Modifier
-                                    .size(22.dp)
+                                    .size(20.dp)
                                     .clickable {
                                         onSearchText("")
                                         viewModel.setQuery("")
@@ -328,10 +317,14 @@ private fun PhotosTab(
                             )
                             Spacer(Modifier.width(10.dp))
                         }
-                        Text(
-                            "🎤",
-                            fontSize = 18.sp,
-                            modifier = Modifier.clickable { onVoice() }
+                        // классический значок микрофона
+                        Icon(
+                            painterResource(R.drawable.ic_mic),
+                            contentDescription = "Голосовой поиск",
+                            tint = if (searchText.isEmpty()) WebColors.Muted else WebColors.Accent,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable { onVoice() }
                         )
                         Spacer(Modifier.width(4.dp))
                     }
@@ -926,116 +919,6 @@ private fun PhotoTile(photo: Photo, onClick: () -> Unit) {
                     .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
-        }
-    }
-}
-
-@Composable
-private fun AlbumsTab(
-    albums: List<Album>,
-    years: List<YearEntry>,
-    busy: Boolean,
-    activeDir: String,
-    activeYear: Int?,
-    onLoad: () -> Unit,
-    onPick: (Album) -> Unit,
-    onPickYear: (Int) -> Unit
-) {
-    val context = LocalContext.current
-
-    LaunchedEffect(Unit) { if (albums.isEmpty()) onLoad() }
-
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "Альбомы",
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
-            )
-            Icon(
-                Icons.Filled.Refresh,
-                contentDescription = "Обновить",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(24.dp).clickable { onLoad() }
-            )
-        }
-
-        if (busy && albums.isEmpty()) {
-            Center { CircularProgressIndicator(color = MaterialTheme.colorScheme.primary) }
-            return
-        }
-
-        if (years.isNotEmpty()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                items(years) { y ->
-                    YearCard("${y.year}", y.count, activeYear == y.year) { onPickYear(y.year) }
-                }
-            }
-        }
-
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 150.dp),
-            contentPadding = PaddingValues(10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize()
-        ) {
-            items(albums, key = { it.id }) { album ->
-                val src = ApiFactory.absolute(context, album.cover)
-                val selected = activeDir == album.id
-                Column(
-                    Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
-                            else MaterialTheme.colorScheme.surface
-                        )
-                        .clickable { onPick(album) }
-                        .padding(6.dp)
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(1.2f)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                    ) {
-                        if (src != null) {
-                            AsyncImage(
-                                model = ImageRequest.Builder(context).data(src).crossfade(true).build(),
-                                contentDescription = album.displayName,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        album.displayName,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        "${album.photoCount} фото",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 12.sp
-                    )
-                }
-            }
         }
     }
 }

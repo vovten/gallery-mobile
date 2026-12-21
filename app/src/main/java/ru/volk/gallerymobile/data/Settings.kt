@@ -15,6 +15,7 @@ object Settings {
     private const val KEY_VOICE_ENABLED = "voice_enabled"
     private const val KEY_TOKEN = "token"
     private const val KEY_TOKEN_EXP = "token_exp"
+    private const val KEY_SEARCH_DELAY = "search_delay_ms"
 
     private const val DEFAULT_BASE = "http://192.168.1.10:8091/"
     private const val DEFAULT_USER = "guest"
@@ -34,6 +35,14 @@ object Settings {
 
     fun voiceEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_VOICE_ENABLED, true)
+
+    /** Пауза после конца ввода перед запросом; в вебе было 1200 мс. */
+    fun searchDelayMs(context: Context): Long =
+        prefs(context).getLong(KEY_SEARCH_DELAY, 1500L).coerceIn(300L, 4000L)
+
+    fun setSearchDelayMs(context: Context, value: Long) {
+        prefs(context).edit().putLong(KEY_SEARCH_DELAY, value.coerceIn(300L, 4000L)).apply()
+    }
 
     fun save(context: Context, baseUrl: String, user: String, pass: String, voice: Boolean) {
         prefs(context).edit()

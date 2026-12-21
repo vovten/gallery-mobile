@@ -217,6 +217,16 @@ class GalleryViewModel : ViewModel() {
         refresh(reset = true)
     }
 
+    /** Домой — самый полный сброс: папка, год, месяц, поиск, сортировка. */
+    fun goHome() {
+        if (state.dir.isBlank() && state.year == null && state.month == null &&
+            state.query.isEmpty() && state.sort == "taken_desc"
+        ) return
+        state = state.copy(dir = "", year = null, month = null, query = "", sort = "taken_desc")
+        reloadFacets()
+        refresh(reset = true)
+    }
+
     /** Годы, папки и альбомы для полос фильтров. */
     fun reloadFacets() {
         val r = repo ?: return
