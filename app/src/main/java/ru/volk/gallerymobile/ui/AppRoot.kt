@@ -658,27 +658,14 @@ private fun SortMenu(current: String, hidden: Boolean, onPick: (String) -> Unit)
 /** Кнопка 📁 в тулбаре — как `.foldersBtn`: раскрыто — акцентная, стрелка вниз. */
 @Composable
 private fun FoldersToggle(open: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(9.dp))
-            .background(WebColors.Panel2)
-            .border(
-                1.dp,
-                if (open) WebColors.Accent else WebColors.Line,
-                RoundedCornerShape(9.dp)
-            )
+    Icon(
+        painterResource(R.drawable.ic_folder),
+        contentDescription = "Папки",
+        tint = if (open) WebColors.Accent else WebColors.Muted,
+        modifier = Modifier
+            .size(22.dp)
             .clickable { onClick() }
-            .padding(horizontal = 9.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text("📁", fontSize = 14.sp)
-        Spacer(Modifier.width(3.dp))
-        Text(
-            if (open) "▾" else "▸",
-            color = if (open) WebColors.Accent else WebColors.Muted,
-            fontSize = 12.sp
-        )
-    }
+    )
 }
 
 /**
