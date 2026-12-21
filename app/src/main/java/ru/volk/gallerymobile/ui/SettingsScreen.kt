@@ -239,12 +239,11 @@ private fun LinkStatus(link: LinkState) {
         is LinkState.Fail -> link.text
     }
 
+    // без панели: строка состояния — просто надпись на общем фоне
     Row(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(9.dp))
-            .background(WebColors.Panel)
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(horizontal = 2.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (link is LinkState.Checking || link is LinkState.Idle) {

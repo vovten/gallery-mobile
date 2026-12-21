@@ -273,7 +273,13 @@ private fun PhotosTab(
         if (last >= filterHeaderCount + state.photos.size - 12 && state.photos.isNotEmpty()) onLoadMore()
     }
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(WebColors.Bg)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
         // ---------------- несгибаемая шапка: тулбар + поиск
         Column(
             Modifier
