@@ -32,6 +32,21 @@ data class Photo(
 ) {
     val displayTitle: String get() = title ?: name ?: "Без названия"
 
+    /**
+     * Альбом (папка), где лежит фото. Сервер отдаёт полный путь, например
+     * `/photos/public/2013/IMG_1.jpg` → «2013», `/photos/user/demo/sync/a.jpg`
+     * → «demo/sync». Первый сегмент после /photos/ — корень (public/user),
+     * он неинтересен, а имя файла — тем более.
+     */
+    val album: String?
+        get() {
+            val raw = path ?: return null
+            val parts = raw.trim('/').split('/').filter { it.isNotEmpty() }
+            if (parts.size < 3) return null
+            val rel = parts.drop(1).dropLast(1) // без корня и без имени файла
+            return rel.joinToString("/").ifEmpty { null }
+        }
+
     val pixels: String?
         get() {
             val ww = width ?: w

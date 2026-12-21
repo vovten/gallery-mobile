@@ -156,6 +156,26 @@ fun ViewerScreen(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
+                // альбом — отдельной строкой: путь длинный, в общий список его не втиснуть
+                current.album?.let {
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "📁",
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.6f)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            it,
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
                 val meta = buildList {
                     current.dateLong?.let { add(it) }
                     current.pixels?.let { add(it) }
