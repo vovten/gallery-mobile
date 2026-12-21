@@ -4,10 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
 import android.net.Uri
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,18 +32,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import ru.volk.gallerymobile.R
 import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Photo
 
@@ -156,11 +152,14 @@ fun ShareSheet(
     }
 }
 
-/** Мессенджер: подпись, эмодзи-запаска, пакеты для родного значка и ссылка. */
+/**
+ * Мессенджер: подпись, фирменный логотип (как SVG в веб-версии),
+ * цвет бренда и адрес, который надо открыть.
+ */
 private class Target(
     val label: String,
-    val glyph: String,
-    val packages: List<String>,
+    val logo: Int,
+    val brand: Long?,           // null — цвет зашит в сам рисунок (MAX)
     val url: (String, String) -> String
 )
 
@@ -169,58 +168,35 @@ private fun targetsFor(link: String, title: String): List<Target> {
     val t = Uri.encode(title)
     val both = Uri.encode("$title $link")
     return listOf(
-        Target("Telegram", "✈️", listOf("org.telegram.messenger", "org.thunderdog.challegram")) { _, _ ->
+        Target("Telegram", R.drawable.ic_share_tg, 0xFF29A9EB) { _, _ ->
             "tg://msg_url?url=$u&text=$t"
         },
-        Target("MAX", "🟣", listOf("ru.oneme.app", "ru.max.messenger", "com.max.messenger")) { _, _ ->
+        Target("MAX", R.drawable.ic_share_max, null) { _, _ ->
             "https://max.ru/:share?text=$both"
         },
-        Target("ВКонтакте", "🔵", listOf("com.vkontakte.android")) { _, _ ->
+        Target("ВКонтакте", R.drawable.ic_share_vk, 0xFF0077FF) { _, _ ->
             "https://vk.com/share.php?url=$u&title=$t"
         },
-        Target("Одноклассники", "🟠", listOf("ru.ok.android", "ru.ok.messages")) { _, _ ->
+        Target("Одноклассники", R.drawable.ic_share_ok, 0xFFEE8208) { _, _ ->
             "https://connect.ok.ru/offer?url=$u&title=$t"
         },
-        Target("E-mail", "✉️", listOf("com.google.android.gm", "ru.mail.mailapp")) { _, _ ->
+        Target("E-mail", R.drawable.ic_share_mail, 0xFF9AA7BD) { _, _ ->
             "mailto:?subject=$t&body=$both"
         }
     )
 }
 
-/** Родной значок установленного приложения; null — если его нет. */
-private fun nativeIcon(context: Context, packages: List<String>): ImageBitmap? {
-    val pm = context.packageManager
-    for (pkg in packages) {
-        val d: Drawable? = try {
-            pm.getApplicationIcon(pkg)
-        } catch (e: PackageManager.NameNotFoundException) {
-            null
-        } catch (e: Exception) {
-            null
-        }
-        if (d != null) {
-            return try {
-                d.toBitmap(96, 96).asImageBitmap()
-            } catch (e: Exception) {
-                null
-            }
-        }
-    }
-    return null
-}
-
 @Composable
 private fun ShareTargets(link: String, title: String, context: Context) {
     val targets = remember(link) { targetsFor(link, title) }
-    val icons = remember(link) { targets.map { nativeIcon(context, it.packages) } }
 
     Column {
-        targets.chunked(3).forEachIndexed { rowIndex, row ->
+        targets.chunked(3).forEach { row ->
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                row.forEachIndexed { i, target ->
+                row.forEach { target ->
                     Surface(
                         onClick = { openUrl(context, target.url(link, title)) },
                         shape = RoundedCornerShape(12.dp),
@@ -231,16 +207,12 @@ private fun ShareTargets(link: String, title: String, context: Context) {
                             Modifier.padding(vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            val bmp = icons[rowIndex * 3 + i]
-                            if (bmp != null) {
-                                Image(
-                                    bitmap = bmp,
-                                    contentDescription = target.label,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            } else {
-                                Text(target.glyph, fontSize = 20.sp)
-                            }
+                            Icon(
+                                painterResource(target.logo),
+                                contentDescription = target.label,
+                                tint = target.brand?.let { Color(it) } ?: Color.Unspecified,
+                                modifier = Modifier.size(26.dp)
+                            )
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 target.label,
