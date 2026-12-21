@@ -17,14 +17,17 @@ class GalleryRepository(private val context: Context) {
     /** Настроено ли подключение — нужно до любых сетевых вызовов. */
     fun isConfigured(): Boolean = Settings.isConfigured(context)
 
+    /** Есть ли адрес — от этого зависит, показывать ли экран настройки. */
+    fun hasAddress(): Boolean = Settings.hasAddress(context)
+
     /** Логин, если токена ещё нет. Возвращает текст ошибки или null. */
     suspend fun ensureAuth(): String? {
         if (TokenStore.token != null) return null
-        // Без адреса сервера Retrofit собрать нельзя — ругаемся по-человечески,
+        // Без адреса сервера Retrofit собрать нельзя — говорим по-человечески,
         // а не роняем приложение исключением в недрах фабрики.
-        if (Settings.baseUrl(context).isBlank()) {
-            return t("Не указан адрес сервера — открой настройки", "Server address is not set — open settings")
-        }
+        if (Settings.baseUrl(context).isBlank()) return msgNoAddress()
+        // Логин без пароля бывает (гостевой вход), а вот логин пустым — нет.
+        if (Settings.username(context).isBlank()) return msgCheckCreds()
         // На телефоне токен переживает перезапуск: 30 дней, нечего дёргать сервер зря.
         Settings.loadToken(context)?.let {
             TokenStore.token = it
@@ -39,22 +42,55 @@ class GalleryRepository(private val context: Context) {
                 )
             )
             val tok = resp.token
-            if (tok.isNullOrBlank()) t("Сервер не выдал токен", "Server returned no token") else {
+            if (tok.isNullOrBlank()) msgNoToken() else {
                 TokenStore.token = tok
                 Settings.saveToken(context, tok, resp.expiresIn)
                 null
             }
         } catch (e: HttpException) {
-            if (e.code() == 401 || e.code() == 403) {
-                Settings.clearToken(context)
-                t("Неверный логин или пароль", "Wrong username or password")
-            } else t("Сервер ответил ", "Server replied ") + "${e.code()}"
+            when (e.code()) {
+                401, 403 -> {
+                    Settings.clearToken(context)
+                    msgCheckCreds()
+                }
+                429 -> msgTooManyAttempts()
+                else -> msgServerError(e.code())
+            }
         } catch (e: IOException) {
             t("Нет связи с сервером: ", "No connection to server: ") + (e.message ?: t("сеть недоступна", "network unavailable"))
         } catch (e: Exception) {
             t("Ошибка: ", "Error: ") + (e.message ?: e.javaClass.simpleName)
         }
     }
+
+    // Тексты ошибок собраны в одном месте: одни и те же формулировки нужны
+    // и на главном экране, и в настройках.
+
+    /** Адрес не введён вообще. */
+    fun msgNoAddress(): String =
+        t("Укажите адрес сервера в настройках", "Set the server address in settings")
+
+    /** Логин/пароль пустые или сервер их не принял. */
+    fun msgCheckCreds(): String = t(
+        "Проверьте в настройках логин и пароль для подключения к серверу",
+        "Check the login and password for the server in settings"
+    )
+
+    /** Сервер заблокировал вход после серии неудач. */
+    fun msgTooManyAttempts(): String = t(
+        "Логин и пароль вводились несколько раз неправильно. Подождите минуту и попробуйте снова",
+        "The login or password was entered wrong several times. Wait a minute and try again"
+    )
+
+    /** Прочие коды сервера — без голого числа. */
+    fun msgServerError(code: Int): String = t(
+        "Сервер не смог обработать запрос (код $code)",
+        "The server could not handle the request (code $code)"
+    )
+
+    /** Сервер ответил, но токена не дал. */
+    fun msgNoToken(): String =
+        t("Сервер не выдал токен входа — проверьте логин и пароль", "The server returned no login token — check the login and password")
 
     /** Сбросить протухший токен и попробовать ещё раз (для 401 на любом запросе). */
     private fun dropAuth() {
@@ -212,9 +248,15 @@ class GalleryRepository(private val context: Context) {
         try {
             api.health()
         } catch (e: HttpException) {
-            return t("По этому адресу не галерея (код ", "Not a gallery at this address (code ") + "${e.code()})"
+            return t(
+                "По этому адресу галерея не отвечает (код ${e.code()}) — проверьте адрес сервера",
+                "No gallery answers at this address (code ${e.code()}) — check the server address"
+            )
         } catch (e: com.google.gson.JsonSyntaxException) {
-            return t("По этому адресу отвечает не галерея", "No gallery answers at this address")
+            return t(
+                "По этому адресу отвечает не галерея — проверьте адрес сервера",
+                "No gallery answers at this address — check the server address"
+            )
         } catch (e: IOException) {
             return t("Сервер не отвечает: ", "Server is not responding: ") + (e.message ?: t("нет сети", "no network"))
         } catch (e: Exception) {
@@ -224,15 +266,18 @@ class GalleryRepository(private val context: Context) {
         // 2. логин
         return try {
             val resp = api.login(LoginRequest(user, pass, true))
-            if (resp.token.isNullOrBlank()) t("Сервер не выдал токен", "Server returned no token") else "OK"
+            if (resp.token.isNullOrBlank()) msgNoToken() else "OK"
         } catch (e: HttpException) {
             when (e.code()) {
-                401, 403 -> t("Неверный логин или пароль", "Wrong username or password")
-                429 -> t("Слишком много попыток, подожди минуту", "Too many attempts, wait a minute")
-                else -> t("Сервер ответил ", "Server replied ") + "${e.code()}"
+                401, 403 -> msgCheckCreds()
+                429 -> msgTooManyAttempts()
+                else -> msgServerError(e.code())
             }
         } catch (e: com.google.gson.JsonSyntaxException) {
-            t("По этому адресу отвечает не галерея", "No gallery answers at this address")
+            t(
+                "По этому адресу отвечает не галерея — проверьте адрес сервера",
+                "No gallery answers at this address — check the server address"
+            )
         } catch (e: IOException) {
             t("Сервер не отвечает: ", "Server is not responding: ") + (e.message ?: t("нет сети", "no network"))
         } catch (e: Exception) {

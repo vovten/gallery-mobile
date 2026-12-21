@@ -122,15 +122,24 @@ fun SettingsScreen(
         // Пароль может быть пустым по-настоящему (гостевой вход) — его не требуем.
         // А без адреса и логина проверять нечего.
         if (base.isBlank()) {
-            link = LinkState.Fail(t("Укажи адрес сервера", "Enter the server address"))
+            link = LinkState.Fail(
+                t("Укажите адрес сервера в настройках", "Set the server address in settings")
+            )
             return
         }
         if (user.isBlank()) {
-            link = LinkState.Fail(t("Укажи логин", "Enter the username"))
+            link = LinkState.Fail(
+                t(
+                    "Проверьте в настройках логин и пароль для подключения к серверу",
+                    "Check the login and password for the server in settings"
+                )
+            )
             return
         }
         link = LinkState.Checking
         resultSig = null
+        // На главном экране те же тексты, что показываются здесь — поэтому
+        // формулировки одинаковые: человек не должен гадать, где ошибка.
         val res = repo.testConnection(base, user.trim(), pass)
         link = if (res.startsWith("OK")) LinkState.Ok else LinkState.Fail(res)
         resultSig = sig

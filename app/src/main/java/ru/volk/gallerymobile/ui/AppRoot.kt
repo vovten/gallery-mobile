@@ -110,9 +110,9 @@ fun AppRoot(viewModel: GalleryViewModel) {
     val state = viewModel.state
     val context = LocalContext.current
     var tab by remember { mutableStateOf(Tab.PHOTOS) }
-    // Настроено ли подключение. Держим в состоянии, чтобы экран сам
-    // переключался сразу после сохранения адреса и логина.
-    var configured by remember { mutableStateOf(Settings.isConfigured(context)) }
+    // Есть ли адрес сервера. Держим в состоянии, чтобы экран сам
+    // переключался сразу после сохранения адреса.
+    var hasAddress by remember { mutableStateOf(Settings.hasAddress(context)) }
     var viewing by remember { mutableStateOf<Photo?>(null) }
     var shareTarget by remember { mutableStateOf<Photo?>(null) }
     var shareResult by remember { mutableStateOf<ShareResponse?>(null) }
@@ -152,9 +152,10 @@ fun AppRoot(viewModel: GalleryViewModel) {
 
         // нижней панели больше нет: навигация целиком в тулбаре
         when {
-            // Пока не настроено — никакой пустой сетки с ошибкой,
-            // а понятная инструкция и одна кнопка.
-            !configured && tab != Tab.SETTINGS -> SetupScreen(
+            // Адреса нет вообще — вместо пустой сетки короткая инструкция
+            // и одна кнопка. Если адрес есть, а логин/пароль плохие, это уже
+            // ошибка входа и показывается текстом в самой ленте.
+            !hasAddress && tab != Tab.SETTINGS -> SetupScreen(
                 onOpenSettings = { tab = Tab.SETTINGS }
             )
 
@@ -193,9 +194,9 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 onBack = { tab = Tab.PHOTOS },
                 onCredsChanged = {
                     // сменили адрес/логин/пароль — перелогиниваемся и обновляем ленту
-                    configured = Settings.isConfigured(context)
+                    hasAddress = Settings.hasAddress(context)
                     searchText = ""
-                    if (configured) viewModel.resetAndRefresh()
+                    if (hasAddress) viewModel.resetAndRefresh()
                 },
                 onDelayChanged = {
                     searchDelay = Settings.searchDelayMs(context)

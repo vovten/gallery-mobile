@@ -54,6 +54,9 @@ object Settings {
     fun isConfigured(context: Context): Boolean =
         baseUrl(context).isNotBlank() && username(context).isNotBlank()
 
+    /** Есть ли вообще адрес — от этого зависит, показывать ли экран настройки. */
+    fun hasAddress(context: Context): Boolean = baseUrl(context).isNotBlank()
+
     /** Пауза после конца ввода перед запросом; в вебе было 1200 мс. */
     fun searchDelayMs(context: Context): Long =
         prefs(context).getLong(KEY_SEARCH_DELAY, 1500L).coerceIn(300L, 4000L)

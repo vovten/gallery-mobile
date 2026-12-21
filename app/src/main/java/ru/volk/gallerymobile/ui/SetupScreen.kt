@@ -50,7 +50,7 @@ fun SetupScreen(onOpenSettings: () -> Unit) {
         )
         Spacer(Modifier.height(14.dp))
         Text(
-            text = t("Подключение к серверу не настроено", "Server connection is not set up"),
+            text = t("Укажите адрес сервера в настройках", "Set the server address in settings"),
             fontSize = 26.sp,
             color = WebColors.Text,
             fontWeight = FontWeight.SemiBold,
@@ -59,8 +59,8 @@ fun SetupScreen(onOpenSettings: () -> Unit) {
         Spacer(Modifier.height(14.dp))
         Text(
             text = t(
-                "Открой «Настройки» и впиши адрес галереи, логин и пароль.",
-                "Open Settings and enter the gallery address, login and password."
+                "Настройки — шестерёнка в правом верхнем углу. Там же логин и пароль.",
+                "Settings is the gear icon in the top right corner. Login and password are there too."
             ),
             fontSize = 16.sp,
             color = WebColors.Muted,
