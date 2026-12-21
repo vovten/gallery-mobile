@@ -21,6 +21,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.pullrefresh.PullRefreshIndicator
+import androidx.compose.material.pullrefresh.pullRefresh
+import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,22 +38,25 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import ru.volk.gallerymobile.data.GalleryRepository
 import ru.volk.gallerymobile.data.Settings
 
 /** Состояние проверки связи — только для показа внизу экрана. */
 private sealed class LinkState {
+    /** Ещё не проверяли: человек вводит данные, дёргать сервер нельзя. */
     object Idle : LinkState()
     object Checking : LinkState()
     object Ok : LinkState()
@@ -57,9 +64,14 @@ private sealed class LinkState {
 }
 
 /**
- * Настройки. Кнопок нет: всё сохраняется само, связь проверяется сама
- * через паузу после правки — внизу просто строка состояния.
+ * Настройки. Кнопок нет: адрес/логин/пароль сохраняются, когда человек
+ * закончил ввод, — и только тогда проверяется связь.
+ *
+ * Так сделано специально: сервер блокирует IP после 8 неудачных логинов
+ * в минуту, а автопроверка на каждой паузе в наборе съедала этот лимит
+ * за один заход в настройки.
  */
+@OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit = {},
@@ -68,6 +80,7 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val repo = remember { GalleryRepository(context) }
+    val scope = rememberCoroutineScope()
 
     var base by remember { mutableStateOf(Settings.baseUrl(context)) }
     var user by remember { mutableStateOf(Settings.username(context)) }
@@ -81,25 +94,47 @@ fun SettingsScreen(
     var savedUser by remember { mutableStateOf(Settings.username(context)) }
     var savedPass by remember { mutableStateOf(Settings.password(context)) }
 
-    var link by remember { mutableStateOf<LinkState>(LinkState.Idle) }
+    // фокус на любом из полей = человек ещё набирает
+    var baseFocus by remember { mutableStateOf(false) }
+    var userFocus by remember { mutableStateOf(false) }
+    var passFocus by remember { mutableStateOf(false) }
+    val typing = baseFocus || userFocus || passFocus
 
-    // адрес/логин/пароль: пауза 700 мс → сохранить → проверить связь
-    LaunchedEffect(base, user, pass) {
+    var link by remember { mutableStateOf<LinkState>(LinkState.Idle) }
+    var refreshing by remember { mutableStateOf(false) }
+
+    suspend fun check() {
+        if (base.isBlank() || user.isBlank() || pass.isBlank()) {
+            link = LinkState.Fail(t("Заполни адрес, логин и пароль", "Fill in address, login and password"))
+            return
+        }
+        link = LinkState.Checking
+        val res = repo.testConnection(base, user.trim(), pass)
+        link = if (res.startsWith("OK")) LinkState.Ok else LinkState.Fail(res)
+    }
+
+    // Пока идёт ввод — никакой сети. Сохраняем и проверяем только после
+    // того, как человек ушёл с полей и выждал паузу.
+    LaunchedEffect(typing, base, user, pass) {
+        if (typing) return@LaunchedEffect
         if (base.isBlank() || user.isBlank() || pass.isBlank()) {
             link = LinkState.Fail(t("Заполни адрес, логин и пароль", "Fill in address, login and password"))
             return@LaunchedEffect
         }
-        link = LinkState.Checking
+        val changed = base != savedBase || user.trim() != savedUser || pass != savedPass
+        if (!changed) return@LaunchedEffect
         delay(700)
-        if (base != savedBase || user.trim() != savedUser || pass != savedPass) {
-            Settings.save(context, base, user, pass)
-            savedBase = Settings.baseUrl(context)
-            savedUser = Settings.username(context)
-            savedPass = Settings.password(context)
-            onCredsChanged()
-        }
-        val res = repo.testConnection(base, user.trim(), pass)
-        link = if (res.startsWith("OK")) LinkState.Ok else LinkState.Fail(res)
+        Settings.save(context, base, user, pass)
+        savedBase = Settings.baseUrl(context)
+        savedUser = Settings.username(context)
+        savedPass = Settings.password(context)
+        onCredsChanged()
+        check()
+    }
+
+    // Первый заход: связь показываем сразу, но без записи в лог — просто «кто там»
+    LaunchedEffect(Unit) {
+        check()
     }
 
     // задержка поиска — сохраняем сразу
@@ -108,135 +143,171 @@ fun SettingsScreen(
         onDelayChanged()
     }
 
-    Column(
-        modifier = Modifier
+    val pullState = rememberPullRefreshState(
+        refreshing = refreshing,
+        onRefresh = {
+            scope.launch {
+                refreshing = true
+                check()
+                refreshing = false
+            }
+        }
+    )
+
+    Box(
+        Modifier
             .fillMaxSize()
             .background(WebColors.Bg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .pullRefresh(pullState)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = t("Назад", "Back"),
-                tint = WebColors.Muted,
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = t("Назад", "Back"),
+                    tint = WebColors.Muted,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onBack() }
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    t("Настройки", "Settings"),
+                    fontSize = 24.sp,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+
+            OutlinedTextField(
+                value = base,
+                onValueChange = { base = it },
+                label = { Text(t("Адрес сервера", "Server address")) },
+                placeholder = { Text(t("URL или IP:порт", "URL or IP:port"), fontSize = 14.sp) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier
-                    .size(24.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable { onBack() }
+                    .fillMaxWidth()
+                    .onFocusChanged { baseFocus = it.isFocused }
             )
-            Spacer(Modifier.width(10.dp))
+
+            OutlinedTextField(
+                value = user,
+                onValueChange = { user = it },
+                label = { Text(t("Логин", "Username")) },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { userFocus = it.isFocused }
+            )
+
+            OutlinedTextField(
+                value = pass,
+                onValueChange = { pass = it },
+                label = { Text(t("Пароль", "Password")) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { passFocus = it.isFocused }
+            )
+
+            Spacer(Modifier.height(6.dp))
+
+            // ---------- внешний вид
+            SectionTitle(t("Внешний вид", "Appearance"))
+            SegmentedRow(
+                options = listOf(
+                    "dark" to t("Тёмная", "Dark"),
+                    "light" to t("Светлая", "Light"),
+                    "system" to t("Как в системе", "System")
+                ),
+                selected = themeMode,
+                onSelect = {
+                    themeMode = it
+                    WebColors.mode = it
+                    Settings.setThemeMode(context, it)
+                }
+            )
+
+            Spacer(Modifier.height(6.dp))
+
+            // ---------- язык
+            SectionTitle(t("Язык", "Language"))
+            SegmentedRow(
+                options = listOf("ru" to "Русский", "en" to "English"),
+                selected = langCode,
+                onSelect = {
+                    langCode = it
+                    Lang.set(it)
+                    Settings.setLang(context, it)
+                }
+            )
+
+            Spacer(Modifier.height(6.dp))
+
             Text(
-                t("Настройки", "Settings"),
-                fontSize = 24.sp,
+                t(
+                    "Задержка поиска: ${(delayMs / 1000.0).toString().let { v -> if (v.endsWith(".0")) v.dropLast(2) else v }} с",
+                    "Search delay: ${(delayMs / 1000.0).toString().let { v -> if (v.endsWith(".0")) v.dropLast(2) else v }} s"
+                ),
+                fontSize = 16.sp,
                 color = MaterialTheme.colorScheme.onBackground
             )
+            Text(
+                t(
+                    "Сколько ждать после конца ввода, прежде чем искать.",
+                    "How long to wait after typing before searching."
+                ),
+                fontSize = 12.sp,
+                color = WebColors.Muted
+            )
+            Slider(
+                value = delayMs.toFloat(),
+                onValueChange = { delayMs = (it / 100f).toInt() * 100L },
+                valueRange = 300f..4000f,
+                steps = 36
+            )
+
+            Spacer(Modifier.height(10.dp))
+            LinkStatus(link, typing)
+            Spacer(Modifier.height(24.dp))
         }
 
-        OutlinedTextField(
-            value = base,
-            onValueChange = { base = it },
-            label = { Text(t("Адрес сервера", "Server address")) },
-            placeholder = { Text(t("URL или IP:порт", "URL or IP:port"), fontSize = 14.sp) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            modifier = Modifier.fillMaxWidth()
+        PullRefreshIndicator(
+            refreshing = refreshing,
+            state = pullState,
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
+            backgroundColor = WebColors.Panel2,
+            contentColor = WebColors.Accent,
+            scale = true
         )
-
-        OutlinedTextField(
-            value = user,
-            onValueChange = { user = it },
-            label = { Text(t("Логин", "Username")) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        OutlinedTextField(
-            value = pass,
-            onValueChange = { pass = it },
-            label = { Text(t("Пароль", "Password")) },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(6.dp))
-
-        // ---------- внешний вид
-        SectionTitle(t("Внешний вид", "Appearance"))
-        SegmentedRow(
-            options = listOf(
-                "dark" to t("Тёмная", "Dark"),
-                "light" to t("Светлая", "Light"),
-                "system" to t("Как в системе", "System")
-            ),
-            selected = themeMode,
-            onSelect = {
-                themeMode = it
-                WebColors.mode = it
-                Settings.setThemeMode(context, it)
-            }
-        )
-
-        Spacer(Modifier.height(6.dp))
-
-        // ---------- язык
-        SectionTitle(t("Язык", "Language"))
-        SegmentedRow(
-            options = listOf("ru" to "Русский", "en" to "English"),
-            selected = langCode,
-            onSelect = {
-                langCode = it
-                Lang.set(it)
-                Settings.setLang(context, it)
-            }
-        )
-
-        Spacer(Modifier.height(6.dp))
-
-        Text(
-            t(
-                "Задержка поиска: ${(delayMs / 1000.0).toString().let { v -> if (v.endsWith(".0")) v.dropLast(2) else v }} с",
-                "Search delay: ${(delayMs / 1000.0).toString().let { v -> if (v.endsWith(".0")) v.dropLast(2) else v }} s"
-            ),
-            fontSize = 16.sp,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        Text(
-            t(
-                "Сколько ждать после конца ввода, прежде чем искать.",
-                "How long to wait after typing before searching."
-            ),
-            fontSize = 12.sp,
-            color = WebColors.Muted
-        )
-        Slider(
-            value = delayMs.toFloat(),
-            onValueChange = { delayMs = (it / 100f).toInt() * 100L },
-            valueRange = 300f..4000f,
-            steps = 36
-        )
-
-        Spacer(Modifier.height(10.dp))
-        LinkStatus(link)
     }
 }
 
 /** Строка состояния связи: зелёная точка — ок, красная — ошибка, спиннер — проверяю. */
 @Composable
-private fun LinkStatus(link: LinkState) {
+private fun LinkStatus(link: LinkState, typing: Boolean) {
     val color = when (link) {
         is LinkState.Ok -> WebColors.Ok
         is LinkState.Fail -> WebColors.Bad
         else -> WebColors.Muted
     }
-    val text = when (link) {
-        LinkState.Idle, LinkState.Checking -> t("Проверяю…", "Checking…")
-        LinkState.Ok -> t("Соединение установлено", "Connected")
-        is LinkState.Fail -> link.text
+    val text = when {
+        typing -> t("Проверю, когда закончишь ввод", "Will check when you finish typing")
+        link is LinkState.Idle -> t("Состояние связи неизвестно", "Connection state unknown")
+        link is LinkState.Checking -> t("Проверяю…", "Checking…")
+        link is LinkState.Ok -> t("Соединение установлено", "Connected")
+        link is LinkState.Fail -> link.text
+        else -> ""
     }
 
     // без панели: строка состояния — просто надпись на общем фоне
@@ -246,7 +317,7 @@ private fun LinkStatus(link: LinkState) {
             .padding(horizontal = 2.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (link is LinkState.Checking || link is LinkState.Idle) {
+        if (link is LinkState.Checking && !typing) {
             CircularProgressIndicator(
                 modifier = Modifier.size(14.dp),
                 strokeWidth = 2.dp,
