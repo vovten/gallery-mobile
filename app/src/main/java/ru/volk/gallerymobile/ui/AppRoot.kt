@@ -91,17 +91,16 @@ internal enum class Tab { PHOTOS, SETTINGS }
 /** Высота окна папок: три строки, дальше своя прокрутка. */
 private val FOLDER_PANEL_MAX = 118.dp
 
-private val MONTHS = listOf(
-    "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
-    "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"
-)
+private val MONTHS: List<String>
+    get() = Lang.months()
 
-private val SORTS = listOf(
-    "taken_desc" to "Сначала новые",
-    "taken_asc" to "Сначала старые",
-    "name_asc" to "По имени",
-    "size_desc" to "По размеру"
-)
+private val SORTS: List<Pair<String, String>>
+    get() = listOf(
+        "taken_desc" to t("Сначала новые", "Newest first"),
+        "taken_asc" to t("Сначала старые", "Oldest first"),
+        "name_asc" to t("По имени", "By name"),
+        "size_desc" to t("По размеру", "By size")
+    )
 
 private fun fmtNum(n: Int): String =
     n.toString().reversed().chunked(3).joinToString(" ").reversed()
@@ -158,8 +157,8 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 onVoice = {
                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Что искать?")
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.isRu) "ru-RU" else "en-US")
+                        putExtra(RecognizerIntent.EXTRA_PROMPT, t("Что искать?", "What to search?"))
                         putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
                     }
                     try {
@@ -285,7 +284,7 @@ private fun PhotosTab(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Filled.Home,
-                    contentDescription = "В начало",
+                    contentDescription = t("В начало", "Home"),
                     tint = if (state.dir.isBlank() && state.year == null && state.month == null && state.query.isEmpty())
                         WebColors.Accent else WebColors.Muted,
                     modifier = Modifier.size(22.dp).clickable { onHome() }
@@ -301,7 +300,7 @@ private fun PhotosTab(
                 Spacer(Modifier.weight(1f))
                 Icon(
                     Icons.Filled.Settings,
-                    contentDescription = "Настройки",
+                    contentDescription = t("Настройки", "Settings"),
                     tint = WebColors.Muted,
                     modifier = Modifier.size(22.dp).clickable { onSettings() }
                 )
@@ -315,7 +314,7 @@ private fun PhotosTab(
                     .height(52.dp),
                 placeholder = {
                     Text(
-                        "Имя человека или описание фото…",
+                        t("Имя человека или описание фото…", "Person name or photo description…"),
                         fontSize = 14.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -327,7 +326,7 @@ private fun PhotosTab(
                         if (searchText.isNotEmpty()) {
                             Icon(
                                 Icons.Filled.Clear,
-                                contentDescription = "Очистить",
+                                contentDescription = t("Очистить", "Clear"),
                                 tint = WebColors.Muted,
                                 modifier = Modifier
                                     .size(20.dp)
@@ -340,7 +339,7 @@ private fun PhotosTab(
                         }
                         Icon(
                             painterResource(R.drawable.ic_mic),
-                            contentDescription = "Голосовой поиск",
+                            contentDescription = t("Голосовой поиск", "Voice search"),
                             tint = if (searchText.isEmpty()) WebColors.Muted else WebColors.Accent,
                             modifier = Modifier
                                 .size(20.dp)
@@ -404,7 +403,7 @@ private fun PhotosTab(
                     if (state.photos.isEmpty()) {
                         item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                             Text(
-                                text = state.error ?: "Ничего не найдено",
+                                text = state.error ?: t("Ничего не найдено", "Nothing found"),
                                 color = WebColors.Muted,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(top = 24.dp)
@@ -478,7 +477,7 @@ private fun FilterHeader(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 item {
                     YearCard(
-                        label = "Все",
+                        label = t("Все", "All"),
                         count = viewModel.timelineTotal,
                         active = state.year == null
                     ) { viewModel.clearYear() }
@@ -509,9 +508,9 @@ private fun FilterHeader(
             ) {
                 // свёрнуто — показываем выбранный месяц (или весь год), а не «Месяцы свёрнуты»
                 Text(
-                    text = if (monthsOpen) "Месяцы" else (state.month?.let {
+                    text = if (monthsOpen) t("Месяцы", "Months") else (state.month?.let {
                         MONTHS.getOrElse(it - 1) { it.toString() }
-                    } ?: "Весь $selectedYear"),
+                    } ?: t("Весь $selectedYear", "All $selectedYear")),
                     color = if (monthsOpen) WebColors.Muted else WebColors.AccentText,
                     fontSize = 11.sp,
                     modifier = Modifier.weight(1f)
@@ -556,8 +555,14 @@ private fun FilterHeader(
 private fun gridStatusText(state: UiState): String? = when {
     // текст ошибки уже показывается в самой сетке — второй раз не дублируем
     state.error != null -> null
-    state.query.isNotEmpty() -> "найдено ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}"
-    state.total > 0 -> "найдено ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}"
+    state.query.isNotEmpty() -> t(
+        "найдено ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}",
+        "${fmtNum(state.total)} found · ${fmtNum(state.photos.size)} shown"
+    )
+    state.total > 0 -> t(
+        "найдено ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}",
+        "${fmtNum(state.total)} found · ${fmtNum(state.photos.size)} shown"
+    )
     else -> null
 }
 
@@ -579,7 +584,7 @@ private fun Crumbs(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CrumbLink("Все фото", bold = dir.isBlank() && year == null) { onRoot() }
+        CrumbLink(t("Все фото", "All photos"), bold = dir.isBlank() && year == null) { onRoot() }
         if (dir.isNotBlank()) {
             CrumbSep("›")
             CrumbLink(dir.trimEnd('/').substringAfterLast('/'), bold = true) { onClearDir() }
@@ -635,7 +640,7 @@ private fun SortMenu(current: String, hidden: Boolean, onPick: (String) -> Unit)
     Box {
         Icon(
             painterResource(R.drawable.ic_sort),
-            contentDescription = "Порядок фото",
+            contentDescription = t("Порядок фото", "Photo order"),
             tint = if (current == "taken_desc") WebColors.Muted else WebColors.Accent,
             modifier = Modifier
                 .size(22.dp)
@@ -670,7 +675,7 @@ private fun SortMenu(current: String, hidden: Boolean, onPick: (String) -> Unit)
 private fun FoldersToggle(open: Boolean, onClick: () -> Unit) {
     Icon(
         painterResource(R.drawable.ic_folder),
-        contentDescription = "Папки",
+        contentDescription = t("Папки", "Folders"),
         tint = if (open) WebColors.Accent else WebColors.Muted,
         modifier = Modifier
             .size(22.dp)
@@ -704,7 +709,7 @@ private fun FolderPanel(
         // шапка окна: подпись + развернуть/свернуть вдвое (как у месяцев)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (expanded) "Папки" else "Папки · ${folders.size}",
+                if (expanded) t("Папки", "Folders") else t("Папки", "Folders") + " · ${folders.size}",
                 color = WebColors.Muted,
                 fontSize = 11.sp,
                 modifier = Modifier.weight(1f)
@@ -734,8 +739,8 @@ private fun FolderPanel(
         ) {
             val items = buildList<FolderRow> {
                 if (dir.isNotBlank()) {
-                    add(FolderRow("↰", "Наверх", null, false) { onUp() })
-                    add(FolderRow("📁", "Вся папка", null, true) { onSelf() })
+                    add(FolderRow("↰", t("Наверх", "Up"), null, false) { onUp() })
+                    add(FolderRow("📁", t("Вся папка", "Whole folder"), null, true) { onSelf() })
                 }
                 folders.forEach { f ->
                     add(FolderRow("📁", f.name, f.count, false) { onPick(f.path) })
@@ -755,7 +760,7 @@ private fun FolderPanel(
             }
             if (items.isEmpty()) {
                 Text(
-                    "Нет папок с фото",
+                    t("Нет папок с фото", "No folders with photos"),
                     color = WebColors.Muted,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(vertical = 6.dp)
@@ -869,7 +874,7 @@ private fun MonthGrid(
                         val empty = !isAll && m.count == 0
                         val active = if (isAll) activeMonth == null else activeMonth == m.month
                         MonthCard(
-                            name = if (isAll) "Весь $year" else MONTHS.getOrElse(m.month - 1) { m.month.toString() },
+                            name = if (isAll) t("Весь $year", "All $year") else MONTHS.getOrElse(m.month - 1) { m.month.toString() },
                             count = m.count,
                             active = active,
                             enabled = !empty,
@@ -948,7 +953,7 @@ private fun StatusBar(state: UiState, onClearDir: () -> Unit) {
         )
         if (state.dir.isNotBlank()) {
             Text(
-                "✕ папка",
+                t("✕ папка", "✕ folder"),
                 color = WebColors.Accent,
                 fontSize = 13.sp,
                 modifier = Modifier.clickable { onClearDir() }

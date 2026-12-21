@@ -16,6 +16,7 @@ object Settings {
     private const val KEY_TOKEN_EXP = "token_exp"
     private const val KEY_SEARCH_DELAY = "search_delay_ms"
     private const val KEY_THEME = "theme_mode"
+    private const val KEY_LANG = "lang"
 
     private const val DEFAULT_BASE = "http://192.168.1.10:8091/"
     private const val DEFAULT_USER = "guest"
@@ -47,6 +48,14 @@ object Settings {
 
     fun setThemeMode(context: Context, value: String) {
         prefs(context).edit().putString(KEY_THEME, value).apply()
+    }
+
+    /** "ru" | "en" */
+    fun lang(context: Context): String =
+        prefs(context).getString(KEY_LANG, "ru")?.takeIf { it == "en" } ?: "ru"
+
+    fun setLang(context: Context, value: String) {
+        prefs(context).edit().putString(KEY_LANG, if (value == "en") "en" else "ru").apply()
     }
 
     fun save(context: Context, baseUrl: String, user: String, pass: String) {

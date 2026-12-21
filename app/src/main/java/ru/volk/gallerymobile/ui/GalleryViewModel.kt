@@ -97,7 +97,9 @@ class GalleryViewModel : ViewModel() {
             if (page == null) {
                 state = state.copy(
                     loading = false,
-                    error = if (state.query.isNotEmpty()) "Поиск не ответил" else "Сервер не отвечает"
+                    error = if (state.query.isNotEmpty())
+                        t("Поиск не ответил", "Search did not respond")
+                    else t("Сервер не отвечает", "Server is not responding")
                 )
             } else {
                 val merged = if (reset) {
@@ -112,11 +114,17 @@ class GalleryViewModel : ViewModel() {
                     truncated = page.truncated,
                     error = if (merged.isEmpty() && state.query.isNotEmpty()) {
                         val where = when {
-                            state.month != null -> " за ${MONTH_NAMES.getOrElse(state.month!! - 1) { "" }} ${state.year}"
-                            state.year != null -> " за ${state.year} год"
+                            state.month != null -> t(
+                                " за ${MONTH_NAMES.getOrElse(state.month!! - 1) { "" }} ${state.year}",
+                                " in ${Lang.month(state.month!!)} ${state.year}"
+                            )
+                            state.year != null -> t(" за ${state.year} год", " in ${state.year}")
                             else -> ""
                         }
-                        "По запросу «${state.query}»$where ничего не нашлось"
+                        t(
+                            "По запросу «${state.query}»$where ничего не нашлось",
+                            "Nothing found for “${state.query}”$where"
+                        )
                     } else null
                 )
             }

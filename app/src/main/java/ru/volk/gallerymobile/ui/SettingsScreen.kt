@@ -74,6 +74,7 @@ fun SettingsScreen(
     var pass by remember { mutableStateOf(Settings.password(context)) }
     var delayMs by remember { mutableStateOf(Settings.searchDelayMs(context)) }
     var themeMode by remember { mutableStateOf(WebColors.mode) }
+    var langCode by remember { mutableStateOf(Lang.code) }
 
     // что уже сохранено — чтобы не дёргать сервер и ленту впустую
     var savedBase by remember { mutableStateOf(Settings.baseUrl(context)) }
@@ -85,7 +86,7 @@ fun SettingsScreen(
     // адрес/логин/пароль: пауза 700 мс → сохранить → проверить связь
     LaunchedEffect(base, user, pass) {
         if (base.isBlank() || user.isBlank() || pass.isBlank()) {
-            link = LinkState.Fail("Заполни адрес, логин и пароль")
+            link = LinkState.Fail(t("Заполни адрес, логин и пароль", "Fill in address, login and password"))
             return@LaunchedEffect
         }
         link = LinkState.Checking
@@ -120,7 +121,7 @@ fun SettingsScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Назад",
+                contentDescription = t("Назад", "Back"),
                 tint = WebColors.Muted,
                 modifier = Modifier
                     .size(24.dp)
@@ -128,14 +129,18 @@ fun SettingsScreen(
                     .clickable { onBack() }
             )
             Spacer(Modifier.width(10.dp))
-            Text("Настройки", fontSize = 24.sp, color = MaterialTheme.colorScheme.onBackground)
+            Text(
+                t("Настройки", "Settings"),
+                fontSize = 24.sp,
+                color = MaterialTheme.colorScheme.onBackground
+            )
         }
 
         OutlinedTextField(
             value = base,
             onValueChange = { base = it },
-            label = { Text("Адрес сервера") },
-            placeholder = { Text("URL или IP:порт", fontSize = 14.sp) },
+            label = { Text(t("Адрес сервера", "Server address")) },
+            placeholder = { Text(t("URL или IP:порт", "URL or IP:port"), fontSize = 14.sp) },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
             modifier = Modifier.fillMaxWidth()
@@ -144,7 +149,7 @@ fun SettingsScreen(
         OutlinedTextField(
             value = user,
             onValueChange = { user = it },
-            label = { Text("Логин") },
+            label = { Text(t("Логин", "Username")) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
@@ -152,7 +157,7 @@ fun SettingsScreen(
         OutlinedTextField(
             value = pass,
             onValueChange = { pass = it },
-            label = { Text("Пароль") },
+            label = { Text(t("Пароль", "Password")) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             modifier = Modifier.fillMaxWidth()
@@ -161,12 +166,12 @@ fun SettingsScreen(
         Spacer(Modifier.height(6.dp))
 
         // ---------- внешний вид
-        Text("Внешний вид", fontSize = 12.sp, color = WebColors.Muted)
+        SectionTitle(t("Внешний вид", "Appearance"))
         SegmentedRow(
             options = listOf(
-                "dark" to "Тёмная",
-                "light" to "Светлая",
-                "system" to "Как в системе"
+                "dark" to t("Тёмная", "Dark"),
+                "light" to t("Светлая", "Light"),
+                "system" to t("Как в системе", "System")
             ),
             selected = themeMode,
             onSelect = {
@@ -178,13 +183,33 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(6.dp))
 
+        // ---------- язык
+        SectionTitle(t("Язык", "Language"))
+        SegmentedRow(
+            options = listOf("ru" to "Русский", "en" to "English"),
+            selected = langCode,
+            onSelect = {
+                langCode = it
+                Lang.set(it)
+                Settings.setLang(context, it)
+            }
+        )
+
+        Spacer(Modifier.height(6.dp))
+
         Text(
-            "Задержка поиска: ${(delayMs / 1000.0).toString().let { v -> if (v.endsWith(".0")) v.dropLast(2) else v }} с",
+            t(
+                "Задержка поиска: ${(delayMs / 1000.0).toString().let { v -> if (v.endsWith(".0")) v.dropLast(2) else v }} с",
+                "Search delay: ${(delayMs / 1000.0).toString().let { v -> if (v.endsWith(".0")) v.dropLast(2) else v }} s"
+            ),
             fontSize = 16.sp,
             color = MaterialTheme.colorScheme.onBackground
         )
         Text(
-            "Сколько ждать после конца ввода, прежде чем искать.",
+            t(
+                "Сколько ждать после конца ввода, прежде чем искать.",
+                "How long to wait after typing before searching."
+            ),
             fontSize = 12.sp,
             color = WebColors.Muted
         )
@@ -209,8 +234,8 @@ private fun LinkStatus(link: LinkState) {
         else -> WebColors.Muted
     }
     val text = when (link) {
-        LinkState.Idle, LinkState.Checking -> "Проверяю…"
-        LinkState.Ok -> "Соединение установлено"
+        LinkState.Idle, LinkState.Checking -> t("Проверяю…", "Checking…")
+        LinkState.Ok -> t("Соединение установлено", "Connected")
         is LinkState.Fail -> link.text
     }
 
@@ -236,8 +261,14 @@ private fun LinkStatus(link: LinkState) {
     }
 }
 
+/** Заголовок раздела настроек — мелкий, серый, без украшений. */
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, fontSize = 12.sp, color = WebColors.Muted)
+}
+
 /**
- * Ряд кнопок-переключателей (тема). Ровно как чипы в галерее:
+ * Ряд кнопок-переключателей (тема, язык). Ровно как чипы в галерее:
  * Panel2 + Line, активная — AccentSoft + AccentText.
  */
 @Composable

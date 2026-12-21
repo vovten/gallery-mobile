@@ -1,5 +1,7 @@
 package ru.volk.gallerymobile.data
 
+import ru.volk.gallerymobile.ui.t
+
 import android.content.Context
 import retrofit2.HttpException
 import java.io.IOException
@@ -28,21 +30,21 @@ class GalleryRepository(private val context: Context) {
                     remember = true
                 )
             )
-            val t = resp.token
-            if (t.isNullOrBlank()) "Сервер не выдал токен" else {
-                TokenStore.token = t
-                Settings.saveToken(context, t, resp.expiresIn)
+            val tok = resp.token
+            if (tok.isNullOrBlank()) t("Сервер не выдал токен", "Server returned no token") else {
+                TokenStore.token = tok
+                Settings.saveToken(context, tok, resp.expiresIn)
                 null
             }
         } catch (e: HttpException) {
             if (e.code() == 401 || e.code() == 403) {
                 Settings.clearToken(context)
-                "Неверный логин или пароль"
-            } else "Сервер ответил ${e.code()}"
+                t("Неверный логин или пароль", "Wrong username or password")
+            } else t("Сервер ответил ", "Server replied ") + "${e.code()}"
         } catch (e: IOException) {
-            "Нет связи с сервером: ${e.message ?: "сеть недоступна"}"
+            t("Нет связи с сервером: ", "No connection to server: ") + (e.message ?: t("сеть недоступна", "network unavailable"))
         } catch (e: Exception) {
-            "Ошибка: ${e.message ?: e.javaClass.simpleName}"
+            t("Ошибка: ", "Error: ") + (e.message ?: e.javaClass.simpleName)
         }
     }
 
@@ -164,7 +166,7 @@ class GalleryRepository(private val context: Context) {
      */
     suspend fun testConnection(baseUrl: String, user: String, pass: String): String {
         val raw = baseUrl.trim()
-        if (raw.isEmpty()) return "Пустой адрес"
+        if (raw.isEmpty()) return t("Пустой адрес", "Empty address")
 
         // адрес без схемы ловим до сети: Retrofit упадёт с невнятной ошибкой
         val normalized = when {
@@ -176,7 +178,7 @@ class GalleryRepository(private val context: Context) {
         } catch (e: Exception) {
             null
         }
-        if (host.isNullOrBlank()) return "Некорректный адрес"
+        if (host.isNullOrBlank()) return t("Некорректный адрес", "Invalid address")
 
         var token: String? = null
         val client = okhttp3.OkHttpClient.Builder()
@@ -202,31 +204,31 @@ class GalleryRepository(private val context: Context) {
         try {
             api.health()
         } catch (e: HttpException) {
-            return "По этому адресу не галерея (код ${e.code()})"
+            return t("По этому адресу не галерея (код ", "Not a gallery at this address (code ") + "${e.code()})"
         } catch (e: com.google.gson.JsonSyntaxException) {
-            return "По этому адресу отвечает не галерея"
+            return t("По этому адресу отвечает не галерея", "No gallery answers at this address")
         } catch (e: IOException) {
-            return "Сервер не отвечает: ${e.message ?: "нет сети"}"
+            return t("Сервер не отвечает: ", "Server is not responding: ") + (e.message ?: t("нет сети", "no network"))
         } catch (e: Exception) {
-            return "Сервер не отвечает: ${e.message ?: e.javaClass.simpleName}"
+            return t("Сервер не отвечает: ", "Server is not responding: ") + (e.message ?: e.javaClass.simpleName)
         }
 
         // 2. логин
         return try {
             val resp = api.login(LoginRequest(user, pass, true))
-            if (resp.token.isNullOrBlank()) "Сервер не выдал токен" else "OK"
+            if (resp.token.isNullOrBlank()) t("Сервер не выдал токен", "Server returned no token") else "OK"
         } catch (e: HttpException) {
             when (e.code()) {
-                401, 403 -> "Неверный логин или пароль"
-                429 -> "Слишком много попыток, подожди минуту"
-                else -> "Сервер ответил ${e.code()}"
+                401, 403 -> t("Неверный логин или пароль", "Wrong username or password")
+                429 -> t("Слишком много попыток, подожди минуту", "Too many attempts, wait a minute")
+                else -> t("Сервер ответил ", "Server replied ") + "${e.code()}"
             }
         } catch (e: com.google.gson.JsonSyntaxException) {
-            "По этому адресу отвечает не галерея"
+            t("По этому адресу отвечает не галерея", "No gallery answers at this address")
         } catch (e: IOException) {
-            "Сервер не отвечает: ${e.message ?: "нет сети"}"
+            t("Сервер не отвечает: ", "Server is not responding: ") + (e.message ?: t("нет сети", "no network"))
         } catch (e: Exception) {
-            "Ошибка: ${e.message ?: e.javaClass.simpleName}"
+            t("Ошибка: ", "Error: ") + (e.message ?: e.javaClass.simpleName)
         }
     }
 }
