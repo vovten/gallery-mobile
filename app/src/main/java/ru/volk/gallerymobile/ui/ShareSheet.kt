@@ -51,9 +51,9 @@ import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Photo
 
 /**
- * Окно «Поделиться» — как в веб-версии: публичная ссылка + приложения.
+ * Окно «Поделиться» — как в веб-версии: публичная ссылка + мессенджеры.
  * Ссылку создаёт сервер (POST /api/share), она живёт ~30 дней и не требует входа.
- * Приложения берутся из системы — со своими настоящими иконками.
+ * Значки мессенджеров — родные, из установленных приложений.
  */
 @Composable
 fun ShareSheet(
@@ -156,106 +156,107 @@ fun ShareSheet(
     }
 }
 
-/** Приложение, умеющее принять текст: имя, пакет и настоящая иконка. */
-private class ShareApp(
+/** Мессенджер: подпись, эмодзи-запаска, пакеты для родного значка и ссылка. */
+private class Target(
     val label: String,
-    val packageName: String,
-    val icon: ImageBitmap?
+    val glyph: String,
+    val packages: List<String>,
+    val url: (String, String) -> String
 )
 
-/** Спрашиваем у системы, какие приложения умеют «поделиться текстом». */
-private fun installedShareApps(context: Context, limit: Int = 8): List<ShareApp> {
+private fun targetsFor(link: String, title: String): List<Target> {
+    val u = Uri.encode(link)
+    val t = Uri.encode(title)
+    val both = Uri.encode("$title $link")
+    return listOf(
+        Target("Telegram", "✈️", listOf("org.telegram.messenger", "org.thunderdog.challegram")) { _, _ ->
+            "tg://msg_url?url=$u&text=$t"
+        },
+        Target("MAX", "🟣", listOf("ru.oneme.app", "ru.max.messenger", "com.max.messenger")) { _, _ ->
+            "https://max.ru/:share?text=$both"
+        },
+        Target("ВКонтакте", "🔵", listOf("com.vkontakte.android")) { _, _ ->
+            "https://vk.com/share.php?url=$u&title=$t"
+        },
+        Target("Одноклассники", "🟠", listOf("ru.ok.android", "ru.ok.messages")) { _, _ ->
+            "https://connect.ok.ru/offer?url=$u&title=$t"
+        },
+        Target("E-mail", "✉️", listOf("com.google.android.gm", "ru.mail.mailapp")) { _, _ ->
+            "mailto:?subject=$t&body=$both"
+        }
+    )
+}
+
+/** Родной значок установленного приложения; null — если его нет. */
+private fun nativeIcon(context: Context, packages: List<String>): ImageBitmap? {
     val pm = context.packageManager
-    val probe = Intent(Intent.ACTION_SEND).apply { type = "text/plain" }
-    val resolved = try {
-        pm.queryIntentActivities(probe, PackageManager.MATCH_ALL)
-    } catch (e: Exception) {
-        emptyList()
-    }
-    return resolved.asSequence()
-        .filter { it.activityInfo != null }
-        .filter { it.activityInfo.packageName != context.packageName }
-        .distinctBy { it.activityInfo.packageName }
-        .take(limit)
-        .mapNotNull { ri ->
-            val info = ri.activityInfo ?: return@mapNotNull null
-            val icon: Drawable? = try {
-                info.loadIcon(pm)
+    for (pkg in packages) {
+        val d: Drawable? = try {
+            pm.getApplicationIcon(pkg)
+        } catch (e: PackageManager.NameNotFoundException) {
+            null
+        } catch (e: Exception) {
+            null
+        }
+        if (d != null) {
+            return try {
+                d.toBitmap(96, 96).asImageBitmap()
             } catch (e: Exception) {
                 null
             }
-            ShareApp(
-                label = ri.loadLabel(pm).toString(),
-                packageName = info.packageName,
-                icon = try {
-                    icon?.toBitmap(96, 96)?.asImageBitmap()
-                } catch (e: Exception) {
-                    null
-                }
-            )
         }
-        .toList()
+    }
+    return null
 }
 
 @Composable
 private fun ShareTargets(link: String, title: String, context: Context) {
-    val apps = remember(context, link) { installedShareApps(context) }
+    val targets = remember(link) { targetsFor(link, title) }
+    val icons = remember(link) { targets.map { nativeIcon(context, it.packages) } }
 
     Column {
-        if (apps.isNotEmpty()) {
-            apps.chunked(4).forEach { row ->
-                Row(
-                    Modifier.fillMaxWidth().padding(bottom = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    row.forEach { app ->
+        targets.chunked(3).forEachIndexed { rowIndex, row ->
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                row.forEachIndexed { i, target ->
+                    Surface(
+                        onClick = { openUrl(context, target.url(link, title)) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Column(
-                            Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .clickable { sendTo(context, app.packageName, link, title) }
-                                .padding(vertical = 6.dp, horizontal = 2.dp),
+                            Modifier.padding(vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Box(
-                                Modifier
-                                    .size(46.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                val bmp = app.icon
-                                if (bmp != null) {
-                                    Image(
-                                        bitmap = bmp,
-                                        contentDescription = app.label,
-                                        modifier = Modifier.size(42.dp)
-                                    )
-                                } else {
-                                    Text(
-                                        app.label.take(1).uppercase(),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 17.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
+                            val bmp = icons[rowIndex * 3 + i]
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp,
+                                    contentDescription = target.label,
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            } else {
+                                Text(target.glyph, fontSize = 20.sp)
                             }
-                            Spacer(Modifier.height(5.dp))
+                            Spacer(Modifier.height(4.dp))
                             Text(
-                                app.label,
-                                fontSize = 10.5.sp,
+                                target.label,
+                                fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
 
+        Spacer(Modifier.height(4.dp))
         Surface(
             onClick = { copyToClipboard(context, link) },
             shape = RoundedCornerShape(12.dp),
@@ -300,18 +301,11 @@ private fun ShareTargets(link: String, title: String, context: Context) {
     }
 }
 
-/** Поделиться в конкретное приложение — стандартным системным интентом. */
-private fun sendTo(context: Context, packageName: String, link: String, title: String) {
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, title)
-        putExtra(Intent.EXTRA_TEXT, "$title\n$link")
-        setPackage(packageName)
-    }
+private fun openUrl(context: Context, url: String) {
     try {
-        context.startActivity(intent)
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     } catch (e: Exception) {
-        copyToClipboard(context, link)
+        /* приложения нет — ничего не делаем */
     }
 }
 
