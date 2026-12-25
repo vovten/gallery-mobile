@@ -12,6 +12,12 @@ import ru.volk.gallerymobile.ui.t
  * Дальше либо заголовок "Authorization: Bearer <token>", либо ?token=<token>.
  * Все ответы JSON, ошибки — {"error": "..."} с кодом 4xx.
  */
+/** Расширения, которые сервер считает видео (совпадает с VID_EXTS в app.py). */
+private val VIDEO_EXTS = setOf(
+    "mp4", "m4v", "mov", "avi", "mkv", "webm", "3gp", "3g2", "mpg", "mpeg",
+    "wmv", "flv", "ts", "mts", "m2ts", "ogv"
+)
+
 data class Photo(
     @SerializedName("id") val id: Long = 0,
     @SerializedName("name") val name: String? = null,
@@ -28,9 +34,34 @@ data class Photo(
     @SerializedName("ts") val ts: Double? = null,
     @SerializedName("faces") val faces: Int? = null,
     @SerializedName("score") val score: Double? = null,
-    @SerializedName("cos") val cos: Double? = null
+    @SerializedName("cos") val cos: Double? = null,
+    /** "photo" или "video" — сервер различает с версии с поддержкой видео. */
+    @SerializedName("kind") val kind: String? = null,
+    /** Длительность ролика в секундах (у фото null). */
+    @SerializedName("duration") val duration: Double? = null
 ) {
     val displayTitle: String get() = title ?: name ?: "Без названия"
+
+    /**
+     * Видео ли это. Поле kind приходит с сервера, но старые версии бэкенда
+     * его не отдают — тогда остаётся расширение файла.
+     */
+    val isVideo: Boolean
+        get() = kind == "video" || (kind == null && ext in VIDEO_EXTS)
+
+    private val ext: String
+        get() = (name ?: path ?: "").substringAfterLast('.', "").lowercase()
+
+    /** "1:07" или "1:02:03" — то же форматирование, что в вебе. */
+    val durationText: String?
+        get() {
+            val sec = (duration ?: return null).toInt()
+            if (sec <= 0) return null
+            val h = sec / 3600
+            val m = (sec % 3600) / 60
+            val s = sec % 60
+            return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+        }
 
     /**
      * Альбом (папка), где лежит фото. Сервер отдаёт полный путь, например

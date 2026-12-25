@@ -7,7 +7,9 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,6 +25,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -30,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -47,13 +51,22 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Photo
 
@@ -98,6 +111,7 @@ fun ViewerScreen(
     }
 
     val current = list.getOrNull(pager.currentPage) ?: start
+    val pageScope = rememberCoroutineScope()
 
     Box(
         Modifier
@@ -107,10 +121,25 @@ fun ViewerScreen(
             .pointerInput(Unit) { detectTapGestures { } }
     ) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
-            ZoomableImage(
-                photo = list[page],
-                onTap = { showInfo = !showInfo }
-            )
+            val item = list[page]
+            if (item.isVideo) {
+                VideoPage(
+                    photo = item,
+                    active = page == pager.currentPage,
+                    onSwipe = { dir ->
+                        val next = (pager.currentPage + dir).coerceIn(0, list.lastIndex)
+                        if (next != pager.currentPage) {
+                            pageScope.launch { pager.animateScrollToPage(next) }
+                        }
+                    },
+                    onTap = { showInfo = !showInfo }
+                )
+            } else {
+                ZoomableImage(
+                    photo = item,
+                    onTap = { showInfo = !showInfo }
+                )
+            }
         }
 
         // ---------- верхняя панель
@@ -312,6 +341,7 @@ fun ViewerScreen(
 
                 val meta = buildList {
                     current.dateLong?.let { add(it) }
+                    current.durationText?.let { add(it) }
                     current.pixels?.let { add(it) }
                     current.sizeText?.let { add(it) }
                 }
@@ -418,4 +448,217 @@ private fun ZoomableImage(
             CircularProgressIndicator(color = Color.White.copy(alpha = 0.8f), strokeWidth = 2.dp)
         }
     }
+}
+
+/**
+ * Видео в просмотрщике. Плеер — ExoPlayer + PlayerView без встроенных органов
+ * управления: на слабом сервере (NAS) контролы ExoPlayer каждую секунду дёргают
+ * position, а нам хватает своих — тап «пуск/пауза», тонкая полоса прогресса и
+ * горизонтальный свайп на соседний файл (иначе видео забирает жест себе и
+ * листать приходится только с чёрных полей).
+ */
+@Composable
+private fun VideoPage(
+    photo: Photo,
+    active: Boolean,
+    onSwipe: (Int) -> Unit,
+    onTap: () -> Unit
+) {
+    val context = LocalContext.current
+    val src = ApiFactory.absolute(context, photo.full ?: photo.thumb)
+    val poster = ApiFactory.absolute(context, photo.thumb ?: photo.full)
+
+    var started by remember(photo.id) { mutableStateOf(false) }
+    var playing by remember(photo.id) { mutableStateOf(false) }
+    var failed by remember(photo.id) { mutableStateOf(false) }
+    var positionMs by remember(photo.id) { mutableStateOf(0L) }
+    var lengthMs by remember(photo.id) {
+        mutableStateOf(((photo.duration ?: 0.0) * 1000).toLong())
+    }
+
+    // плеер создаём только для активной страницы: соседние кадры не должны
+    // тянуть с NAS целые ролики, пока пользователь просто листает
+    val player = remember(photo.id, active) {
+        if (!active) null else src?.let { url ->
+            ExoPlayer.Builder(context).build().apply {
+                setMediaItem(MediaItem.fromUri(url))
+                playWhenReady = false
+                prepare()
+            }
+        }
+    }
+
+    DisposableEffect(player) {
+        val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                playing = isPlaying
+            }
+
+            override fun onRenderedFirstFrame() {
+                started = true
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    val d = player?.duration ?: 0L
+                    if (d > 0) lengthMs = d
+                }
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                failed = true
+                started = true
+            }
+        }
+        player?.addListener(listener)
+        onDispose {
+            player?.removeListener(listener)
+            player?.release()
+        }
+    }
+
+    // ушли на соседний файл — звук не должен продолжать играть из-за кадра
+    LaunchedEffect(active) {
+        if (!active) player?.pause()
+    }
+
+    // полоса прогресса: своего таймера хватает, слушатель на каждую миллисекунду не нужен
+    LaunchedEffect(playing) {
+        while (playing) {
+            positionMs = player?.currentPosition ?: 0L
+            delay(400)
+        }
+        positionMs = player?.currentPosition ?: positionMs
+    }
+
+    val threshold = with(LocalDensity.current) { 56.dp.toPx() }
+    var dragAcc by remember(photo.id) { mutableStateOf(0f) }
+
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        if (player != null) {
+            AndroidView(
+                factory = { ctx ->
+                    PlayerView(ctx).apply {
+                        useController = false
+                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                        this.player = player
+                    }
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // пока не отрисован первый кадр — висит обложка (её уже скачал Coil)
+        if (!started && poster != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(context).data(poster).build(),
+                contentDescription = photo.displayTitle,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // оверлей жестов: тап — пуск/пауза, свайп — соседний файл, долгий тап — подписи
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(photo.id) {
+                    detectTapGestures(
+                        onTap = {
+                            val p = player ?: return@detectTapGestures
+                            if (p.isPlaying) p.pause() else p.play()
+                        },
+                        onLongPress = { onTap() }
+                    )
+                }
+                .pointerInput(photo.id) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = {
+                            if (abs(dragAcc) > threshold) onSwipe(if (dragAcc < 0) 1 else -1)
+                            dragAcc = 0f
+                        },
+                        onDragCancel = { dragAcc = 0f },
+                        onHorizontalDrag = { change, delta ->
+                            dragAcc += delta
+                            change.consume()
+                        }
+                    )
+                }
+        )
+
+        // большая кнопка «пуск», пока не играет
+        if (src != null && !playing && !failed) {
+            Box(
+                Modifier
+                    .size(72.dp)
+                    .background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.PlayArrow,
+                    contentDescription = t("Смотреть", "Play"),
+                    tint = Color.White,
+                    modifier = Modifier.size(40.dp)
+                )
+            }
+        }
+
+        if (failed) {
+            Text(
+                t(
+                    "Этот файл телефон не может воспроизвести",
+                    "The phone cannot play this file"
+                ),
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 14.sp,
+                modifier = Modifier.padding(horizontal = 32.dp)
+            )
+        } else if (!started && src != null) {
+            CircularProgressIndicator(
+                color = Color.White.copy(alpha = 0.8f),
+                strokeWidth = 2.dp
+            )
+        }
+
+        // полоса прогресса поверх низа кадра
+        if (started && !failed && lengthMs > 0) {
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
+            ) {
+                val frac = (positionMs.toFloat() / lengthMs.toFloat()).coerceIn(0f, 1f)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(Color.White.copy(alpha = 0.25f))
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(frac)
+                            .height(3.dp)
+                            .background(Color.White)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "${clock(positionMs)} / ${clock(lengthMs)}",
+                    color = Color.White.copy(alpha = 0.75f),
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
+/** Миллисекунды → "1:07" / "1:02:03". */
+private fun clock(ms: Long): String {
+    val total = (ms / 1000).coerceAtLeast(0)
+    val h = total / 3600
+    val m = (total % 3600) / 60
+    val s = total % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
