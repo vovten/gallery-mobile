@@ -280,15 +280,6 @@ fun SettingsScreen(
                     .onFocusChanged { passFocus = it.isFocused }
             )
 
-            Text(
-                t(
-                    "Проверка запустится сама, когда закончишь ввод, — или нажми «Готово» на клавиатуре.",
-                    "The check starts by itself when you finish typing — or tap “Done” on the keyboard."
-                ),
-                fontSize = 12.sp,
-                color = WebColors.Muted
-            )
-
             Spacer(Modifier.height(6.dp))
 
             // ---------- внешний вид
