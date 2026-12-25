@@ -478,7 +478,7 @@ private fun VideoPage(
 
     // плеер создаём только для активной страницы: соседние кадры не должны
     // тянуть с NAS целые ролики, пока пользователь просто листает
-    val player = remember(photo.id, active) {
+    val exoPlayer = remember(photo.id, active) {
         if (!active) null else src?.let { url ->
             ExoPlayer.Builder(context).build().apply {
                 setMediaItem(MediaItem.fromUri(url))
@@ -488,7 +488,7 @@ private fun VideoPage(
         }
     }
 
-    DisposableEffect(player) {
+    DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
@@ -500,7 +500,7 @@ private fun VideoPage(
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_READY) {
-                    val d = player?.duration ?: 0L
+                    val d = exoPlayer?.duration ?: 0L
                     if (d > 0) lengthMs = d
                 }
             }
@@ -510,39 +510,39 @@ private fun VideoPage(
                 started = true
             }
         }
-        player?.addListener(listener)
+        exoPlayer?.addListener(listener)
         onDispose {
-            player?.removeListener(listener)
-            player?.release()
+            exoPlayer?.removeListener(listener)
+            exoPlayer?.release()
         }
     }
 
     // ушли на соседний файл — звук не должен продолжать играть из-за кадра
     LaunchedEffect(active) {
-        if (!active) player?.pause()
+        if (!active) exoPlayer?.pause()
     }
 
     // полоса прогресса: своего таймера хватает, слушатель на каждую миллисекунду не нужен
     LaunchedEffect(playing) {
         while (playing) {
-            positionMs = player?.currentPosition ?: 0L
+            positionMs = exoPlayer?.currentPosition ?: 0L
             delay(400)
         }
-        positionMs = player?.currentPosition ?: positionMs
+        positionMs = exoPlayer?.currentPosition ?: positionMs
     }
 
     val threshold = with(LocalDensity.current) { 56.dp.toPx() }
     var dragAcc by remember(photo.id) { mutableStateOf(0f) }
 
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        if (player != null) {
+        if (exoPlayer != null) {
             AndroidView(
                 factory = { ctx ->
                     PlayerView(ctx).apply {
                         useController = false
                         setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                         setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                        this.player = player
+                        this.player = exoPlayer
                     }
                 },
                 modifier = Modifier.fillMaxSize()
@@ -566,7 +566,7 @@ private fun VideoPage(
                 .pointerInput(photo.id) {
                     detectTapGestures(
                         onTap = {
-                            val p = player ?: return@detectTapGestures
+                            val p = exoPlayer ?: return@detectTapGestures
                             if (p.isPlaying) p.pause() else p.play()
                         },
                         onLongPress = { onTap() }
