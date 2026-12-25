@@ -216,6 +216,17 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 onShare = { p ->
                     shareTarget = p
                     shareResult = null
+                },
+                canDelete = viewModel.isAdmin,
+                onDelete = { p -> viewModel.delete(p) },
+                onDeleted = { p ->
+                    // открытым остаётся сосед: следующее фото, а если удалили
+                    // последнее — предыдущее. Список пуст → закрываем просмотр.
+                    val list = viewModel.state.photos
+                    val idx = list.indexOfFirst { it.id == p.id }
+                    val next = list.getOrNull(idx + 1) ?: list.getOrNull(idx - 1)
+                    viewModel.forget(p.id)
+                    viewing = next
                 }
             )
         }

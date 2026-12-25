@@ -62,6 +62,10 @@ class GalleryViewModel : ViewModel() {
     var authError by mutableStateOf<String?>(null)
         private set
 
+    /** Текущий пользователь — админ? От этого зависит кнопка удаления в просмотре. */
+    var isAdmin by mutableStateOf(false)
+        private set
+
     private var repo: GalleryRepository? = null
     private var pendingReset: Boolean? = null
 
@@ -78,6 +82,16 @@ class GalleryViewModel : ViewModel() {
             if (!repository.hasAddress()) return
             reloadFacets()
             refresh(reset = true)
+            loadMe()
+        }
+    }
+
+    /** Узнать, админ ли вошедший: сервер отвечает этим в /api/me. */
+    fun loadMe() {
+        val r = repo ?: return
+        viewModelScope.launch {
+            val admin = withContext(Dispatchers.IO) { r.isAdmin() }
+            if (admin != null) isAdmin = admin
         }
     }
 
@@ -293,6 +307,24 @@ class GalleryViewModel : ViewModel() {
         return withContext(Dispatchers.IO) { r.share(path) }
     }
 
+    /**
+     * Удалить фото с сервера. Файл уезжает в корзину сервера, запись из базы убирается.
+     * null — успех, иначе готовый текст ошибки для диалога.
+     */
+    suspend fun delete(photo: Photo): String? {
+        val r = repo ?: return t("Нет подключения к серверу", "No connection to the server")
+        return withContext(Dispatchers.IO) { r.deletePhoto(photo.id) }
+    }
+
+    /** Убрать удалённое фото из списка и пересчитать счётчики/годы/папки. */
+    fun forget(photoId: Long) {
+        state = state.copy(
+            photos = state.photos.filterNot { it.id == photoId },
+            total = (state.total - 1).coerceAtLeast(0)
+        )
+        reloadFacets()
+    }
+
     fun resetAndRefresh() {
         ApiFactory.invalidate()
         timeline = emptyList()
@@ -301,6 +333,7 @@ class GalleryViewModel : ViewModel() {
         state = UiState()
         reloadFacets()
         refresh(reset = true)
+        loadMe()
     }
 
     companion object {

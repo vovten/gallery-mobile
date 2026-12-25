@@ -22,16 +22,20 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,12 +53,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import kotlinx.coroutines.launch
 import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Photo
 
 /**
  * Полноэкранный просмотр: свайп пальцем влево/вправо переключает фото (HorizontalPager),
- * щипок — зум 1..5x. В шапке — счётчик и «Поделиться», снизу — описание кадра.
+ * щипок — зум 1..5x. В шапке — счётчик, «Удалить» (только админ) и «Поделиться»,
+ * снизу — описание кадра.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -63,7 +69,13 @@ fun ViewerScreen(
     start: Photo,
     onClose: () -> Unit,
     onEndReached: () -> Unit = {},
-    onShare: (Photo) -> Unit = {}
+    onShare: (Photo) -> Unit = {},
+    /** Показывать ли корзину. Сервер сам проверит права, но обычному глазу нечего видеть. */
+    canDelete: Boolean = false,
+    /** Сам запрос на удаление: null — успех, иначе текст ошибки. */
+    onDelete: suspend (Photo) -> String? = { null },
+    /** Фото удалено — надо убрать его из ленты и решить, что показывать дальше. */
+    onDeleted: (Photo) -> Unit = {}
 ) {
     // если список почему-то пуст — всё равно показываем само фото, а не закрываемся
     val list = photos.ifEmpty { listOf(start) }
@@ -71,6 +83,12 @@ fun ViewerScreen(
     val startIndex = list.indexOfFirst { it.id == start.id }.coerceAtLeast(0)
     val pager = rememberPagerState(initialPage = startIndex) { list.size }
     var showInfo by remember { mutableStateOf(true) }
+
+    // удаление: подтверждение, состояние запроса и текст ошибки — прямо в диалоге
+    val scope = rememberCoroutineScope()
+    var confirmTarget by remember { mutableStateOf<Photo?>(null) }
+    var deleteBusy by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
 
     BackHandler { onClose() }
 
@@ -123,6 +141,22 @@ fun ViewerScreen(
                 fontSize = 15.sp,
                 modifier = Modifier.weight(1f)
             )
+            if (canDelete) {
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = t("Удалить", "Delete"),
+                    tint = Color(0xFFFF6B6B),
+                    modifier = Modifier
+                        .size(24.dp)
+                        .pointerInput(current.id) {
+                            detectTapGestures(onTap = {
+                                deleteError = null
+                                confirmTarget = current
+                            })
+                        }
+                )
+                Spacer(Modifier.width(18.dp))
+            }
             Icon(
                 Icons.Filled.Share,
                 contentDescription = t("Поделиться", "Share"),
@@ -132,6 +166,106 @@ fun ViewerScreen(
                     .pointerInput(current.id) {
                         detectTapGestures(onTap = { onShare(current) })
                     }
+            )
+        }
+
+        // ---------- подтверждение удаления (только админ)
+        val target = confirmTarget
+        if (target != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (!deleteBusy) {
+                        confirmTarget = null
+                        deleteError = null
+                    }
+                },
+                containerColor = Color(0xFF1C1C1E),
+                title = {
+                    Text(
+                        t("Удалить фотографию?", "Delete photo?"),
+                        color = Color.White,
+                        fontSize = 18.sp
+                    )
+                },
+                text = {
+                    Column {
+                        Text(
+                            target.displayTitle,
+                            color = Color.White.copy(alpha = 0.92f),
+                            fontSize = 15.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            t(
+                                "Файл уедет в корзину на сервере — оттуда его ещё можно вернуть.",
+                                "The file goes to the server trash — it can still be restored from there."
+                            ),
+                            color = Color.White.copy(alpha = 0.7f),
+                            fontSize = 13.sp
+                        )
+                        // та же подсказка, что в вебе: TerraSync удалит файл и на телефоне
+                        if (target.path?.contains("/sync/", ignoreCase = true) == true) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                t(
+                                    "Файл лежит в папке синхронизации — с телефона он тоже исчезнет",
+                                    "The file is in a sync folder — it will disappear from the phone too"
+                                ),
+                                color = Color(0xFFFFB74D),
+                                fontSize = 13.sp
+                            )
+                        }
+                        deleteError?.let {
+                            Spacer(Modifier.height(8.dp))
+                            Text(it, color = Color(0xFFFF6B6B), fontSize = 13.sp)
+                        }
+                        if (deleteBusy) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                t("Удаляю…", "Deleting…"),
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !deleteBusy,
+                        onClick = {
+                            scope.launch {
+                                deleteBusy = true
+                                deleteError = null
+                                val err = onDelete(target)
+                                deleteBusy = false
+                                if (err == null) {
+                                    confirmTarget = null
+                                    onDeleted(target)
+                                } else {
+                                    deleteError = err
+                                }
+                            }
+                        }
+                    ) {
+                        Text(
+                            t("Удалить", "Delete"),
+                            color = if (deleteBusy) Color.White.copy(alpha = 0.4f) else Color(0xFFFF6B6B)
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !deleteBusy,
+                        onClick = {
+                            confirmTarget = null
+                            deleteError = null
+                        }
+                    ) {
+                        Text(t("Отмена", "Cancel"), color = Color.White.copy(alpha = 0.8f))
+                    }
+                }
             )
         }
 

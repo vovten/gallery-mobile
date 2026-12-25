@@ -245,6 +245,68 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Админ ли текущий пользователь. Галерея отвечает этим полем в /api/me.
+     * null — узнать не удалось (нет связи): тогда кнопку удаления не показываем,
+     * чтобы обычный человек не упирался в 403.
+     */
+    suspend fun isAdmin(): Boolean? {
+        if (ensureAuth() != null) return null
+        return try {
+            api.me().user?.isAdmin
+        } catch (e: HttpException) {
+            if (e.code() == 401) dropAuth()
+            null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Удалить фото с сервера (файл уезжает в корзину, запись из базы убирается).
+     * Возвращает null при успехе либо текст ошибки для показа человеку.
+     */
+    suspend fun deletePhoto(id: Long): String? {
+        ensureAuth()?.let { return it }
+        return try {
+            val r = api.deletePhoto(DeleteRequest(id))
+            if (r.ok) null
+            else r.error ?: t("Сервер не подтвердил удаление", "The server did not confirm deletion")
+        } catch (e: HttpException) {
+            val fromBody = serverErrorText(e)
+            when (e.code()) {
+                401 -> {
+                    dropAuth()
+                    t("Сессия истекла — войдите заново", "The session expired — sign in again")
+                }
+                403 -> fromBody
+                    ?: t("Удалять фотографии может только администратор", "Only an administrator can delete photos")
+                404 -> t("Фотография не найдена — возможно, её уже удалили", "Photo not found — it may have been deleted already")
+                else -> fromBody ?: msgServerError(e.code())
+            }
+        } catch (e: IOException) {
+            when (e) {
+                is java.net.UnknownHostException,
+                is java.net.ConnectException,
+                is java.net.SocketTimeoutException ->
+                    t("Нет связи с сервером — фото не удалено", "No connection to the server — the photo was not deleted")
+                else -> t("Нет связи с сервером: ", "No connection to the server: ") +
+                    (e.message ?: t("сеть недоступна", "network unavailable"))
+            }
+        } catch (e: Exception) {
+            t("Не удалось удалить: ", "Could not delete: ") + (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** Текст ошибки из тела ответа: сервер кладёт туда {"error": "..."}. */
+    private fun serverErrorText(e: HttpException): String? = try {
+        val body = e.response()?.errorBody()?.string()
+        if (body.isNullOrBlank()) null
+        else com.google.gson.Gson().fromJson(body, ErrorResponse::class.java)?.error?.takeIf { it.isNotBlank() }
+    } catch (ex: Exception) {
+        null
+    }
+
     suspend fun stats(): Stats? {
         ensureAuth()
         return try {

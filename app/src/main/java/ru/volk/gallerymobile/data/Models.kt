@@ -183,6 +183,25 @@ data class ShareRequest(
     @SerializedName("p") val path: String
 )
 
+/** Удаление фото (только админ). Сервер ждёт {"id": N}. */
+data class DeleteRequest(
+    @SerializedName("id") val id: Long
+)
+
+/**
+ * Ответ удаления: файл не стирается, а уезжает в корзину на сервере.
+ * trashed — куда именно перемещён (null, если файла уже не было),
+ * missing — файла на диске не было, убрали только запись из базы.
+ */
+data class DeleteResponse(
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("trashed") val trashed: String? = null,
+    @SerializedName("missing") val missing: Boolean = false,
+    @SerializedName("error") val error: String? = null
+)
+
 data class ShareResponse(
     @SerializedName("token") val token: String? = null,
     @SerializedName("name") val name: String? = null,

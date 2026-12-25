@@ -68,6 +68,13 @@ interface GalleryApi {
     @POST("api/share")
     suspend fun share(@Body body: ShareRequest): ShareResponse
 
+    /**
+     * Удаление фото — только для админа. Файл не стирается: сервер уносит его
+     * в свою корзину и убирает запись из базы.
+     */
+    @POST("api/admin/photo/delete")
+    suspend fun deletePhoto(@Body body: DeleteRequest): DeleteResponse
+
     /** Фото альбома. id — путь папки, Retrofit закодирует сам. */
     @GET("api/albums/{id}/photos")
     suspend fun albumPhotos(
