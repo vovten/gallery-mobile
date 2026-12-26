@@ -39,7 +39,9 @@ interface GalleryApi {
         /** true — только избранное (иначе параметр не уходит вовсе) */
         @Query("fav") fav: Boolean? = null,
         /** true — только скрытые (админский список «спрятанного») */
-        @Query("hidden") hidden: Boolean? = null
+        @Query("hidden") hidden: Boolean? = null,
+        /** N — только файлы этого виртуального альбома */
+        @Query("valbum") valbum: Long? = null
     ): PhotoPage
 
     @GET("api/photos/{id}")
@@ -56,7 +58,8 @@ interface GalleryApi {
         @Query("month") month: Int? = null,
         @Query("kind") kind: String? = null,
         @Query("fav") fav: Boolean? = null,
-        @Query("hidden") hidden: Boolean? = null
+        @Query("hidden") hidden: Boolean? = null,
+        @Query("valbum") valbum: Long? = null
     ): PhotoPage
 
     @GET("api/folders")
@@ -68,12 +71,29 @@ interface GalleryApi {
         @Query("q") q: String? = null,
         @Query("kind") kind: String? = null,
         @Query("fav") fav: Boolean? = null,
-        @Query("hidden") hidden: Boolean? = null
+        @Query("hidden") hidden: Boolean? = null,
+        @Query("valbum") valbum: Long? = null
     ): Timeline
 
     /** Альбомы = папки верхнего уровня. */
     @GET("api/albums")
     suspend fun albums(): AlbumResponse
+
+    /** Виртуальные альбомы (подборки), которые видит текущий человек. */
+    @GET("api/valbums")
+    suspend fun vAlbums(): VAlbumList
+
+    @POST("api/valbums/create")
+    suspend fun createVAlbum(@Body body: AlbumCreateRequest): AlbumCreateResponse
+
+    @POST("api/valbums/add")
+    suspend fun addToAlbum(@Body body: AlbumIdsRequest): AlbumAddResponse
+
+    @POST("api/valbums/remove")
+    suspend fun removeFromAlbum(@Body body: AlbumIdsRequest): AlbumAddResponse
+
+    @POST("api/valbums/delete")
+    suspend fun deleteVAlbum(@Body body: AlbumIdRequest): AlbumAddResponse
 
     /** Публичная ссылка на фото (живёт ~30 дней, работает без входа). */
     @POST("api/share")

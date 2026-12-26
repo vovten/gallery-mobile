@@ -167,14 +167,15 @@ class GalleryRepository(private val context: Context) {
         month: Int? = null,
         kind: String? = null,
         fav: Boolean? = null,
-        hidden: Boolean? = null
+        hidden: Boolean? = null,
+        valbum: Long? = null
     ): PhotoPage? {
         if (ensureAuth() != null) return null
         return try {
             api.photos(
                 limit = limit, offset = offset, sort = sort,
                 dir = dir, year = year, month = month, kind = kind, fav = fav,
-                hidden = hidden
+                hidden = hidden, valbum = valbum
             )
         } catch (e: HttpException) {
             if (e.code() == 401) {
@@ -183,7 +184,7 @@ class GalleryRepository(private val context: Context) {
                     api.photos(
                         limit = limit, offset = offset, sort = sort,
                         dir = dir, year = year, month = month, kind = kind, fav = fav,
-                        hidden = hidden
+                        hidden = hidden, valbum = valbum
                     )
                 } catch (e2: Exception) {
                     null
@@ -203,14 +204,15 @@ class GalleryRepository(private val context: Context) {
         month: Int? = null,
         kind: String? = null,
         fav: Boolean? = null,
-        hidden: Boolean? = null
+        hidden: Boolean? = null,
+        valbum: Long? = null
     ): PhotoPage? {
         ensureAuth()
         return try {
             api.search(
                 q = query, limit = limit, offset = offset,
                 dir = dir, year = year, month = month, kind = kind, fav = fav,
-                hidden = hidden
+                hidden = hidden, valbum = valbum
             )
         } catch (e: Exception) {
             null
@@ -227,10 +229,11 @@ class GalleryRepository(private val context: Context) {
     }
 
     suspend fun timeline(dir: String? = null, q: String? = null, kind: String? = null,
-                         fav: Boolean? = null, hidden: Boolean? = null): List<YearEntry> {
+                         fav: Boolean? = null, hidden: Boolean? = null,
+                         valbum: Long? = null): List<YearEntry> {
         ensureAuth()
         return try {
-            api.timeline(dir, q, kind, fav, hidden).years
+            api.timeline(dir, q, kind, fav, hidden, valbum).years
         } catch (e: Exception) {
             emptyList()
         }
@@ -348,6 +351,95 @@ class GalleryRepository(private val context: Context) {
         } catch (e: Exception) {
             null
         }
+    }
+
+    /**
+     * Виртуальные альбомы. Ошибку не отдаём: пустой список читается как
+     * «альбомов нет», а ругаться на недоступный сервер уже есть где.
+     */
+    suspend fun vAlbums(): List<VAlbum> {
+        if (ensureAuth() != null) return emptyList()
+        return try {
+            api.vAlbums().list
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Создать альбом: (альбом, ошибка). Ровно одно из двух не null. */
+    suspend fun createVAlbum(title: String, shared: Boolean): Pair<VAlbum?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            val r = api.createVAlbum(AlbumCreateRequest(title, shared))
+            r.album to if (r.ok) null else (r.error ?: msgServerError(200))
+        } catch (e: HttpException) {
+            null to albumError(e)
+        } catch (e: IOException) {
+            null to t("Нет связи с сервером", "No connection to the server")
+        } catch (e: Exception) {
+            null to (t("Не удалось создать альбом: ", "Could not create the album: ") +
+                (e.message ?: e.javaClass.simpleName))
+        }
+    }
+
+    /** Положить выделенные файлы в альбом. null — успех. */
+    suspend fun addToAlbum(albumId: Long, ids: List<Long>): String? {
+        if (ids.isEmpty()) return null
+        ensureAuth()?.let { return it }
+        return try {
+            val r = api.addToAlbum(AlbumIdsRequest(albumId, ids))
+            if (r.ok) null else (r.error ?: t("Сервер не подтвердил добавление", "The server did not confirm"))
+        } catch (e: HttpException) {
+            albumError(e)
+        } catch (e: IOException) {
+            t("Нет связи с сервером", "No connection to the server")
+        } catch (e: Exception) {
+            t("Не удалось добавить: ", "Could not add: ") + (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** Убрать файлы из альбома (сами файлы остаются). null — успех. */
+    suspend fun removeFromAlbum(albumId: Long, ids: List<Long>): String? {
+        if (ids.isEmpty()) return null
+        ensureAuth()?.let { return it }
+        return try {
+            val r = api.removeFromAlbum(AlbumIdsRequest(albumId, ids))
+            if (r.ok) null else (r.error ?: t("Сервер не подтвердил удаление", "The server did not confirm"))
+        } catch (e: HttpException) {
+            albumError(e)
+        } catch (e: IOException) {
+            t("Нет связи с сервером", "No connection to the server")
+        } catch (e: Exception) {
+            t("Не удалось убрать: ", "Could not remove: ") + (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** Удалить альбом целиком. Файлы при этом никуда не денутся. */
+    suspend fun deleteVAlbum(albumId: Long): String? {
+        ensureAuth()?.let { return it }
+        return try {
+            val r = api.deleteVAlbum(AlbumIdRequest(albumId))
+            if (r.ok) null else (r.error ?: t("Сервер не подтвердил удаление", "The server did not confirm"))
+        } catch (e: HttpException) {
+            albumError(e)
+        } catch (e: IOException) {
+            t("Нет связи с сервером", "No connection to the server")
+        } catch (e: Exception) {
+            t("Не удалось удалить альбом: ", "Could not delete the album: ") +
+                (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** Одинаковые ошибки всех альбомных запросов: 401/403/404 и текст сервера. */
+    private fun albumError(e: HttpException): String = when (e.code()) {
+        401 -> {
+            dropAuth()
+            t("Сессия истекла — войдите заново", "The session expired — sign in again")
+        }
+        403 -> serverErrorText(e) ?: t("Нет прав на этот альбом", "No rights to this album")
+        400 -> serverErrorText(e) ?: t("Сервер не принял запрос", "The server rejected the request")
+        404 -> t("Альбом не найден — возможно, его уже удалили", "Album not found — it may have been deleted")
+        else -> serverErrorText(e) ?: msgServerError(e.code())
     }
 
     /** Публичная ссылка на фото для «Поделиться». */

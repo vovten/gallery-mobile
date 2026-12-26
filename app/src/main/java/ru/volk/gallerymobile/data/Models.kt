@@ -163,6 +163,64 @@ data class AlbumResponse(
     val list: List<Album> get() = if (albums.isNotEmpty()) albums else items
 }
 
+/**
+ * Виртуальный альбом — подборка файлов, а не папка на диске.
+ * Совсем не то же самое, что [Album] выше: тот приходит из /api/albums
+ * и означает каталог верхнего уровня.
+ */
+data class VAlbum(
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("title") val title: String? = null,
+    @SerializedName("count") val count: Int = 0,
+    /** null — альбом общий; иначе личный альбом этого пользователя. */
+    @SerializedName("owner_id") val ownerId: Long? = null,
+    @SerializedName("shared") val shared: Boolean = false,
+    /** Может ли текущий человек класть в него файлы (админ или владелец). */
+    @SerializedName("can_edit") val canEdit: Boolean = false,
+    @SerializedName("cover_id") val coverId: Long? = null,
+    @SerializedName("cover") val cover: String? = null,
+    /** Кому выдан доступ — сервер отдаёт это поле только админу. */
+    @SerializedName("user_ids") val userIds: List<Long> = emptyList()
+) {
+    val displayName: String get() = title?.takeIf { it.isNotBlank() } ?: "Без названия"
+}
+
+data class VAlbumList(
+    @SerializedName("albums") val albums: List<VAlbum> = emptyList(),
+    @SerializedName("items") val items: List<VAlbum> = emptyList()
+) {
+    val list: List<VAlbum> get() = if (albums.isNotEmpty()) albums else items
+}
+
+/** Создать альбом: shared=true (общий) сервер принимает только от админа. */
+data class AlbumCreateRequest(
+    @SerializedName("title") val title: String,
+    @SerializedName("shared") val shared: Boolean = false
+)
+
+data class AlbumCreateResponse(
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("album") val album: VAlbum? = null,
+    @SerializedName("error") val error: String? = null
+)
+
+/** Добавить/убрать файлы: {"id": альбом, "ids": [...]}. */
+data class AlbumIdsRequest(
+    @SerializedName("id") val id: Long,
+    @SerializedName("ids") val ids: List<Long>
+)
+
+data class AlbumAddResponse(
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("added") val added: Int = 0,
+    @SerializedName("skipped") val skipped: Int = 0,
+    @SerializedName("removed") val removed: Int = 0,
+    @SerializedName("error") val error: String? = null
+)
+
+/** Удалить альбом целиком (файлы остаются на месте). */
+data class AlbumIdRequest(@SerializedName("id") val id: Long)
+
 data class FolderResponse(
     @SerializedName("parent") val parent: String? = null,
     @SerializedName("folders") val folders: List<Folder> = emptyList()

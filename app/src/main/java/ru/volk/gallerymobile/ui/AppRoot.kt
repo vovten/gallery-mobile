@@ -53,6 +53,9 @@ import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -96,6 +99,7 @@ import ru.volk.gallerymobile.data.Folder
 import ru.volk.gallerymobile.data.MonthEntry
 import ru.volk.gallerymobile.data.Photo
 import ru.volk.gallerymobile.data.Settings
+import ru.volk.gallerymobile.data.VAlbum
 import ru.volk.gallerymobile.data.ShareResponse
 import ru.volk.gallerymobile.data.YearEntry
 
@@ -294,6 +298,12 @@ private fun PhotosTab(
     var confirmBulkDelete by remember { mutableStateOf(false) }
     var bulkBusy by remember { mutableStateOf(false) }
 
+    // ---- альбомы: null — диалог закрыт, пустой список — «создать новый»,
+    // иначе это ids, которые надо положить в выбранный альбом
+    var albumPick by remember { mutableStateOf<List<Long>?>(null) }
+    var albumBusy by remember { mutableStateOf(false) }
+    var albumToDelete by remember { mutableStateOf<VAlbum?>(null) }
+
     fun exitSelection() {
         selecting = false
         selected = emptySet()
@@ -340,8 +350,85 @@ private fun PhotosTab(
     }
 
     // потеряли админские права — выходим из выбора, кнопки не для нас
-    LaunchedEffect(viewModel.isAdmin) {
-        if (!viewModel.isAdmin) exitSelection()
+    // (выбор теперь доступен всем: альбомы — не админская забава, поэтому
+    // выход по смене прав убран — иначе гость терял бы выбор на ровном месте)
+
+    // ---------------- альбомы
+
+    /** Положить выделенное в альбом из списка. */
+    fun runAddToAlbum(album: VAlbum) {
+        val ids = albumPick ?: return
+        if (ids.isEmpty() || albumBusy) return
+        scope.launch {
+            albumBusy = true
+            val err = viewModel.addToAlbum(album.id, ids)
+            albumBusy = false
+            if (err != null) {
+                toast(err)
+            } else {
+                albumPick = null
+                exitSelection()
+                toast(t("В «${album.displayName}»: ${ids.size}", "To “${album.displayName}”: ${ids.size}"))
+            }
+        }
+    }
+
+    /** Создать альбом прямо в диалоге. Выделенное — сразу внутрь. */
+    fun runCreateAlbum(title: String, shared: Boolean) {
+        if (albumBusy) return
+        val ids = albumPick ?: emptyList()
+        scope.launch {
+            albumBusy = true
+            val (album, err) = viewModel.createAlbum(title, shared)
+            if (album == null || err != null) {
+                albumBusy = false
+                toast(err ?: t("Не удалось создать альбом", "Could not create the album"))
+                return@launch
+            }
+            if (ids.isEmpty()) {
+                albumBusy = false
+                albumPick = null
+                // из панели альбомов: сразу открываем созданный
+                viewModel.openAlbum(album)
+                return@launch
+            }
+            val addErr = viewModel.addToAlbum(album.id, ids)
+            albumBusy = false
+            albumPick = null
+            exitSelection()
+            if (addErr != null) toast(addErr)
+            else toast(t("В «${album.displayName}»: ${ids.size}", "To “${album.displayName}”: ${ids.size}"))
+        }
+    }
+
+    /** Убрать выделенное из открытого альбома (на диске файлы остаются). */
+    fun runRemoveFromAlbum() {
+        val albumId = state.album ?: return
+        val ids = selected.toList()
+        if (ids.isEmpty() || albumBusy) return
+        scope.launch {
+            albumBusy = true
+            val err = viewModel.removeFromAlbum(albumId, ids)
+            albumBusy = false
+            if (err != null) {
+                toast(err)
+            } else {
+                exitSelection()
+                toast(t("Убрано из альбома: ${ids.size}", "Removed from the album: ${ids.size}"))
+            }
+        }
+    }
+
+    fun runDeleteAlbum(album: VAlbum) {
+        if (albumBusy) return
+        scope.launch {
+            albumBusy = true
+            val err = viewModel.deleteAlbum(album.id)
+            albumBusy = false
+            albumToDelete = null
+            if (err != null) toast(err)
+            else toast(t("Альбом удалён", "Album deleted"))
+        }
     }
 
     // месяцы выбранного года: раскрыты по умолчанию, можно свернуть
@@ -359,7 +446,7 @@ private fun PhotosTab(
     )
 
     // сменили фильтр/поиск/сортировку — возвращаемся к началу ленты
-    LaunchedEffect(state.dir, state.year, state.month, state.query, state.sort, state.kind) {
+    LaunchedEffect(state.dir, state.year, state.month, state.query, state.sort, state.kind, state.album) {
         gridState.scrollToItem(0)
         // другой набор файлов — прежнее выделение к нему не относится
         selecting = false
@@ -523,14 +610,21 @@ private fun PhotosTab(
                             viewModel = viewModel,
                             monthsOpen = monthsOpen,
                             onToggleMonths = { monthsOpen = !monthsOpen },
-                            foldersOpen = foldersOpen
+                            foldersOpen = foldersOpen,
+                            onNewAlbum = { albumPick = emptyList() },
+                            onDeleteAlbum = { albumToDelete = it }
                         )
                     }
 
                     if (state.photos.isEmpty()) {
                         item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                             Text(
-                                text = state.error ?: if (state.kind == "fav") {
+                                text = state.error ?: if (state.album != null) {
+                                    t(
+                                        "В альбоме пока пусто — выделите файлы и нажмите «В альбом»",
+                                        "The album is empty — select files and tap “To album”"
+                                    )
+                                } else if (state.kind == "fav") {
                                     t(
                                         "В избранном пока пусто — откройте файл и нажмите ♥",
                                         "No favorites yet — open a file and tap ♥"
@@ -560,11 +654,10 @@ private fun PhotosTab(
                                 }
                             },
                             onLongClick = {
-                                // долгое нажатие включает выбор — только админу
-                                if (viewModel.isAdmin) {
-                                    selecting = true
-                                    selected = selected + photo.id
-                                }
+                                // долгое нажатие включает выбор — теперь всем: альбомы
+                                // собирает не только админ
+                                selecting = true
+                                selected = selected + photo.id
                             }
                         )
                     }
@@ -590,7 +683,11 @@ private fun PhotosTab(
                 count = selected.size,
                 hideLabel = if (willHide) t("Скрыть", "Hide") else t("Показать", "Show"),
                 willHide = willHide,
-                busy = bulkBusy,
+                busy = bulkBusy || albumBusy,
+                canManage = viewModel.isAdmin,
+                inAlbum = state.album != null,
+                onAlbum = { albumPick = selected.toList() },
+                onRemoveFromAlbum = { runRemoveFromAlbum() },
                 onHide = { runHideMany(willHide) },
                 onDelete = { confirmBulkDelete = true }
             )
@@ -629,6 +726,151 @@ private fun PhotosTab(
             }
         )
     }
+
+    // ---- диалог альбомов: и выбор существующего, и создание нового
+    albumPick?.let { ids ->
+        AlbumPickerDialog(
+            albums = viewModel.vAlbums,
+            count = ids.size,
+            canShare = viewModel.isAdmin,
+            busy = albumBusy,
+            onCreate = { title, shared -> runCreateAlbum(title, shared) },
+            onPick = { runAddToAlbum(it) },
+            onDismiss = { if (!albumBusy) albumPick = null }
+        )
+    }
+
+    // ---- удаление альбома (сами фото остаются на месте)
+    albumToDelete?.let { a ->
+        AlertDialog(
+            onDismissRequest = { if (!albumBusy) albumToDelete = null },
+            title = { Text(t("Удалить альбом?", "Delete the album?")) },
+            text = {
+                Text(
+                    t(
+                        "«${a.displayName}» исчезнет из подборок. Сами фото останутся в галерее.",
+                        "“${a.displayName}” will be removed. The photos themselves stay in the gallery."
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { runDeleteAlbum(a) }, enabled = !albumBusy) {
+                    Text(t("Удалить", "Delete"), color = Color(0xFFFF6B6B))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { albumToDelete = null }, enabled = !albumBusy) {
+                    Text(t("Отмена", "Cancel"))
+                }
+            }
+        )
+    }
+}
+
+/**
+ * Выбор альбома для выделенных файлов — заодно и создание нового.
+ * Отдельного экрана нет: альбом — это метка, а не место на диске.
+ */
+@Composable
+private fun AlbumPickerDialog(
+    albums: List<VAlbum>,
+    count: Int,
+    canShare: Boolean,
+    busy: Boolean,
+    onCreate: (title: String, shared: Boolean) -> Unit,
+    onPick: (VAlbum) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var shared by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (count > 0) t("В альбом: $count", "To album: $count")
+                else t("Новый альбом", "New album")
+            )
+        },
+        text = {
+            Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                albums.forEach { a ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = a.canEdit && count > 0 && !busy) { onPick(a) }
+                            .padding(vertical = 9.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("🖼", fontSize = 13.sp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            a.displayName,
+                            color = if (a.canEdit) WebColors.Text else WebColors.Muted,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (a.count > 0) {
+                            Text(fmtNum(a.count), color = WebColors.Muted, fontSize = 12.sp)
+                        }
+                    }
+                }
+                if (albums.isEmpty()) {
+                    Text(
+                        t("Альбомов пока нет", "No albums yet"),
+                        color = WebColors.Muted,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = WebColors.Line)
+                Spacer(Modifier.height(10.dp))
+
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(t("Название нового", "New album title")) },
+                    singleLine = true,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (canShare) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { shared = !shared }
+                            .padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = shared,
+                            onCheckedChange = { shared = it },
+                            enabled = !busy
+                        )
+                        Text(t("Общий для всех", "Shared with everyone"), fontSize = 13.sp)
+                    }
+                }
+                TextButton(
+                    onClick = { onCreate(title, shared) },
+                    enabled = title.isNotBlank() && !busy
+                ) {
+                    Text(
+                        if (count > 0) t("Создать и добавить", "Create and add")
+                        else t("Создать", "Create")
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text(t("Закрыть", "Close")) }
+        }
+    )
 }
 
 /**
@@ -678,13 +920,17 @@ private fun SelectionBar(
     }
 }
 
-/** Нижняя панель действий над выделением: скрыть/показать и удалить. */
+/** Нижняя панель действий над выделением: в альбом, скрыть/показать и удалить. */
 @Composable
 private fun BulkBar(
     count: Int,
     hideLabel: String,
     willHide: Boolean,
     busy: Boolean,
+    canManage: Boolean,
+    inAlbum: Boolean,
+    onAlbum: () -> Unit,
+    onRemoveFromAlbum: () -> Unit,
     onHide: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -695,31 +941,64 @@ private fun BulkBar(
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // альбомы — общая функция, не админская: папка — по кнопке
         BulkAction(
-            label = hideLabel,
+            label = t("В альбом", "To album"),
             tint = WebColors.Text,
             enabled = count > 0 && !busy,
             modifier = Modifier.weight(1f),
-            onClick = onHide
+            onClick = onAlbum
         ) {
-            HiddenEyeIcon(
-                hidden = willHide,
+            Icon(
+                painterResource(R.drawable.ic_folder),
+                contentDescription = null,
+                tint = WebColors.Text,
                 modifier = Modifier.size(22.dp)
             )
         }
-        BulkAction(
-            label = t("Удалить", "Delete"),
-            tint = Color(0xFFFF6B6B),
-            enabled = count > 0 && !busy,
-            modifier = Modifier.weight(1f),
-            onClick = onDelete
-        ) {
-            Icon(
-                Icons.Filled.Delete,
-                contentDescription = null,
+        if (inAlbum) {
+            BulkAction(
+                label = t("Убрать", "Remove"),
+                tint = WebColors.Text,
+                enabled = count > 0 && !busy,
+                modifier = Modifier.weight(1f),
+                onClick = onRemoveFromAlbum
+            ) {
+                Icon(
+                    Icons.Filled.Clear,
+                    contentDescription = null,
+                    tint = WebColors.Text,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+        if (canManage) {
+            BulkAction(
+                label = hideLabel,
+                tint = WebColors.Text,
+                enabled = count > 0 && !busy,
+                modifier = Modifier.weight(1f),
+                onClick = onHide
+            ) {
+                HiddenEyeIcon(
+                    hidden = willHide,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            BulkAction(
+                label = t("Удалить", "Delete"),
                 tint = Color(0xFFFF6B6B),
-                modifier = Modifier.size(22.dp)
-            )
+                enabled = count > 0 && !busy,
+                modifier = Modifier.weight(1f),
+                onClick = onDelete
+            ) {
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = null,
+                    tint = Color(0xFFFF6B6B),
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
     }
 }
@@ -784,7 +1063,9 @@ private fun FilterHeader(
     viewModel: GalleryViewModel,
     monthsOpen: Boolean,
     onToggleMonths: () -> Unit,
-    foldersOpen: Boolean
+    foldersOpen: Boolean,
+    onNewAlbum: () -> Unit,
+    onDeleteAlbum: (VAlbum) -> Unit
 ) {
     val selectedYear = state.year
     // окно папок по умолчанию в три строки, можно развернуть вдвое — как месяцы
@@ -796,11 +1077,16 @@ private fun FilterHeader(
             FolderPanel(
                 dir = state.dir,
                 folders = viewModel.folders,
+                albums = viewModel.vAlbums,
+                activeAlbum = state.album,
                 expanded = foldersExpanded,
                 onToggleExpand = { foldersExpanded = !foldersExpanded },
                 onUp = { viewModel.goUp() },
                 onSelf = { viewModel.setDir(state.dir) },
-                onPick = { path -> viewModel.setDir(path) }
+                onPick = { path -> viewModel.setDir(path) },
+                onOpenAlbum = { viewModel.openAlbum(it) },
+                onNewAlbum = onNewAlbum,
+                onDeleteAlbum = onDeleteAlbum
             )
             Spacer(Modifier.height(8.dp))
         }
@@ -810,10 +1096,12 @@ private fun FilterHeader(
                 dir = state.dir,
                 year = state.year,
                 month = state.month,
+                albumTitle = state.albumTitle,
                 onRoot = { viewModel.setDir("") },
                 onClearDir = { viewModel.setDir("") },
                 onClearYear = { viewModel.clearYear() },
-                onClearMonth = { viewModel.clearMonth() }
+                onClearMonth = { viewModel.clearMonth() },
+                onClearAlbum = { viewModel.closeAlbum() }
             )
         }
 
@@ -910,16 +1198,26 @@ private fun Crumbs(
     dir: String,
     year: Int?,
     month: Int?,
+    albumTitle: String,
     onRoot: () -> Unit,
     onClearDir: () -> Unit,
     onClearYear: () -> Unit,
-    onClearMonth: () -> Unit
+    onClearMonth: () -> Unit,
+    onClearAlbum: () -> Unit
 ) {
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CrumbLink(t("Все фото", "All photos"), bold = dir.isBlank() && year == null) { onRoot() }
+        CrumbLink(
+            t("Все фото", "All photos"),
+            bold = dir.isBlank() && year == null && albumTitle.isEmpty()
+        ) { onRoot() }
+        // альбом — не папка: показываем отдельной крошкой с 🖼
+        if (albumTitle.isNotEmpty()) {
+            CrumbSep("›")
+            CrumbLink("🖼 $albumTitle", bold = true) { onClearAlbum() }
+        }
         if (dir.isNotBlank()) {
             CrumbSep("›")
             CrumbLink(dir.trimEnd('/').substringAfterLast('/'), bold = true) { onClearDir() }
@@ -1069,21 +1367,28 @@ private fun FoldersToggle(open: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * Окно папок — как `.folderbar` в вебе: отдельная панель под тулбаром,
- * две колонки, СВОЯ вертикальная прокрутка, «↰ Наверх» при заходе внутрь.
+ * Окно папок и альбомов — как `.folderbar` в вебе: отдельная панель
+ * под тулбаром, две колонки, СВОЯ вертикальная прокрутка, «↰ Наверх» при заходе внутрь.
+ * Сверху — виртуальные альбомы (подборки), ниже — папки на диске:
+ * одно место для обоих способов разложить фото.
  * Скрывается целиком кнопкой 📁 (body.folders-collapsed).
  */
 @Composable
 private fun FolderPanel(
     dir: String,
     folders: List<Folder>,
+    albums: List<VAlbum>,
+    activeAlbum: Long?,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onUp: () -> Unit,
     onSelf: () -> Unit,
-    onPick: (String) -> Unit
+    onPick: (String) -> Unit,
+    onOpenAlbum: (VAlbum) -> Unit,
+    onNewAlbum: () -> Unit,
+    onDeleteAlbum: (VAlbum) -> Unit
 ) {
-    // не вываливаем все папки простынёй: несколько строк и своя прокрутка внутри
+    // не вываливаем все папки простынёй: несколько строк и своя прокрутка
     Column(
         Modifier
             .fillMaxWidth()
@@ -1091,10 +1396,74 @@ private fun FolderPanel(
             .background(WebColors.Panel)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
-        // шапка окна: подпись + развернуть/свернуть вдвое (как у месяцев)
+        // ---- альбомы: подписи + кнопка создания
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                if (expanded) t("Альбомы", "Albums") else t("Альбомы", "Albums") + " · ${folders.size}",
+                t("Альбомы", "Albums") + if (albums.isEmpty()) "" else " · ${albums.size}",
+                color = WebColors.Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(WebColors.Panel2)
+                    .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
+                    .clickable { onNewAlbum() }
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    t("+ Новый", "+ New"),
+                    color = WebColors.Accent,
+                    fontSize = 11.sp
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        if (albums.isEmpty()) {
+            Text(
+                t(
+                    "Подборок пока нет — выделите фото и нажмите «В альбом»",
+                    "No albums yet — select photos and tap “To album”"
+                ),
+                color = WebColors.Muted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
+        } else {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = FOLDER_PANEL_MAX)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                albums.chunked(2).forEach { pair ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        pair.forEach { a ->
+                            AlbumItem(
+                                album = a,
+                                active = a.id == activeAlbum,
+                                onOpen = { onOpenAlbum(a) },
+                                onDelete = { onDeleteAlbum(a) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // ---- папки на диске
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                t("Папки", "Folders") + if (folders.isEmpty()) "" else " · ${folders.size}",
                 color = WebColors.Muted,
                 fontSize = 11.sp,
                 modifier = Modifier.weight(1f)
@@ -1145,12 +1514,62 @@ private fun FolderPanel(
             }
             if (items.isEmpty()) {
                 Text(
-                    t("Нет альбомов с фото", "No albums with photos"),
+                    t("Нет папок с фото", "No folders with photos"),
                     color = WebColors.Muted,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
             }
+        }
+    }
+}
+
+/** Плитка альбома: 🖼, название, счётчик и ✕ для тех, что можно править. */
+@Composable
+private fun AlbumItem(
+    album: VAlbum,
+    active: Boolean,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (active) WebColors.AccentSoft else WebColors.Panel2)
+            .border(
+                1.dp,
+                if (active) WebColors.Accent.copy(alpha = 0.45f) else WebColors.Line,
+                RoundedCornerShape(9.dp)
+            )
+            .clickable { onOpen() }
+            .padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text("🖼", fontSize = 12.sp, color = WebColors.Muted)
+        Spacer(Modifier.width(7.dp))
+        Text(
+            album.displayName,
+            color = if (active) WebColors.AccentText else WebColors.Text,
+            fontSize = 12.5.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (album.count > 0) {
+            Spacer(Modifier.width(6.dp))
+            Text(fmtNum(album.count), color = WebColors.Muted, fontSize = 11.5.sp)
+        }
+        if (album.canEdit) {
+            Spacer(Modifier.width(2.dp))
+            Icon(
+                Icons.Filled.Clear,
+                contentDescription = t("Удалить альбом", "Delete album"),
+                tint = WebColors.Muted,
+                modifier = Modifier
+                    .size(15.dp)
+                    .clickable { onDelete() }
+            )
         }
     }
 }

@@ -16,6 +16,7 @@ import ru.volk.gallerymobile.data.MonthEntry
 import ru.volk.gallerymobile.data.Photo
 import ru.volk.gallerymobile.data.ShareResponse
 import ru.volk.gallerymobile.data.YearEntry
+import ru.volk.gallerymobile.data.VAlbum
 
 data class UiState(
     val loading: Boolean = false,
@@ -32,6 +33,9 @@ data class UiState(
     val dir: String = "",
     val year: Int? = null,
     val month: Int? = null,
+    /** Виртуальный альбом: null — обычная лента, иначе только его файлы. */
+    val album: Long? = null,
+    val albumTitle: String = "",
     val truncated: Boolean = false,
     val error: String? = null
 ) {
@@ -61,6 +65,10 @@ class GalleryViewModel : ViewModel() {
     var albums by mutableStateOf<List<Album>>(emptyList())
         private set
 
+    /** Виртуальные альбомы (подборки), а не папки: отдельное поле. */
+    var vAlbums by mutableStateOf<List<VAlbum>>(emptyList())
+        private set
+
     var facetsLoading by mutableStateOf(false)
         private set
 
@@ -88,6 +96,7 @@ class GalleryViewModel : ViewModel() {
             reloadFacets()
             refresh(reset = true)
             loadMe()
+            loadVAlbums()
         }
     }
 
@@ -186,7 +195,8 @@ class GalleryViewModel : ViewModel() {
                 month = state.month,
                 kind = kindParam,
                 fav = favParam,
-                hidden = hiddenParam
+                hidden = hiddenParam,
+                valbum = state.album
             )
         } else {
             r.loadPhotos(
@@ -198,7 +208,8 @@ class GalleryViewModel : ViewModel() {
                 month = state.month,
                 kind = kindParam,
                 fav = favParam,
-                hidden = hiddenParam
+                hidden = hiddenParam,
+                valbum = state.album
             )
         }
 
@@ -255,8 +266,11 @@ class GalleryViewModel : ViewModel() {
     /** Перейти в папку (пустой path — корень) — как клик по `.folder` в вебе. */
     fun setDir(path: String) {
         // без изменений фильтра — не дёргаем сервер
-        if (state.dir == path && state.year == null && state.month == null) return
-        state = state.copy(dir = path, year = null, month = null)
+        if (state.dir == path && state.year == null && state.month == null &&
+            state.album == null
+        ) return
+        // заход в папку всегда выводит из альбома: это два разных разреза ленты
+        state = state.copy(dir = path, year = null, month = null, album = null, albumTitle = "")
         reloadFacets()
         refresh(reset = true)
     }
@@ -296,14 +310,90 @@ class GalleryViewModel : ViewModel() {
         refresh(reset = true)
     }
 
+    // ---------------- виртуальные альбомы (подборки)
+
+    /** Перечитать список подборок: счётчики и обложки меняются после каждой правки. */
+    fun loadVAlbums() {
+        val r = repo ?: return
+        viewModelScope.launch {
+            vAlbums = withContext(Dispatchers.IO) { r.vAlbums() }
+        }
+    }
+
+    /** Открыть альбом: это фильтр ленты, а не отдельный экран. */
+    fun openAlbum(album: VAlbum) {
+        state = state.copy(
+            album = album.id,
+            albumTitle = album.displayName,
+            dir = "", year = null, month = null
+        )
+        reloadFacets()
+        refresh(reset = true)
+    }
+
+    /** Выйти из альбома — обратно ко всем фото. */
+    fun closeAlbum() {
+        if (state.album == null) return
+        state = state.copy(album = null, albumTitle = "")
+        reloadFacets()
+        refresh(reset = true)
+    }
+
+    /** Создать альбом: (новый альбом, ошибка). Список обновляем при успехе. */
+    suspend fun createAlbum(title: String, shared: Boolean): Pair<VAlbum?, String?> {
+        val r = repo ?: return null to t("Нет подключения к серверу", "No connection to the server")
+        val name = title.trim()
+        if (name.isEmpty()) return null to t("Введите название", "Enter a title")
+        val res = withContext(Dispatchers.IO) { r.createVAlbum(name, shared) }
+        if (res.second == null) loadVAlbums()
+        return res
+    }
+
+    /** Положить файлы в альбом. null — успех, иначе текст ошибки. */
+    suspend fun addToAlbum(albumId: Long, ids: List<Long>): String? {
+        if (ids.isEmpty()) return null
+        val r = repo ?: return t("Нет подключения к серверу", "No connection to the server")
+        val err = withContext(Dispatchers.IO) { r.addToAlbum(albumId, ids.toList()) }
+        if (err == null) {
+            loadVAlbums()
+            // добавили в альбом, который сейчас открыт, — состав поменялся
+            if (state.album == albumId) refresh(reset = true)
+        }
+        return err
+    }
+
+    /** Убрать файлы из открытого альбома (сами файлы остаются на диске). */
+    suspend fun removeFromAlbum(albumId: Long, ids: List<Long>): String? {
+        if (ids.isEmpty()) return null
+        val r = repo ?: return t("Нет подключения к серверу", "No connection to the server")
+        val err = withContext(Dispatchers.IO) { r.removeFromAlbum(albumId, ids.toList()) }
+        if (err == null) {
+            forgetMany(ids)
+            loadVAlbums()
+        }
+        return err
+    }
+
+    /** Удалить альбом целиком. Файлы остаются на месте. */
+    suspend fun deleteAlbum(albumId: Long): String? {
+        val r = repo ?: return t("Нет подключения к серверу", "No connection to the server")
+        val err = withContext(Dispatchers.IO) { r.deleteVAlbum(albumId) }
+        if (err == null) {
+            if (state.album == albumId) closeAlbum()
+            loadVAlbums()
+        }
+        return err
+    }
+
     /** Домой — самый полный сброс: папка, год, месяц, поиск, сортировка. */
     fun goHome() {
         if (state.dir.isBlank() && state.year == null && state.month == null &&
-            state.query.isEmpty() && state.sort == "taken_desc" && state.kind.isBlank()
+            state.query.isEmpty() && state.sort == "taken_desc" && state.kind.isBlank() &&
+            state.album == null
         ) return
         state = state.copy(
             dir = "", year = null, month = null, query = "",
-            sort = "taken_desc", kind = ""
+            sort = "taken_desc", kind = "", album = null, albumTitle = ""
         )
         reloadFacets()
         refresh(reset = true)
@@ -326,7 +416,8 @@ class GalleryViewModel : ViewModel() {
                     q = state.query.ifBlank { null },
                     kind = kindParam,
                     fav = favParam,
-                    hidden = hiddenParam
+                    hidden = hiddenParam,
+                    valbum = state.album
                 )
             }
             // сервер строит таймлайн по имени файла; для смыслового запроса он бывает пуст —
@@ -337,7 +428,8 @@ class GalleryViewModel : ViewModel() {
                         dir = state.dir.ifBlank { null },
                         kind = kindParam,
                         fav = favParam,
-                        hidden = hiddenParam
+                        hidden = hiddenParam,
+                        valbum = state.album
                     )
                 }
             }
@@ -468,10 +560,12 @@ class GalleryViewModel : ViewModel() {
         timeline = emptyList()
         folders = emptyList()
         albums = emptyList()
+        vAlbums = emptyList()
         state = UiState()
         reloadFacets()
         refresh(reset = true)
         loadMe()
+        loadVAlbums()
     }
 
     companion object {
