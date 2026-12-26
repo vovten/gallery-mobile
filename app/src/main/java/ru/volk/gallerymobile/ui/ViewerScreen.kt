@@ -697,7 +697,22 @@ private fun VideoPage(
                     detectTapGestures(
                         onTap = {
                             val p = latestPlayer.value ?: return@detectTapGestures
-                            if (p.isPlaying) p.pause() else p.play()
+                            if (p.isPlaying) {
+                                p.pause()
+                            } else {
+                                // Ролик доигран до конца: ExoPlayer на play() уже не
+                                // реагирует — он стоит на последнем кадре. Сначала
+                                // отматываем в начало, потом пускаем.
+                                if (p.playbackState == Player.STATE_ENDED ||
+                                    (p.duration > 0 &&
+                                        p.currentPosition >= p.duration - 300)
+                                ) {
+                                    p.seekTo(0L)
+                                    positionMs = 0L
+                                    started = true
+                                }
+                                p.play()
+                            }
                         },
                         onLongPress = { onTap() }
                     )
