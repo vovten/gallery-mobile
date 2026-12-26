@@ -220,6 +220,7 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 },
                 canDelete = viewModel.isAdmin,
                 onDelete = { p -> viewModel.delete(p) },
+                onToggleFav = { p -> viewModel.toggleFavorite(p) },
                 onDeleted = { p ->
                     // открытым остаётся сосед: следующее фото, а если удалили
                     // последнее — предыдущее. Список пуст → закрываем просмотр.
@@ -435,7 +436,14 @@ private fun PhotosTab(
                     if (state.photos.isEmpty()) {
                         item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                             Text(
-                                text = state.error ?: t("Ничего не найдено", "Nothing found"),
+                                text = state.error ?: if (state.kind == "fav") {
+                                    t(
+                                        "В избранном пока пусто — откройте файл и нажмите ♥",
+                                        "No favorites yet — open a file and tap ♥"
+                                    )
+                                } else {
+                                    t("Ничего не найдено", "Nothing found")
+                                },
                                 color = WebColors.Muted,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(top = 24.dp)
@@ -660,7 +668,8 @@ private fun KindMenu(current: String, onPick: (String) -> Unit) {
     val options = listOf(
         "" to t("Всё", "All"),
         "photo" to t("Только фото", "Photos only"),
-        "video" to t("Только видео", "Videos only")
+        "video" to t("Только видео", "Videos only"),
+        "fav" to t("Избранное", "Favorites")
     )
     Box {
         Icon(
@@ -1083,6 +1092,19 @@ private fun PhotoTile(photo: Photo, onClick: () -> Unit) {
                     .padding(6.dp)
                     .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
+            )
+        }
+        // избранное: маленькое сердечко в углу — по нему видно список с одного взгляда
+        if (photo.fav) {
+            Text(
+                "♥",
+                color = Color(0xFFFF4D6D),
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(6.dp)
+                    .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 5.dp, vertical = 1.dp)
             )
         }
         // видео: треугольник в центре и длительность в углу, как в вебе

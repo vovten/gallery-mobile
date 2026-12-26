@@ -24,7 +24,7 @@ data class UiState(
     val total: Int = 0,
     val query: String = "",
     val sort: String = "taken_desc",
-    /** "" — всё, "photo" — только снимки, "video" — только видео. Как ?kind= в вебе. */
+    /** "" — всё, "photo" — только снимки, "video" — только видео, "fav" — избранное. */
     val kind: String = "",
     val dir: String = "",
     val year: Int? = null,
@@ -155,6 +155,16 @@ class GalleryViewModel : ViewModel() {
         }
     }
 
+    /**
+     * Фильтр по типу в терминах сервера. «Избранное» — это не kind, а ?fav=1:
+     * там могут быть и снимки, и ролики, поэтому в один параметр оно не лезет.
+     */
+    private val kindParam: String?
+        get() = state.kind.takeIf { it == "photo" || it == "video" }
+
+    private val favParam: Boolean?
+        get() = if (state.kind == "fav") true else null
+
     private suspend fun loadPage(r: GalleryRepository, offset: Int) =
         if (state.query.isNotEmpty()) {
             r.search(
@@ -164,7 +174,8 @@ class GalleryViewModel : ViewModel() {
                 dir = state.dir.ifBlank { null },
                 year = state.year,
                 month = state.month,
-                kind = state.kind.ifBlank { null }
+                kind = kindParam,
+                fav = favParam
             )
         } else {
             r.loadPhotos(
@@ -174,7 +185,8 @@ class GalleryViewModel : ViewModel() {
                 dir = state.dir.ifBlank { null },
                 year = state.year,
                 month = state.month,
-                kind = state.kind.ifBlank { null }
+                kind = kindParam,
+                fav = favParam
             )
         }
 
@@ -208,7 +220,7 @@ class GalleryViewModel : ViewModel() {
         refresh(reset = true)
     }
 
-    /** Фильтр по типу: всё / только фото / только видео. */
+    /** Фильтр по типу: всё / только фото / только видео / избранное. */
     fun setKind(code: String) {
         if (state.kind == code) return
         state = state.copy(kind = code)
@@ -300,14 +312,15 @@ class GalleryViewModel : ViewModel() {
                 r.timeline(
                     dir = state.dir.ifBlank { null },
                     q = state.query.ifBlank { null },
-                    kind = state.kind.ifBlank { null }
+                    kind = kindParam,
+                    fav = favParam
                 )
             }
             // сервер строит таймлайн по имени файла; для смыслового запроса он бывает пуст —
             // тогда показываем общий список лет, чтобы дату всё равно можно было выбрать
             if (tl.isEmpty() && state.query.isNotBlank()) {
                 tl = withContext(Dispatchers.IO) {
-                    r.timeline(dir = state.dir.ifBlank { null }, kind = state.kind.ifBlank { null })
+                    r.timeline(dir = state.dir.ifBlank { null }, kind = kindParam, fav = favParam)
                 }
             }
             // как в вебе: список папок — это дети текущей папки (`?parent=`)
@@ -328,6 +341,35 @@ class GalleryViewModel : ViewModel() {
         return withContext(Dispatchers.IO) { r.share(path) }
     }
 
+    /**
+     * Сердечко в просмотре: переключить избранное.
+     *
+     * Список обновляем сразу, не дожидаясь ответа: сервер — единственный
+     * источник правды, но задержка на NAS ощутима, и без оптимистичной
+     * отрисовки сердечко «залипает». Если запрос не прошёл — возвращаем как было.
+     * Возвращает новое состояние или null, если сервер не ответил.
+     */
+    suspend fun toggleFavorite(photo: Photo): Boolean? {
+        val r = repo ?: return null
+        val want = !photo.fav
+        markFav(photo.id, want)
+        val res = withContext(Dispatchers.IO) { r.setFavorite(photo.id, want) }
+        if (res == null || res.error != null) {
+            markFav(photo.id, !want)
+            return null
+        }
+        markFav(photo.id, res.fav)
+        return res.fav
+    }
+
+    /** Проставить флаг избранного во всех местах, где лежит этот файл. */
+    private fun markFav(id: Long, on: Boolean) {
+        state = state.copy(photos = state.photos.map {
+            if (it.id == id) it.copy(fav = on) else it
+        })
+        // из «Избранного» убранный файл должен сразу исчезнуть из ленты
+        if (state.kind == "fav" && !on) forget(id)
+    }
     /**
      * Удалить фото с сервера. Файл уезжает в корзину сервера, запись из базы убирается.
      * null — успех, иначе готовый текст ошибки для диалога.

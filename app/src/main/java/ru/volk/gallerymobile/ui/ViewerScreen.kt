@@ -48,6 +48,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -91,7 +93,9 @@ fun ViewerScreen(
     /** Сам запрос на удаление: null — успех, иначе текст ошибки. */
     onDelete: suspend (Photo) -> String? = { null },
     /** Фото удалено — надо убрать его из ленты и решить, что показывать дальше. */
-    onDeleted: (Photo) -> Unit = {}
+    onDeleted: (Photo) -> Unit = {},
+    /** Сердечко: переключить избранное. Возвращает новое состояние или null. */
+    onToggleFav: suspend (Photo) -> Boolean? = { null }
 ) {
     // если список почему-то пуст — всё равно показываем само фото, а не закрываемся
     val list = photos.ifEmpty { listOf(start) }
@@ -116,6 +120,11 @@ fun ViewerScreen(
     val current = list.getOrNull(pager.currentPage) ?: start
     val pageScope = rememberCoroutineScope()
 
+    // идёт видео → экран «чистый»: только полоска прокрутки, ни подписей, ни шапки.
+    // Как в ютубе: тап по картинке ставит паузу — и всё возвращается.
+    var videoPlaying by remember { mutableStateOf(false) }
+    LaunchedEffect(pager.currentPage) { videoPlaying = false }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -135,7 +144,8 @@ fun ViewerScreen(
                             pageScope.launch { pager.animateScrollToPage(next) }
                         }
                     },
-                    onTap = { showInfo = !showInfo }
+                    onTap = { showInfo = !showInfo },
+                    onPlayState = { videoPlaying = it }
                 )
             } else {
                 ZoomableImage(
@@ -145,8 +155,8 @@ fun ViewerScreen(
             }
         }
 
-        // ---------- верхняя панель
-        Row(
+        // ---------- верхняя панель (при воспроизведении видео прячется целиком)
+        if (!videoPlaying) Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
@@ -173,6 +183,24 @@ fun ViewerScreen(
                 fontSize = 15.sp,
                 modifier = Modifier.weight(1f)
             )
+            // сердечко: избранное — до корзины, чтобы красная кнопка оставалась крайней
+            val favBusy = remember(current.id) { mutableStateOf(false) }
+            HeartIcon(
+                filled = current.fav,
+                modifier = Modifier
+                    .size(24.dp)
+                    .pointerInput(current.id, favBusy.value) {
+                        detectTapGestures(onTap = {
+                            if (favBusy.value) return@detectTapGestures
+                            favBusy.value = true
+                            scope.launch {
+                                onToggleFav(current)
+                                favBusy.value = false
+                            }
+                        })
+                    }
+            )
+            Spacer(Modifier.width(18.dp))
             if (canDelete) {
                 Icon(
                     Icons.Filled.Delete,
@@ -302,8 +330,8 @@ fun ViewerScreen(
             )
         }
 
-        // ---------- нижняя панель с описанием
-        if (showInfo) {
+        // ---------- нижняя панель с описанием (при воспроизведении видео скрыта)
+        if (showInfo && !videoPlaying) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -466,7 +494,9 @@ private fun VideoPage(
     photo: Photo,
     active: Boolean,
     onSwipe: (Int) -> Unit,
-    onTap: () -> Unit
+    onTap: () -> Unit,
+    /** true — ролик реально идёт; просмотр по этому флагу прячет все подписи. */
+    onPlayState: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val src = ApiFactory.absolute(context, photo.full ?: photo.thumb)
@@ -503,6 +533,7 @@ private fun VideoPage(
                 // первый кадр мог отрисоваться до того, как мы успели
                 // подписаться, — как только пошло воспроизведение, обложку убираем
                 if (isPlaying) started = true
+                onPlayState(isPlaying)
             }
 
             override fun onRenderedFirstFrame() {
@@ -525,6 +556,9 @@ private fun VideoPage(
         onDispose {
             exoPlayer?.removeListener(listener)
             exoPlayer?.release()
+            // ушли с ролика — шапка и подписи должны вернуться, даже если
+            // экран закрыт на самом воспроизведении
+            onPlayState(false)
         }
     }
 
@@ -716,4 +750,33 @@ private fun clock(ms: Long): String {
     val m = (total % 3600) / 60
     val s = total % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
+
+/**
+ * Сердечко избранного — рисуем сами.
+ *
+ * Icons.Filled.Favorite тянет material-icons-core, а FavoriteBorder лежит
+ * в extended-пакете (десятки мегабайт ради одной иконки). Контур из четырёх
+ * кривых занимает десяток строк и одинаково выглядит на всех версиях Android.
+ */
+@Composable
+private fun HeartIcon(filled: Boolean, modifier: Modifier = Modifier) {
+    val color = if (filled) Color(0xFFFF4D6D) else Color.White
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val heart = Path().apply {
+            moveTo(w * 0.50f, h * 0.92f)
+            cubicTo(w * 0.12f, h * 0.64f, w * 0.02f, h * 0.34f, w * 0.22f, h * 0.19f)
+            cubicTo(w * 0.38f, h * 0.07f, w * 0.47f, h * 0.22f, w * 0.50f, h * 0.31f)
+            cubicTo(w * 0.53f, h * 0.22f, w * 0.62f, h * 0.07f, w * 0.78f, h * 0.19f)
+            cubicTo(w * 0.98f, h * 0.34f, w * 0.88f, h * 0.64f, w * 0.50f, h * 0.92f)
+            close()
+        }
+        if (filled) {
+            drawPath(heart, color)
+        } else {
+            drawPath(heart, color, style = Stroke(width = w * 0.08f))
+        }
+    }
 }

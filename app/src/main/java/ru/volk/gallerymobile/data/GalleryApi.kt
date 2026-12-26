@@ -35,7 +35,9 @@ interface GalleryApi {
         @Query("dir") dir: String? = null,
         @Query("year") year: Int? = null,
         @Query("month") month: Int? = null,
-        @Query("kind") kind: String? = null
+        @Query("kind") kind: String? = null,
+        /** true — только избранное (иначе параметр не уходит вовсе) */
+        @Query("fav") fav: Boolean? = null
     ): PhotoPage
 
     @GET("api/photos/{id}")
@@ -50,7 +52,8 @@ interface GalleryApi {
         @Query("dir") dir: String? = null,
         @Query("year") year: Int? = null,
         @Query("month") month: Int? = null,
-        @Query("kind") kind: String? = null
+        @Query("kind") kind: String? = null,
+        @Query("fav") fav: Boolean? = null
     ): PhotoPage
 
     @GET("api/folders")
@@ -60,7 +63,8 @@ interface GalleryApi {
     suspend fun timeline(
         @Query("dir") dir: String? = null,
         @Query("q") q: String? = null,
-        @Query("kind") kind: String? = null
+        @Query("kind") kind: String? = null,
+        @Query("fav") fav: Boolean? = null
     ): Timeline
 
     /** Альбомы = папки верхнего уровня. */
@@ -77,6 +81,10 @@ interface GalleryApi {
      */
     @POST("api/admin/photo/delete")
     suspend fun deletePhoto(@Body body: DeleteRequest): DeleteResponse
+
+    /** Избранное — личное, доступно любому вошедшему. */
+    @POST("api/favorite")
+    suspend fun favorite(@Body body: FavoriteRequest): FavoriteResponse
 
     /** Фото альбома. id — путь папки, Retrofit закодирует сам. */
     @GET("api/albums/{id}/photos")

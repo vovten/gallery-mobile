@@ -165,13 +165,14 @@ class GalleryRepository(private val context: Context) {
         dir: String? = null,
         year: Int? = null,
         month: Int? = null,
-        kind: String? = null
+        kind: String? = null,
+        fav: Boolean? = null
     ): PhotoPage? {
         if (ensureAuth() != null) return null
         return try {
             api.photos(
                 limit = limit, offset = offset, sort = sort,
-                dir = dir, year = year, month = month, kind = kind
+                dir = dir, year = year, month = month, kind = kind, fav = fav
             )
         } catch (e: HttpException) {
             if (e.code() == 401) {
@@ -179,7 +180,7 @@ class GalleryRepository(private val context: Context) {
                 try {
                     api.photos(
                         limit = limit, offset = offset, sort = sort,
-                        dir = dir, year = year, month = month, kind = kind
+                        dir = dir, year = year, month = month, kind = kind, fav = fav
                     )
                 } catch (e2: Exception) {
                     null
@@ -197,13 +198,14 @@ class GalleryRepository(private val context: Context) {
         dir: String? = null,
         year: Int? = null,
         month: Int? = null,
-        kind: String? = null
+        kind: String? = null,
+        fav: Boolean? = null
     ): PhotoPage? {
         ensureAuth()
         return try {
             api.search(
                 q = query, limit = limit, offset = offset,
-                dir = dir, year = year, month = month, kind = kind
+                dir = dir, year = year, month = month, kind = kind, fav = fav
             )
         } catch (e: Exception) {
             null
@@ -219,12 +221,23 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
-    suspend fun timeline(dir: String? = null, q: String? = null, kind: String? = null): List<YearEntry> {
+    suspend fun timeline(dir: String? = null, q: String? = null, kind: String? = null,
+                         fav: Boolean? = null): List<YearEntry> {
         ensureAuth()
         return try {
-            api.timeline(dir, q, kind).years
+            api.timeline(dir, q, kind, fav).years
         } catch (e: Exception) {
             emptyList()
+        }
+    }
+
+    /** Сердечко: добавить/убрать файл из личного избранного. */
+    suspend fun setFavorite(id: Long, on: Boolean): FavoriteResponse? {
+        if (ensureAuth() != null) return null
+        return try {
+            api.favorite(FavoriteRequest(id, on))
+        } catch (e: Exception) {
+            null
         }
     }
 

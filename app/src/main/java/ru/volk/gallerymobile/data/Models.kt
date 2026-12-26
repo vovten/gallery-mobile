@@ -38,7 +38,9 @@ data class Photo(
     /** "photo" или "video" — сервер различает с версии с поддержкой видео. */
     @SerializedName("kind") val kind: String? = null,
     /** Длительность ролика в секундах (у фото null). */
-    @SerializedName("duration") val duration: Double? = null
+    @SerializedName("duration") val duration: Double? = null,
+    /** Лежит ли файл в личном избранном (сервер считает по текущему пользователю). */
+    @SerializedName("fav") val fav: Boolean = false
 ) {
     val displayTitle: String get() = title ?: name ?: "Без названия"
 
@@ -217,6 +219,20 @@ data class ShareRequest(
 /** Удаление фото (только админ). Сервер ждёт {"id": N}. */
 data class DeleteRequest(
     @SerializedName("id") val id: Long
+)
+
+/** Избранное: {"id": N, "on": true|false}. */
+data class FavoriteRequest(
+    @SerializedName("id") val id: Long,
+    @SerializedName("on") val on: Boolean
+)
+
+/** Ответ сердечка: новое состояние и сколько всего в избранном. */
+data class FavoriteResponse(
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("fav") val fav: Boolean = false,
+    @SerializedName("count") val count: Int = 0,
+    @SerializedName("error") val error: String? = null
 )
 
 /**
