@@ -672,8 +672,8 @@ private fun KindMenu(current: String, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val options = listOf(
         "" to t("Всё", "All"),
-        "photo" to t("Только фото", "Photos only"),
-        "video" to t("Только видео", "Videos only"),
+        "photo" to t("Фото", "Photos"),
+        "video" to t("Видео", "Videos"),
         "fav" to t("Избранное", "Favorites")
     )
     Box {
