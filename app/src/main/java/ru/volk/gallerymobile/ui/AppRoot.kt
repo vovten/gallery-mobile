@@ -325,6 +325,9 @@ private fun PhotosTab(
                     modifier = Modifier.size(22.dp).clickable { onHome() }
                 )
                 Spacer(Modifier.width(14.dp))
+                // порядок как просил Вова: домик → воронка → полоски → папки
+                KindMenu(current = state.kind, onPick = { viewModel.setKind(it) })
+                Spacer(Modifier.width(14.dp))
                 SortMenu(
                     current = state.sort,
                     hidden = state.query.isNotEmpty(),
@@ -332,9 +335,6 @@ private fun PhotosTab(
                 )
                 Spacer(Modifier.width(14.dp))
                 FoldersToggle(open = foldersOpen, onClick = onToggleFolders)
-                Spacer(Modifier.width(14.dp))
-                // как #kindBtn в вебе: воронка + меню «Всё / Только фото / Только видео»
-                KindMenu(current = state.kind, onPick = { viewModel.setKind(it) })
                 Spacer(Modifier.weight(1f))
                 Icon(
                     Icons.Filled.Settings,
