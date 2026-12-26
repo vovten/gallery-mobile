@@ -1,6 +1,7 @@
 package ru.volk.gallerymobile.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -40,12 +41,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -475,6 +478,10 @@ private fun VideoPage(
     var lengthMs by remember(photo.id) {
         mutableStateOf(((photo.duration ?: 0.0) * 1000).toLong())
     }
+    // перемотка: пока палец на ползунке, полоса и таймер идут за пальцем,
+    // а не за плеером
+    var scrubbing by remember(photo.id) { mutableStateOf(false) }
+    var scrubFrac by remember(photo.id) { mutableStateOf(0f) }
 
     // плеер создаём только для активной страницы: соседние кадры не должны
     // тянуть с NAS целые ролики, пока пользователь просто листает
@@ -492,6 +499,9 @@ private fun VideoPage(
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+                // первый кадр мог отрисоваться до того, как мы успели
+                // подписаться, — как только пошло воспроизведение, обложку убираем
+                if (isPlaying) started = true
             }
 
             override fun onRenderedFirstFrame() {
@@ -550,7 +560,7 @@ private fun VideoPage(
         }
 
         // пока не отрисован первый кадр — висит обложка (её уже скачал Coil)
-        if (!started && poster != null) {
+        if (!started && !playing && poster != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context).data(poster).build(),
                 contentDescription = photo.displayTitle,
@@ -559,20 +569,25 @@ private fun VideoPage(
             )
         }
 
+        // Плеер пересоздаётся, когда страница становится активной, а жест держит
+        // ссылку из момента сборки: без ключа exoPlayer тап после свайпа уходил
+        // в уже освобождённый (или ещё не созданный) плеер, и видео не играло.
+        val latestPlayer = rememberUpdatedState(exoPlayer)
+
         // оверлей жестов: тап — пуск/пауза, свайп — соседний файл, долгий тап — подписи
         Box(
             Modifier
                 .fillMaxSize()
-                .pointerInput(photo.id) {
+                .pointerInput(photo.id, exoPlayer) {
                     detectTapGestures(
                         onTap = {
-                            val p = exoPlayer ?: return@detectTapGestures
+                            val p = latestPlayer.value ?: return@detectTapGestures
                             if (p.isPlaying) p.pause() else p.play()
                         },
                         onLongPress = { onTap() }
                     )
                 }
-                .pointerInput(photo.id) {
+                .pointerInput(photo.id, exoPlayer) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
                             if (abs(dragAcc) > threshold) onSwipe(if (dragAcc < 0) 1 else -1)
@@ -614,38 +629,77 @@ private fun VideoPage(
                 fontSize = 14.sp,
                 modifier = Modifier.padding(horizontal = 32.dp)
             )
-        } else if (!started && src != null) {
+        } else if (!started && !playing && src != null) {
             CircularProgressIndicator(
                 color = Color.White.copy(alpha = 0.8f),
                 strokeWidth = 2.dp
             )
         }
 
-        // полоса прогресса поверх низа кадра
-        if (started && !failed && lengthMs > 0) {
+        // полоса прогресса с ползунком: тап — перемотка в точку, протяжка — скраббинг
+        if ((started || playing) && !failed && lengthMs > 0) {
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
+                    .padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
             ) {
-                val frac = (positionMs.toFloat() / lengthMs.toFloat()).coerceIn(0f, 1f)
-                Box(
+                val total = lengthMs.coerceAtLeast(1L)
+                val frac = if (scrubbing) scrubFrac
+                else (positionMs.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                val shownMs = if (scrubbing) (scrubFrac * total).toLong() else positionMs
+
+                Canvas(
                     Modifier
                         .fillMaxWidth()
-                        .height(3.dp)
-                        .background(Color.White.copy(alpha = 0.25f))
+                        .height(32.dp)
+                        .pointerInput(photo.id, exoPlayer, total) {
+                            detectTapGestures { off ->
+                                val f = (off.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                positionMs = (f * total).toLong()
+                                latestPlayer.value?.seekTo(positionMs)
+                            }
+                        }
+                        .pointerInput(photo.id, exoPlayer, total) {
+                            detectHorizontalDragGestures(
+                                onDragStart = { off ->
+                                    scrubbing = true
+                                    scrubFrac = (off.x / size.width.toFloat()).coerceIn(0f, 1f)
+                                },
+                                onHorizontalDrag = { change, _ ->
+                                    scrubFrac = (change.position.x / size.width.toFloat())
+                                        .coerceIn(0f, 1f)
+                                    change.consume()
+                                },
+                                onDragEnd = {
+                                    positionMs = (scrubFrac * total).toLong()
+                                    latestPlayer.value?.seekTo(positionMs)
+                                    scrubbing = false
+                                },
+                                onDragCancel = { scrubbing = false }
+                            )
+                        }
                 ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth(frac)
-                            .height(3.dp)
-                            .background(Color.White)
+                    val y = size.height / 2f
+                    val stroke = 3.dp.toPx()
+                    drawLine(
+                        Color.White.copy(alpha = 0.28f),
+                        Offset(0f, y), Offset(size.width, y),
+                        strokeWidth = stroke, cap = StrokeCap.Round
+                    )
+                    drawLine(
+                        Color.White,
+                        Offset(0f, y), Offset(size.width * frac, y),
+                        strokeWidth = stroke, cap = StrokeCap.Round
+                    )
+                    drawCircle(
+                        color = Color.White,
+                        radius = if (scrubbing) 9.dp.toPx() else 7.dp.toPx(),
+                        center = Offset(size.width * frac, y)
                     )
                 }
-                Spacer(Modifier.height(6.dp))
                 Text(
-                    "${clock(positionMs)} / ${clock(lengthMs)}",
+                    "${clock(shownMs)} / ${clock(lengthMs)}",
                     color = Color.White.copy(alpha = 0.75f),
                     fontSize = 12.sp
                 )
