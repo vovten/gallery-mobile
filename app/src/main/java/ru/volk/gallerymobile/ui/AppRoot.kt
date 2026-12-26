@@ -681,8 +681,10 @@ private fun KindMenu(current: String, onPick: (String) -> Unit) {
             painterResource(R.drawable.ic_filter),
             contentDescription = t("Тип файлов", "File type"),
             tint = if (current.isBlank()) WebColors.Muted else WebColors.Accent,
+            // воронка заполняет холст почти целиком и рядом с полосками/папкой
+            // кажется крупнее — чуть уменьшаем, чтобы оптика совпала
             modifier = Modifier
-                .size(22.dp)
+                .size(18.dp)
                 .clickable { open = true }
         )
         DropdownMenu(
