@@ -95,6 +95,18 @@ interface GalleryApi {
     @POST("api/valbums/delete")
     suspend fun deleteVAlbum(@Body body: AlbumIdRequest): AlbumAddResponse
 
+    /** Выдать/отозвать доступ к альбому пользователю (админ). */
+    @POST("api/valbums/access")
+    suspend fun albumAccess(@Body body: AlbumAccessRequest): AlbumAddResponse
+
+    /** Все учётки + корни для выдачи доступов (только админ). */
+    @GET("api/admin/users")
+    suspend fun adminUsers(): AdminUsersResponse
+
+    /** create / update / delete / logout_all — одно действие за запрос. */
+    @POST("api/admin/users")
+    suspend fun adminUser(@Body body: AdminUserRequest): AdminUsersResponse
+
     /** Публичная ссылка на фото (живёт ~30 дней, работает без входа). */
     @POST("api/share")
     suspend fun share(@Body body: ShareRequest): ShareResponse

@@ -221,6 +221,13 @@ data class AlbumAddResponse(
 /** Удалить альбом целиком (файлы остаются на месте). */
 data class AlbumIdRequest(@SerializedName("id") val id: Long)
 
+/** Выдать/отозвать доступ к альбому конкретному пользователю (только админ). */
+data class AlbumAccessRequest(
+    @SerializedName("id") val id: Long,
+    @SerializedName("user_id") val userId: Long,
+    @SerializedName("on") val on: Boolean
+)
+
 data class FolderResponse(
     @SerializedName("parent") val parent: String? = null,
     @SerializedName("folders") val folders: List<Folder> = emptyList()
@@ -351,3 +358,46 @@ data class ShareResponse(
             return (millis / 86_400_000L).toInt().coerceAtLeast(0)
         }
 }
+
+/** Учётка из админского списка (поля ровно как в auth.py). */
+data class AdminUser(
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("username") val username: String = "",
+    @SerializedName("is_admin") val isAdmin: Boolean = false,
+    @SerializedName("disabled") val disabled: Boolean = false,
+    /** Секунды UNIX. */
+    @SerializedName("created_at") val createdAt: Double = 0.0,
+    @SerializedName("search_mode") val searchMode: String = "auto",
+    @SerializedName("albums_only") val albumsOnly: Boolean = false,
+    @SerializedName("roots") val roots: List<String> = emptyList()
+) {
+    /** Дата создания строкой — как в вебе, только без локали браузера. */
+    val createdText: String
+        get() {
+            if (createdAt <= 0.0) return ""
+            val d = java.util.Date((createdAt * 1000L).toLong())
+            val f = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.US)
+            return f.format(d)
+        }
+}
+
+data class AdminUsersResponse(
+    @SerializedName("users") val users: List<AdminUser> = emptyList(),
+    /** Все корни на диске — из них выбираются доступные каталоги. */
+    @SerializedName("all_roots") val allRoots: List<String> = emptyList()
+)
+
+/**
+ * Один запрос на все действия с учётками: create / update / delete / logout_all.
+ * Пустые (null) поля Gson не отправляет — сервер меняет только присланное.
+ */
+data class AdminUserRequest(
+    @SerializedName("action") val action: String,
+    @SerializedName("id") val id: Long? = null,
+    @SerializedName("username") val username: String? = null,
+    @SerializedName("password") val password: String? = null,
+    @SerializedName("is_admin") val isAdmin: Boolean? = null,
+    @SerializedName("disabled") val disabled: Boolean? = null,
+    @SerializedName("albums_only") val albumsOnly: Boolean? = null,
+    @SerializedName("roots") val roots: List<String>? = null
+)

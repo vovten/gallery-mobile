@@ -1,0 +1,639 @@
+package ru.volk.gallerymobile.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import ru.volk.gallerymobile.data.AdminUser
+import ru.volk.gallerymobile.data.AdminUserRequest
+import ru.volk.gallerymobile.data.GalleryRepository
+import ru.volk.gallerymobile.data.VAlbum
+
+/**
+ * Админский раздел — то же, что панель администратора в вебе, но в телефоне:
+ * список учёток, создание, пароли, флаги, доступные каталоги и альбомы.
+ *
+ * Почему отдельный экран, а не блок в настройках: это не «настройки вообще»,
+ * а управление людьми. Вход — гаечный ключ рядом с шестернёй, виден только админу.
+ */
+@Composable
+fun AdminScreen(onBack: () -> Unit, onChanged: () -> Unit = {}) {
+    val context = LocalContext.current
+    val repo = remember { GalleryRepository(context) }
+    val scope = rememberCoroutineScope()
+
+    var users by remember { mutableStateOf<List<AdminUser>>(emptyList()) }
+    var roots by remember { mutableStateOf<List<String>>(emptyList()) }
+    var albums by remember { mutableStateOf<List<VAlbum>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    /** null — список; иначе редактируемая учётка (id = -1 значит «новая»). */
+    var editing by remember { mutableStateOf<AdminUser?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    suspend fun reload() {
+        loading = true
+        val (data, err) = repo.adminUsers()
+        loading = false
+        if (data != null) {
+            users = data.users
+            roots = data.allRoots
+            error = null
+        } else {
+            error = err
+        }
+        albums = repo.vAlbums()
+    }
+
+    LaunchedEffect(Unit) { reload() }
+
+    // системная «назад» из редактора возвращает к списку, а не в галерею
+    BackHandler(enabled = editing != null) { editing = null }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(WebColors.Bg)
+            .statusBarsPadding()
+    ) {
+        Column(Modifier.fillMaxSize()) {
+            // ---- шапка
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = t("Назад", "Back"),
+                    tint = WebColors.Muted,
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clickable { if (editing != null) editing = null else onBack() }
+                )
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    if (editing != null) {
+                        val u = editing
+                        if (u != null && u.id > 0) u.username else t("Новый пользователь", "New user")
+                    } else t("Администрирование", "Administration"),
+                    fontSize = 17.sp,
+                    color = WebColors.Text,
+                    modifier = Modifier.weight(1f)
+                )
+                if (editing == null) {
+                    Text(
+                        t("Обновить", "Refresh"),
+                        color = WebColors.Accent,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clickable { scope.launch { reload() } }
+                            .padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            message?.let { m ->
+                Text(
+                    m,
+                    color = WebColors.Muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp)
+                )
+            }
+
+            val u = editing
+            if (u == null) {
+                UserList(
+                    users = users,
+                    loading = loading,
+                    error = error,
+                    onPick = { editing = it },
+                    onCreate = { editing = AdminUser(id = -1) },
+                    onRetry = { scope.launch { reload() } }
+                )
+            } else {
+                UserEditor(
+                    user = u,
+                    isNew = u.id <= 0,
+                    allRoots = roots,
+                    albums = albums,
+                    repo = repo,
+                    onDone = { text ->
+                        message = text
+                        editing = null
+                        onChanged()
+                        scope.launch { reload() }
+                    }
+                )
+            }
+        }
+    }
+}
+
+/** Список учёток: имя, флаги, когда создан. Тап — редактирование. */
+@Composable
+private fun UserList(
+    users: List<AdminUser>,
+    loading: Boolean,
+    error: String?,
+    onPick: (AdminUser) -> Unit,
+    onCreate: () -> Unit,
+    onRetry: () -> Unit
+) {
+    if (loading && users.isEmpty()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = WebColors.Accent)
+        }
+        return
+    }
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        item {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(WebColors.Panel)
+                    .border(1.dp, WebColors.Line, RoundedCornerShape(9.dp))
+                    .clickable { onCreate() }
+                    .padding(vertical = 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(t("+ Новый пользователь", "+ New user"), color = WebColors.Accent, fontSize = 14.sp)
+            }
+        }
+
+        error?.let { e ->
+            item {
+                Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                    Text(e, color = WebColors.Bad, fontSize = 13.sp)
+                    TextButton(onClick = onRetry) { Text(t("Повторить", "Retry")) }
+                }
+            }
+        }
+
+        items(users, key = { it.id }) { u ->
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(WebColors.Panel)
+                    .border(1.dp, WebColors.Line, RoundedCornerShape(9.dp))
+                    .clickable { onPick(u) }
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        u.username,
+                        color = WebColors.Text,
+                        fontSize = 15.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (u.isAdmin) Badge(t("админ", "admin"), WebColors.AccentText, WebColors.AccentSoft)
+                    if (u.disabled) {
+                        Spacer(Modifier.width(4.dp))
+                        Badge(t("заблокирован", "blocked"), WebColors.Bad, WebColors.Panel2)
+                    }
+                    if (u.albumsOnly) {
+                        Spacer(Modifier.width(4.dp))
+                        Badge(t("только альбомы", "albums only"), WebColors.Muted, WebColors.Panel2)
+                    }
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    buildString {
+                        if (u.createdText.isNotEmpty()) append(t("создан ", "created ") + u.createdText)
+                        if (u.roots.isNotEmpty()) {
+                            if (isNotEmpty()) append(" · ")
+                            append(t("каталогов: ${u.roots.size}", "roots: ${u.roots.size}"))
+                        }
+                    },
+                    color = WebColors.Muted,
+                    fontSize = 11.5.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Badge(text: String, color: Color, bg: Color) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(5.dp))
+            .background(bg)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    ) {
+        Text(text, color = color, fontSize = 10.sp)
+    }
+}
+
+/**
+ * Редактор учётки: пароль, флаги, каталоги, альбомы. Сохраняем всё разом —
+ * на телефоне одна кнопка понятнее четырёх («флаги», «каталоги», «альбомы»…).
+ */
+@Composable
+private fun UserEditor(
+    user: AdminUser,
+    isNew: Boolean,
+    allRoots: List<String>,
+    albums: List<VAlbum>,
+    repo: GalleryRepository,
+    onDone: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+
+    var name by remember { mutableStateOf(if (isNew) "" else user.username) }
+    var password by remember { mutableStateOf("") }
+    var passVisible by remember { mutableStateOf(false) }
+    var isAdmin by remember { mutableStateOf(user.isAdmin) }
+    var disabled by remember { mutableStateOf(user.disabled) }
+    var albumsOnly by remember { mutableStateOf(user.albumsOnly) }
+    var chosenRoots by remember { mutableStateOf(user.roots.toSet()) }
+    var chosenAlbums by remember { mutableStateOf(albums.filter { user.id in it.userIds }.map { it.id }.toSet()) }
+
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    fun save() {
+        if (busy) return
+        error = null
+        if (isNew && name.trim().length < 2) {
+            error = t("Имя: минимум 2 символа", "Name: at least 2 characters")
+            return
+        }
+        if (isNew && password.length < 6) {
+            error = t("Пароль: минимум 6 символов", "Password: at least 6 characters")
+            return
+        }
+        scope.launch {
+            busy = true
+            val req = if (isNew) {
+                AdminUserRequest(
+                    action = "create",
+                    username = name.trim(),
+                    password = password,
+                    isAdmin = isAdmin,
+                    albumsOnly = if (isAdmin) false else albumsOnly,
+                    roots = chosenRoots.toList()
+                )
+            } else {
+                AdminUserRequest(
+                    action = "update",
+                    id = user.id,
+                    password = password.ifBlank { null },
+                    isAdmin = isAdmin,
+                    disabled = disabled,
+                    albumsOnly = if (isAdmin) false else albumsOnly,
+                    roots = chosenRoots.toList()
+                )
+            }
+            val (data, err) = repo.adminUser(req)
+            if (data == null) {
+                busy = false
+                error = err
+                return@launch
+            }
+            // доступы к альбомам — отдельными запросами, только изменённые
+            val uid = if (isNew) {
+                data.users.firstOrNull { it.username == name.trim() }?.id ?: 0L
+            } else user.id
+            if (uid > 0) {
+                albums.forEach { a ->
+                    val want = a.id in chosenAlbums
+                    val had = if (isNew) false else user.id in a.userIds
+                    if (want != had) repo.setAlbumAccess(a.id, uid, want)
+                }
+            }
+            busy = false
+            onDone(
+                if (isNew) t("Пользователь создан", "User created")
+                else t("Сохранено", "Saved")
+            )
+        }
+    }
+
+    fun remove() {
+        if (busy) return
+        scope.launch {
+            busy = true
+            val (data, err) = repo.adminUser(AdminUserRequest(action = "delete", id = user.id))
+            busy = false
+            confirmDelete = false
+            if (data == null) error = err else onDone(t("Пользователь удалён", "User deleted"))
+        }
+    }
+
+    fun logoutAll() {
+        if (busy) return
+        scope.launch {
+            busy = true
+            val (data, err) = repo.adminUser(AdminUserRequest(action = "logout_all", id = user.id))
+            busy = false
+            error = err
+            if (data != null) error = t("Все сессии закрыты", "All sessions closed")
+        }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 4.dp)
+    ) {
+        if (isNew) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text(t("Имя пользователя", "Username")) },
+                singleLine = true,
+                enabled = !busy,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(8.dp))
+        } else {
+            Text(
+                t("создан ${user.createdText}", "created ${user.createdText}"),
+                color = WebColors.Muted,
+                fontSize = 12.sp
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = {
+                Text(
+                    if (isNew) t("Пароль", "Password")
+                    else t("Новый пароль (пусто — не менять)", "New password (blank — keep)")
+                )
+            },
+            singleLine = true,
+            enabled = !busy,
+            visualTransformation = if (passVisible) VisualTransformation.None
+            else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done
+            ),
+            trailingIcon = {
+                Text(
+                    if (passVisible) t("скрыть", "hide") else t("показать", "show"),
+                    color = WebColors.Muted,
+                    fontSize = 11.sp,
+                    modifier = Modifier
+                        .clickable { passVisible = !passVisible }
+                        .padding(6.dp)
+                )
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(Modifier.height(10.dp))
+        SectionLabel(t("Права", "Permissions"))
+        CheckRow(t("Администратор", "Administrator"), isAdmin, !busy) { isAdmin = it }
+        CheckRow(t("Заблокирован", "Blocked"), disabled, !busy) { disabled = it }
+        CheckRow(
+            t("Только альбомы", "Albums only"),
+            albumsOnly,
+            !busy && !isAdmin,
+            hint = if (isAdmin) t("Администратор видит всё", "Administrators see everything") else null
+        ) { albumsOnly = it }
+
+        Spacer(Modifier.height(10.dp))
+        SectionLabel(t("Доступные каталоги", "Visible folders"))
+        if (allRoots.isEmpty()) {
+            Text(t("Корни не найдены", "No roots found"), color = WebColors.Muted, fontSize = 12.sp)
+        } else {
+            allRoots.forEach { path ->
+                CheckRow(rootTitle(path), path in chosenRoots, !busy, hint = path, small = true) { on ->
+                    chosenRoots = if (on) chosenRoots + path else chosenRoots - path
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        SectionLabel(t("Доступные альбомы", "Visible albums"))
+        if (albums.isEmpty()) {
+            Text(
+                t(
+                    "Альбомов нет — создайте их в галерее",
+                    "No albums — create them in the gallery"
+                ),
+                color = WebColors.Muted,
+                fontSize = 12.sp
+            )
+        } else {
+            albums.forEach { a ->
+                CheckRow(
+                    a.displayName + if (a.count > 0) " · ${a.count}" else "",
+                    a.id in chosenAlbums,
+                    !busy
+                ) { on ->
+                    chosenAlbums = if (on) chosenAlbums + a.id else chosenAlbums - a.id
+                }
+            }
+        }
+
+        error?.let { e ->
+            Spacer(Modifier.height(8.dp))
+            Text(e, color = if (e.contains(t("сессии", "sessions"))) WebColors.Muted else WebColors.Bad, fontSize = 12.5.sp)
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(9.dp))
+                .background(WebColors.Accent)
+                .clickable(enabled = !busy) { save() }
+                .padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (busy) {
+                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+            } else {
+                Text(
+                    if (isNew) t("Создать", "Create") else t("Сохранить", "Save"),
+                    color = Color.White,
+                    fontSize = 14.sp
+                )
+            }
+        }
+
+        if (!isNew) {
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth()) {
+                TextButton(onClick = { logoutAll() }, enabled = !busy) {
+                    Text(t("Разлогинить везде", "Sign out everywhere"), fontSize = 13.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { confirmDelete = true }, enabled = !busy) {
+                    Text(t("Удалить", "Delete"), color = WebColors.Bad, fontSize = 13.sp)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(30.dp))
+        Box(Modifier.navigationBarsPadding())
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) confirmDelete = false },
+            title = { Text(t("Удалить пользователя?", "Delete the user?")) },
+            text = {
+                Text(
+                    t(
+                        "«${user.username}» больше не сможет войти. Его альбомы останутся.",
+                        "“${user.username}” will no longer be able to sign in. Albums stay."
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { remove() }, enabled = !busy) {
+                    Text(t("Удалить", "Delete"), color = WebColors.Bad)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }, enabled = !busy) {
+                    Text(t("Отмена", "Cancel"))
+                }
+            }
+        )
+    }
+}
+
+/** Последний сегмент пути: «/photos/public» → «public», остальное — подсказкой. */
+private fun rootTitle(path: String): String =
+    path.trimEnd('/').substringAfterLast('/').ifBlank { path }
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(text, fontSize = 12.sp, color = WebColors.Muted)
+}
+
+/** Строка с чекбоксом; hint — вторая строка мелким серым. */
+@Composable
+private fun CheckRow(
+    title: String,
+    checked: Boolean,
+    enabled: Boolean,
+    hint: String? = null,
+    small: Boolean = false,
+    onCheck: (Boolean) -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled) { onCheck(!checked) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = { onCheck(it) },
+            enabled = enabled
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                fontSize = if (small) 12.5.sp else 14.sp,
+                color = if (enabled) WebColors.Text else WebColors.Muted
+            )
+            hint?.let { Text(it, fontSize = 11.sp, color = WebColors.Muted) }
+        }
+    }
+}
+
+/**
+ * Гаечный ключ для входа в админку. Рисуем сами: в базовом наборе иконок
+ * Material «Build» нет, а тянуть material-icons-extended ради одной иконки
+ * в сборку нельзя (уже так делали с сердечком).
+ */
+@Composable
+fun WrenchIcon(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val k = size.width / 24f
+        val st = Stroke(width = 2f * k, cap = StrokeCap.Round)
+        // рукоятка: наискось из левого нижнего угла к головке
+        drawLine(
+            tint,
+            Offset(4.5f * k, 19.5f * k),
+            Offset(13.5f * k, 10.5f * k),
+            strokeWidth = 2.2f * k,
+            cap = StrokeCap.Round
+        )
+        // головка: разомкнутое кольцо, прорезь смотрит вправо-вверх
+        drawArc(
+            color = tint,
+            startAngle = 35f,
+            sweepAngle = 290f,
+            useCenter = false,
+            topLeft = Offset(11f * k, 2.5f * k),
+            size = androidx.compose.ui.geometry.Size(10.5f * k, 10.5f * k),
+            style = st
+        )
+    }
+}

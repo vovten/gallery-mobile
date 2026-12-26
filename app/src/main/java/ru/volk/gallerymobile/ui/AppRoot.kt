@@ -103,7 +103,7 @@ import ru.volk.gallerymobile.data.VAlbum
 import ru.volk.gallerymobile.data.ShareResponse
 import ru.volk.gallerymobile.data.YearEntry
 
-internal enum class Tab { PHOTOS, SETTINGS }
+internal enum class Tab { PHOTOS, SETTINGS, ADMIN }
 
 /** Высота окна папок: три строки, дальше своя прокрутка. */
 private val FOLDER_PANEL_MAX = 118.dp
@@ -164,8 +164,8 @@ fun AppRoot(viewModel: GalleryViewModel) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        // системная «назад» из настроек — в галерею
-        BackHandler(enabled = tab == Tab.SETTINGS) { tab = Tab.PHOTOS }
+        // системная «назад» из настроек и админки — в галерею
+        BackHandler(enabled = tab != Tab.PHOTOS) { tab = Tab.PHOTOS }
 
         // нижней панели больше нет: навигация целиком в тулбаре
         when {
@@ -204,7 +204,13 @@ fun AppRoot(viewModel: GalleryViewModel) {
                     if (searchText.isNotEmpty()) searchText = ""
                     foldersOpen = false
                 },
-                onSettings = { tab = Tab.SETTINGS }
+                onSettings = { tab = Tab.SETTINGS },
+                onAdmin = { tab = Tab.ADMIN }
+            )
+
+            tab == Tab.ADMIN -> AdminScreen(
+                onBack = { tab = Tab.PHOTOS },
+                onChanged = { /* список учёток живёт внутри экрана */ }
             )
 
             else -> SettingsScreen(
@@ -284,7 +290,8 @@ private fun PhotosTab(
     foldersOpen: Boolean,
     onToggleFolders: () -> Unit,
     onHome: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    onAdmin: () -> Unit
 ) {
     val gridState = rememberLazyGridState()
     val context = LocalContext.current
@@ -512,6 +519,16 @@ private fun PhotosTab(
                 Spacer(Modifier.width(14.dp))
                 FoldersToggle(open = foldersOpen, onClick = onToggleFolders)
                 Spacer(Modifier.weight(1f))
+                // гаечный ключ — только админу: список учёток и доступов
+                if (viewModel.isAdmin) {
+                    WrenchIcon(
+                        tint = WebColors.Muted,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clickable { onAdmin() }
+                    )
+                    Spacer(Modifier.width(14.dp))
+                }
                 Icon(
                     Icons.Filled.Settings,
                     contentDescription = t("Настройки", "Settings"),

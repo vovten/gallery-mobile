@@ -430,6 +430,62 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /** Выдать/отозвать доступ к альбому. null — успех, иначе текст ошибки. */
+    suspend fun setAlbumAccess(albumId: Long, userId: Long, on: Boolean): String? {
+        ensureAuth()?.let { return it }
+        return try {
+            val r = api.albumAccess(AlbumAccessRequest(albumId, userId, on))
+            if (r.ok) null else (r.error ?: t("Сервер не подтвердил", "The server did not confirm"))
+        } catch (e: HttpException) {
+            albumError(e)
+        } catch (e: IOException) {
+            t("Нет связи с сервером", "No connection to the server")
+        } catch (e: Exception) {
+            t("Не удалось изменить доступ: ", "Could not change access: ") +
+                (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /** Учётные записи для админского раздела: (данные, ошибка). */
+    suspend fun adminUsers(): Pair<AdminUsersResponse?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            api.adminUsers() to null
+        } catch (e: HttpException) {
+            null to adminError(e)
+        } catch (e: IOException) {
+            null to t("Нет связи с сервером", "No connection to the server")
+        } catch (e: Exception) {
+            null to (t("Не удалось получить список: ", "Could not load the list: ") +
+                (e.message ?: e.javaClass.simpleName))
+        }
+    }
+
+    /** Создать/изменить/удалить учётку. Возвращает обновлённый список. */
+    suspend fun adminUser(req: AdminUserRequest): Pair<AdminUsersResponse?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            api.adminUser(req) to null
+        } catch (e: HttpException) {
+            null to adminError(e)
+        } catch (e: IOException) {
+            null to t("Нет связи с сервером", "No connection to the server")
+        } catch (e: Exception) {
+            null to (t("Не удалось сохранить: ", "Could not save: ") +
+                (e.message ?: e.javaClass.simpleName))
+        }
+    }
+
+    private fun adminError(e: HttpException): String = when (e.code()) {
+        401 -> {
+            dropAuth()
+            t("Сессия истекла — войдите заново", "The session expired — sign in again")
+        }
+        403 -> t("Нужны права администратора", "Administrator rights required")
+        400 -> serverErrorText(e) ?: t("Сервер не принял запрос", "The server rejected the request")
+        else -> serverErrorText(e) ?: msgServerError(e.code())
+    }
+
     /** Одинаковые ошибки всех альбомных запросов: 401/403/404 и текст сервера. */
     private fun albumError(e: HttpException): String = when (e.code()) {
         401 -> {
