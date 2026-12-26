@@ -326,7 +326,11 @@ private fun PhotosTab(
                 )
                 Spacer(Modifier.width(14.dp))
                 // порядок как просил Вова: домик → воронка → полоски → папки
-                KindMenu(current = state.kind, onPick = { viewModel.setKind(it) })
+                KindMenu(
+                    current = state.kind,
+                    isAdmin = viewModel.isAdmin,
+                    onPick = { viewModel.setKind(it) }
+                )
                 Spacer(Modifier.width(14.dp))
                 SortMenu(
                     current = state.sort,
@@ -668,14 +672,16 @@ private fun CrumbSep(s: String) {
  * иконка в тулбаре + выпадающее меню. Акцентная, когда выбран не «Всё».
  */
 @Composable
-private fun KindMenu(current: String, onPick: (String) -> Unit) {
+private fun KindMenu(current: String, isAdmin: Boolean, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val options = listOf(
-        "" to t("Всё", "All"),
-        "photo" to t("Фото", "Photos"),
-        "video" to t("Видео", "Videos"),
-        "fav" to t("Избранное", "Favorites")
-    )
+    val options = buildList {
+        add("" to t("Всё", "All"))
+        add("photo" to t("Фото", "Photos"))
+        add("video" to t("Видео", "Videos"))
+        add("fav" to t("Избранное", "Favorites"))
+        // скрытое видит и возвращает только админ
+        if (isAdmin) add("hidden" to t("Скрытые", "Hidden"))
+    }
     Box {
         Icon(
             painterResource(R.drawable.ic_filter),
@@ -1102,6 +1108,18 @@ private fun PhotoTile(photo: Photo, onClick: () -> Unit) {
                     .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
+        }
+        // скрытый файл помечаем перечёркнутым глазиком — плитка уже приглушена,
+        // но по одному тону не понять, почему
+        if (photo.hidden) {
+            Box(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(5.dp)
+                    .size(14.dp)
+            ) {
+                HiddenEyeIcon(hidden = true, outline = true, modifier = Modifier.fillMaxSize())
+            }
         }
         // избранное: только сердечко без плашки — тень даёт контраст на светлых кадрах,
         // но не закрывает само фото серым прямоугольником

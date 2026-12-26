@@ -24,7 +24,10 @@ data class UiState(
     val total: Int = 0,
     val query: String = "",
     val sort: String = "taken_desc",
-    /** "" — всё, "photo" — только снимки, "video" — только видео, "fav" — избранное. */
+    /**
+     * "" — всё, "photo" — только снимки, "video" — только видео,
+     * "fav" — избранное, "hidden" — скрытые (только у админа).
+     */
     val kind: String = "",
     val dir: String = "",
     val year: Int? = null,
@@ -165,6 +168,10 @@ class GalleryViewModel : ViewModel() {
     private val favParam: Boolean?
         get() = if (state.kind == "fav") true else null
 
+    /** Скрытые — тоже не kind, а отдельный флаг: там и фото, и видео. */
+    private val hiddenParam: Boolean?
+        get() = if (state.kind == "hidden") true else null
+
     private suspend fun loadPage(r: GalleryRepository, offset: Int) =
         if (state.query.isNotEmpty()) {
             r.search(
@@ -175,7 +182,8 @@ class GalleryViewModel : ViewModel() {
                 year = state.year,
                 month = state.month,
                 kind = kindParam,
-                fav = favParam
+                fav = favParam,
+                hidden = hiddenParam
             )
         } else {
             r.loadPhotos(
@@ -186,7 +194,8 @@ class GalleryViewModel : ViewModel() {
                 year = state.year,
                 month = state.month,
                 kind = kindParam,
-                fav = favParam
+                fav = favParam,
+                hidden = hiddenParam
             )
         }
 
@@ -313,14 +322,20 @@ class GalleryViewModel : ViewModel() {
                     dir = state.dir.ifBlank { null },
                     q = state.query.ifBlank { null },
                     kind = kindParam,
-                    fav = favParam
+                    fav = favParam,
+                    hidden = hiddenParam
                 )
             }
             // сервер строит таймлайн по имени файла; для смыслового запроса он бывает пуст —
             // тогда показываем общий список лет, чтобы дату всё равно можно было выбрать
             if (tl.isEmpty() && state.query.isNotBlank()) {
                 tl = withContext(Dispatchers.IO) {
-                    r.timeline(dir = state.dir.ifBlank { null }, kind = kindParam, fav = favParam)
+                    r.timeline(
+                        dir = state.dir.ifBlank { null },
+                        kind = kindParam,
+                        fav = favParam,
+                        hidden = hiddenParam
+                    )
                 }
             }
             // как в вебе: список папок — это дети текущей папки (`?parent=`)
@@ -380,6 +395,8 @@ class GalleryViewModel : ViewModel() {
         state = state.copy(photos = state.photos.map {
             if (it.id == id) it.copy(hidden = on) else it
         })
+        // в списке «Скрытые» возвращённый файл сразу исчезает — как в «Избранном»
+        if (state.kind == "hidden" && !on) forget(id)
     }
 
     /** Проставить флаг избранного во всех местах, где лежит этот файл. */

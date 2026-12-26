@@ -882,24 +882,42 @@ private fun HeartIcon(filled: Boolean, modifier: Modifier = Modifier) {
  * Как в настройках, рисуем Canvas'ом: extended-иконки тянуть в сборку незачем.
  */
 @Composable
-private fun HiddenEyeIcon(hidden: Boolean, modifier: Modifier = Modifier) {
+internal fun HiddenEyeIcon(
+    hidden: Boolean,
+    modifier: Modifier = Modifier,
+    /**
+     * Тёмная обводка под белым штрихом. Нужна на плитке: там под иконкой
+     * может быть светлое небо или снег, и белое на белом пропадает.
+     */
+    outline: Boolean = false
+) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val stroke = Stroke(width = w * 0.09f, cap = StrokeCap.Round)
         val eye = Path().apply {
             moveTo(w * 0.08f, h * 0.50f)
             cubicTo(w * 0.30f, h * 0.20f, w * 0.70f, h * 0.20f, w * 0.92f, h * 0.50f)
             cubicTo(w * 0.70f, h * 0.80f, w * 0.30f, h * 0.80f, w * 0.08f, h * 0.50f)
             close()
         }
-        drawPath(eye, Color.White, style = stroke)
+        val start = Offset(w * 0.10f, h * 0.10f)
+        val end = Offset(w * 0.90f, h * 0.90f)
+        if (outline) {
+            val halo = Color.Black.copy(alpha = 0.55f)
+            drawPath(eye, halo, style = Stroke(width = w * 0.30f, cap = StrokeCap.Round))
+            if (hidden) {
+                drawLine(halo, start, end, strokeWidth = w * 0.30f, cap = StrokeCap.Round)
+            } else {
+                drawCircle(halo, radius = w * 0.24f, center = Offset(w * 0.5f, h * 0.5f))
+            }
+        }
+        drawPath(eye, Color.White, style = Stroke(width = w * 0.09f, cap = StrokeCap.Round))
         if (hidden) {
             // зачёркнутый глаз — «файл скрыт»
             drawLine(
                 color = Color.White,
-                start = Offset(w * 0.10f, h * 0.10f),
-                end = Offset(w * 0.90f, h * 0.90f),
+                start = start,
+                end = end,
                 strokeWidth = w * 0.10f,
                 cap = StrokeCap.Round
             )

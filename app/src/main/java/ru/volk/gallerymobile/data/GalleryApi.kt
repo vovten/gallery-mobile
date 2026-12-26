@@ -37,7 +37,9 @@ interface GalleryApi {
         @Query("month") month: Int? = null,
         @Query("kind") kind: String? = null,
         /** true — только избранное (иначе параметр не уходит вовсе) */
-        @Query("fav") fav: Boolean? = null
+        @Query("fav") fav: Boolean? = null,
+        /** true — только скрытые (админский список «спрятанного») */
+        @Query("hidden") hidden: Boolean? = null
     ): PhotoPage
 
     @GET("api/photos/{id}")
@@ -53,7 +55,8 @@ interface GalleryApi {
         @Query("year") year: Int? = null,
         @Query("month") month: Int? = null,
         @Query("kind") kind: String? = null,
-        @Query("fav") fav: Boolean? = null
+        @Query("fav") fav: Boolean? = null,
+        @Query("hidden") hidden: Boolean? = null
     ): PhotoPage
 
     @GET("api/folders")
@@ -64,7 +67,8 @@ interface GalleryApi {
         @Query("dir") dir: String? = null,
         @Query("q") q: String? = null,
         @Query("kind") kind: String? = null,
-        @Query("fav") fav: Boolean? = null
+        @Query("fav") fav: Boolean? = null,
+        @Query("hidden") hidden: Boolean? = null
     ): Timeline
 
     /** Альбомы = папки верхнего уровня. */
