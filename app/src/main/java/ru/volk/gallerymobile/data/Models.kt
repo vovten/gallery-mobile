@@ -387,6 +387,12 @@ data class AdminUsersResponse(
     @SerializedName("all_roots") val allRoots: List<String> = emptyList()
 )
 
+/** Ответ /api/admin/tree: подпапки указанной папки (или корней, если пусто). */
+data class AdminTreeResponse(
+    @SerializedName("parent") val parent: String = "",
+    @SerializedName("folders") val folders: List<String> = emptyList()
+)
+
 /**
  * Один запрос на все действия с учётками: create / update / delete / logout_all.
  * Пустые (null) поля Gson не отправляет — сервер меняет только присланное.

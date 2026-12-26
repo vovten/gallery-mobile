@@ -107,6 +107,10 @@ interface GalleryApi {
     @POST("api/admin/users")
     suspend fun adminUser(@Body body: AdminUserRequest): AdminUsersResponse
 
+    /** Подпапки для дерева доступов; parent="" — сами корни. */
+    @GET("api/admin/tree")
+    suspend fun adminTree(@Query("parent") parent: String = ""): AdminTreeResponse
+
     /** Публичная ссылка на фото (живёт ~30 дней, работает без входа). */
     @POST("api/share")
     suspend fun share(@Body body: ShareRequest): ShareResponse

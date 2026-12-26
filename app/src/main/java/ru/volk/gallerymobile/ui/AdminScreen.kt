@@ -334,7 +334,7 @@ private fun UserEditor(
                     password = password,
                     isAdmin = isAdmin,
                     albumsOnly = if (isAdmin) false else albumsOnly,
-                    roots = chosenRoots.toList()
+                    roots = topRoots(chosenRoots)
                 )
             } else {
                 AdminUserRequest(
@@ -344,7 +344,7 @@ private fun UserEditor(
                     isAdmin = isAdmin,
                     disabled = disabled,
                     albumsOnly = if (isAdmin) false else albumsOnly,
-                    roots = chosenRoots.toList()
+                    roots = topRoots(chosenRoots)
                 )
             }
             val (data, err) = repo.adminUser(req)
@@ -463,14 +463,23 @@ private fun UserEditor(
 
         Spacer(Modifier.height(10.dp))
         SectionLabel(t("Доступные каталоги", "Visible folders"))
+        Text(
+            t(
+                "Можно отметить отдельные папки; выбранная папка открывает и все её подпапки.",
+                "Individual folders can be ticked; a ticked folder includes all its subfolders."
+            ),
+            color = WebColors.Muted,
+            fontSize = 11.sp
+        )
         if (allRoots.isEmpty()) {
             Text(t("Корни не найдены", "No roots found"), color = WebColors.Muted, fontSize = 12.sp)
         } else {
-            allRoots.forEach { path ->
-                CheckRow(rootTitle(path), path in chosenRoots, !busy, hint = path, small = true) { on ->
-                    chosenRoots = if (on) chosenRoots + path else chosenRoots - path
-                }
-            }
+            RootsTree(
+                repo = repo,
+                allRoots = allRoots,
+                initial = chosenRoots,
+                enabled = !busy
+            ) { chosenRoots = it }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -568,6 +577,200 @@ private fun UserEditor(
 /** Последний сегмент пути: «/photos/public» → «public», остальное — подсказкой. */
 private fun rootTitle(path: String): String =
     path.trimEnd('/').substringAfterLast('/').ifBlank { path }
+
+/**
+ * Оставить только верхние пути: если отмечено и «/photos/public», и «/photos/public/2026»,
+ * хранить надо только родителя — потомок уже входит в него (так же делает веб).
+ */
+private fun topRoots(checked: Set<String>): List<String> =
+    checked.filter { p -> checked.none { q -> q != p && p.startsWith("$q/") } }.sorted()
+
+/** Ближайший отмеченный предок пути — или null. */
+private fun coveredBy(path: String, checked: Set<String>): String? {
+    var i = path.lastIndexOf('/')
+    while (i > 0) {
+        val p = path.substring(0, i)
+        if (p in checked) return p
+        i = p.lastIndexOf('/')
+    }
+    return null
+}
+
+/**
+ * Дерево каталогов с галочками — как в веб-админке (`/api/admin/tree`).
+ * Подпапки грузятся по требованию, при раскрытии: дерево бывает большим,
+ * а тащить всё сразу на телефон незачем.
+ */
+@Composable
+private fun RootsTree(
+    repo: GalleryRepository,
+    allRoots: List<String>,
+    initial: Set<String>,
+    enabled: Boolean,
+    onChange: (Set<String>) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var checked by remember { mutableStateOf(initial) }
+    var expanded by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var children by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+
+    fun toggleExpand(path: String) {
+        if (path in expanded) {
+            expanded = expanded - path
+            return
+        }
+        expanded = expanded + path
+        // дети кэшируются: повторное раскрытие без запроса
+        if (children[path] == null) scope.launch {
+            val list = repo.adminTree(path)
+            children = children + (path to list)
+        }
+    }
+
+    fun toggleCheck(path: String, on: Boolean) {
+        val next = if (on) checked + path else checked - path
+        checked = next
+        onChange(next)
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ToolChip(t("✓ Всё", "✓ All"), enabled) {
+                val all = allRoots.toSet()
+                checked = all
+                onChange(all)
+            }
+            Spacer(Modifier.width(6.dp))
+            ToolChip(t("✕ Ничего", "✕ None"), enabled) {
+                checked = emptySet()
+                onChange(emptySet())
+            }
+            Spacer(Modifier.weight(1f))
+            val n = topRoots(checked).size
+            Text(
+                when {
+                    n == 0 -> t("доступа нет", "no access")
+                    else -> t("выбрано: $n", "selected: $n")
+                },
+                color = WebColors.Muted,
+                fontSize = 11.sp
+            )
+        }
+
+        allRoots.forEach { root ->
+            RootNode(
+                path = root,
+                level = 0,
+                checked = checked,
+                expanded = expanded,
+                children = children,
+                enabled = enabled,
+                onToggleExpand = { toggleExpand(it) },
+                onToggleCheck = { p, on -> toggleCheck(p, on) }
+            )
+        }
+    }
+}
+
+/** Одна строка дерева: стрелка, галочка, имя, полный путь. */
+@Composable
+private fun RootNode(
+    path: String,
+    level: Int,
+    checked: Set<String>,
+    expanded: Set<String>,
+    children: Map<String, List<String>>,
+    enabled: Boolean,
+    onToggleExpand: (String) -> Unit,
+    onToggleCheck: (String, Boolean) -> Unit
+) {
+    val isOpen = path in expanded
+    val covered = coveredBy(path, checked)
+    val isChecked = path in checked || covered != null
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = (level * 14).dp)
+            .clip(RoundedCornerShape(7.dp))
+            .clickable(enabled = enabled && covered == null) { onToggleCheck(path, !isChecked) },
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            if (isOpen) "▾" else "▸",
+            color = WebColors.Muted,
+            fontSize = 13.sp,
+            modifier = Modifier
+                .clickable { onToggleExpand(path) }
+                .padding(horizontal = 4.dp, vertical = 6.dp)
+        )
+        Checkbox(
+            checked = isChecked,
+            onCheckedChange = { onToggleCheck(path, it) },
+            enabled = enabled && covered == null
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                rootTitle(path),
+                fontSize = 13.sp,
+                color = when {
+                    covered != null -> WebColors.Muted
+                    else -> WebColors.Text
+                }
+            )
+            if (level == 0) {
+                Text(path, fontSize = 10.sp, color = WebColors.Muted)
+            }
+        }
+    }
+
+    if (isOpen) {
+        val kids = children[path]
+        if (kids.isNullOrEmpty()) {
+            Text(
+                t("пусто", "empty"),
+                color = WebColors.Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(start = ((level + 1) * 14 + 26).dp, top = 2.dp, bottom = 2.dp)
+            )
+        } else {
+            kids.forEach { child ->
+                RootNode(
+                    path = child,
+                    level = level + 1,
+                    checked = checked,
+                    expanded = expanded,
+                    children = children,
+                    enabled = enabled,
+                    onToggleExpand = onToggleExpand,
+                    onToggleCheck = onToggleCheck
+                )
+            }
+        }
+    }
+}
+
+/** Мелкая кнопка-чип в строке инструментов дерева. */
+@Composable
+private fun ToolChip(text: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(WebColors.Panel2)
+            .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 9.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text,
+            color = if (enabled) WebColors.Accent else WebColors.Muted,
+            fontSize = 11.sp
+        )
+    }
+}
 
 @Composable
 private fun SectionLabel(text: String) {

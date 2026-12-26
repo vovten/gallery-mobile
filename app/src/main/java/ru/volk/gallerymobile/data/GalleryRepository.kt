@@ -476,6 +476,16 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /** Подпапки для дерева доступов. Ошибку гасим: пустой список = «дальше пусто». */
+    suspend fun adminTree(parent: String): List<String> {
+        if (ensureAuth() != null) return emptyList()
+        return try {
+            api.adminTree(parent).folders
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
     private fun adminError(e: HttpException): String = when (e.code()) {
         401 -> {
             dropAuth()
