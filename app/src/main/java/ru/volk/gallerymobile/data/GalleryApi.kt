@@ -143,7 +143,8 @@ interface GalleryApi {
         @Query("limit") limit: Int = 120,
         @Query("offset") offset: Int = 0,
         @Query("min_size") minSize: Int = 3,
-        @Query("named") named: String? = null
+        @Query("named") named: String? = null,
+        @Query("q") q: String? = null
     ): FacesResponse
 
     /** Имя кластера; несколько имён — через запятую (это псевдонимы). */

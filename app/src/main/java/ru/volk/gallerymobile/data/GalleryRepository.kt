@@ -544,7 +544,8 @@ class GalleryRepository(private val context: Context) {
         minSize: Int,
         unnamedOnly: Boolean,
         offset: Int,
-        limit: Int = 60
+        limit: Int = 60,
+        q: String? = null
     ): Pair<FacesResponse?, String?> {
         ensureAuth()?.let { return null to it }
         return try {
@@ -552,7 +553,8 @@ class GalleryRepository(private val context: Context) {
                 limit = limit,
                 offset = offset,
                 minSize = minSize,
-                named = if (unnamedOnly) "no" else null
+                named = if (unnamedOnly) "no" else null,
+                q = q?.trim()?.takeIf { it.isNotEmpty() }
             ) to null
         } catch (e: Exception) {
             null to adminFailure(e, t("Не удалось получить людей: ", "Could not load people: "))

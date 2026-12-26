@@ -739,14 +739,20 @@ private fun RootNode(
             .clickable(enabled = enabled && covered == null) { onToggleCheck(path, !isChecked) },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            if (isOpen) "▾" else "▸",
-            color = WebColors.Muted,
-            fontSize = 13.sp,
-            modifier = Modifier
-                .clickable { onToggleExpand(path) }
-                .padding(horizontal = 4.dp, vertical = 6.dp)
-        )
+        // треугольник крупнее и с площадкой 36dp: в мелкий было трудно попасть пальцем
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { onToggleExpand(path) },
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                if (isOpen) "\u25BE" else "\u25B8",
+                color = if (isOpen) WebColors.Accent else WebColors.Muted,
+                fontSize = 19.sp
+            )
+        }
         Checkbox(
             checked = isChecked,
             onCheckedChange = { onToggleCheck(path, it) },

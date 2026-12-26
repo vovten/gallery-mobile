@@ -556,6 +556,9 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     var unnamed by remember { mutableStateOf(0) }
     var minSize by remember { mutableStateOf("3") }
     var unnamedOnly by remember { mutableStateOf(false) }
+    // поиск по имени и псевдонимам — на сервере, иначе ищем только в загруженной странице
+    var nameQuery by remember { mutableStateOf("") }
+    var queryApplied by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var key by remember { mutableStateOf(0) }
@@ -566,7 +569,8 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
         val (d, err) = repo.adminFaces(
             minSize = minSize.toIntOrNull() ?: 3,
             unnamedOnly = unnamedOnly,
-            offset = offset
+            offset = offset,
+            q = queryApplied
         )
         loading = false
         if (d == null) {
@@ -580,6 +584,18 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     }
 
     LaunchedEffect(key) { load(true) }
+
+    // Пауза после ввода: иначе на каждую букву летит запрос
+    LaunchedEffect(nameQuery) {
+        if (nameQuery.trim() == queryApplied.trim()) return@LaunchedEffect
+        kotlinx.coroutines.delay(350)
+        queryApplied = nameQuery.trim()
+    }
+
+    LaunchedEffect(queryApplied) {
+        if (nameQuery.trim() != queryApplied.trim()) return@LaunchedEffect
+        load(true)
+    }
 
     Column(Modifier.fillMaxSize()) {
         Text(
@@ -596,12 +612,20 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedTextField(
+                value = nameQuery,
+                onValueChange = { nameQuery = it },
+                singleLine = true,
+                label = { Text(t("Имя", "Name"), fontSize = 11.sp) },
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            OutlinedTextField(
                 value = minSize,
                 onValueChange = { v -> minSize = v.filter { it.isDigit() }.take(3) },
                 singleLine = true,
                 label = { Text(t("Мин. фото", "Min photos"), fontSize = 11.sp) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.width(110.dp)
+                modifier = Modifier.width(96.dp)
             )
             Spacer(Modifier.width(10.dp))
             Checkbox(checked = unnamedOnly, onCheckedChange = { unnamedOnly = it })

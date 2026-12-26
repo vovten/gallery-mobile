@@ -518,15 +518,22 @@ private fun PhotosTab(
                 Spacer(Modifier.width(14.dp))
                 FoldersToggle(open = foldersOpen, onClick = onToggleFolders)
                 Spacer(Modifier.weight(1f))
-                // гаечный ключ — только админу: список учёток и доступов
+                // гаечный ключ — только админу: список учёток и доступов.
+                // Сам значок мельче шестерёнки, зато площадка под палец — больше.
                 if (viewModel.isAdmin) {
-                    WrenchIcon(
-                        tint = WebColors.Muted,
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clickable { onAdmin() }
-                    )
-                    Spacer(Modifier.width(14.dp))
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onAdmin() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        WrenchIcon(
+                            tint = WebColors.Muted,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
                 }
                 Icon(
                     Icons.Filled.Settings,
