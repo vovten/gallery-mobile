@@ -169,10 +169,19 @@ fun ViewerScreen(
 
         // ---------- метаинформация сверху: название, альбом, параметры, похожесть
         if (showInfo && !videoPlaying) {
+            // На видео полоса метаданных забирает тапы себе. Иначе промах мимо
+            // глазика или корзины на пару пикселей попадал в слой «пуск/пауза»
+            // под ней: ролик вставал на паузу, а вместе с ним исчезала вся шапка.
+            val swallowTaps = if (current.isVideo) {
+                Modifier.pointerInput("meta") { detectTapGestures { } }
+            } else {
+                Modifier
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
+                    .then(swallowTaps)
                     .background(
                         Brush.verticalGradient(
                             listOf(
@@ -397,10 +406,18 @@ fun ViewerScreen(
         // отодвигаем от пары «сердечко + поделиться»: промахнуться по ней нельзя,
         // а удаление — единственное действие, которое не отменить одним тапом.
         if (!videoPlaying) {
+            // как и шапка: на видео нижняя полоса глушит тапы, чтобы промах
+            // мимо сердечка или «поделиться» не запускал воспроизведение
+            val swallowTaps = if (current.isVideo) {
+                Modifier.pointerInput("controls") { detectTapGestures { } }
+            } else {
+                Modifier
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
+                    .then(swallowTaps)
                     .background(
                         Brush.verticalGradient(
                             listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
@@ -773,6 +790,9 @@ private fun VideoPage(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    // полоса перемотки тоже не место для пуск/паузы: тап
+                    // в её поле должен либо перематывать, либо не делать ничего
+                    .pointerInput(photo.id) { detectTapGestures { } }
                     .padding(start = 14.dp, end = 14.dp, bottom = bottomPad)
             ) {
                 val total = lengthMs.coerceAtLeast(1L)
