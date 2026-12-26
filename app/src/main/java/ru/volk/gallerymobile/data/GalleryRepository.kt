@@ -486,6 +486,94 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    // ---- глобальные настройки, мусор, люди (только админ) -------------------
+
+    suspend fun adminSettings(): Pair<AdminSettings?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            api.adminSettings() to null
+        } catch (e: Exception) {
+            null to adminFailure(e, t("Не удалось получить настройки: ", "Could not load settings: "))
+        }
+    }
+
+    suspend fun saveSettings(req: AdminSettingsRequest): Pair<AdminSettings?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            api.saveSettings(req) to null
+        } catch (e: Exception) {
+            null to adminFailure(e, t("Не удалось сохранить: ", "Could not save: "))
+        }
+    }
+
+    suspend fun adminTrash(
+        view: String,
+        offset: Int,
+        q: String,
+        limit: Int = 60
+    ): Pair<TrashResponse?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            api.adminTrash(limit = limit, offset = offset, view = view, q = q.ifBlank { null }) to null
+        } catch (e: Exception) {
+            null to adminFailure(e, t("Не удалось получить мусор: ", "Could not load trash: "))
+        }
+    }
+
+    /** label: 1 — мусор, 0 — оставить, null — снять метку. */
+    suspend fun trashLabel(id: Long, label: Int?): Pair<TrashLabelResponse?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            api.trashLabel(TrashLabelRequest(id, label)) to null
+        } catch (e: Exception) {
+            null to adminFailure(e, t("Не удалось поставить метку: ", "Could not set the label: "))
+        }
+    }
+
+    suspend fun trashTrain(): Pair<TrashTrainResponse?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            api.trashTrain() to null
+        } catch (e: Exception) {
+            null to adminFailure(e, t("Ошибка обучения: ", "Training failed: "))
+        }
+    }
+
+    suspend fun adminFaces(
+        minSize: Int,
+        unnamedOnly: Boolean,
+        offset: Int,
+        limit: Int = 60
+    ): Pair<FacesResponse?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            api.adminFaces(
+                limit = limit,
+                offset = offset,
+                minSize = minSize,
+                named = if (unnamedOnly) "no" else null
+            ) to null
+        } catch (e: Exception) {
+            null to adminFailure(e, t("Не удалось получить людей: ", "Could not load people: "))
+        }
+    }
+
+    suspend fun faceName(id: Long, name: String): Pair<FaceNameResponse?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            api.faceName(FaceNameRequest(id, name)) to null
+        } catch (e: Exception) {
+            null to adminFailure(e, t("Не удалось сохранить имя: ", "Could not save the name: "))
+        }
+    }
+
+    /** Общая часть ошибок админских запросов: 401/403/400 и текст сервера. */
+    private fun adminFailure(e: Exception, prefix: String): String = when (e) {
+        is HttpException -> adminError(e)
+        is IOException -> t("Нет связи с сервером", "No connection to the server")
+        else -> prefix + (e.message ?: e.javaClass.simpleName)
+    }
+
     private fun adminError(e: HttpException): String = when (e.code()) {
         401 -> {
             dropAuth()

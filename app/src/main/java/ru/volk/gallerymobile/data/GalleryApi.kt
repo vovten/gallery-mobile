@@ -111,6 +111,43 @@ interface GalleryApi {
     @GET("api/admin/tree")
     suspend fun adminTree(@Query("parent") parent: String = ""): AdminTreeResponse
 
+    /** Глобальные настройки: задержка поиска, скрытие документов, порог мусора. */
+    @GET("api/admin/settings")
+    suspend fun adminSettings(): AdminSettings
+
+    @POST("api/admin/settings")
+    suspend fun saveSettings(@Body body: AdminSettingsRequest): AdminSettings
+
+    /** Сетка разметки мусора. view: all | marked | unmarked | hidden | visible. */
+    @GET("api/admin/trash")
+    suspend fun adminTrash(
+        @Query("limit") limit: Int = 120,
+        @Query("offset") offset: Int = 0,
+        @Query("view") view: String = "all",
+        @Query("q") q: String? = null
+    ): TrashResponse
+
+    /** Поставить/снять метку «мусор»/«оставить». */
+    @POST("api/admin/trash")
+    suspend fun trashLabel(@Body body: TrashLabelRequest): TrashLabelResponse
+
+    /** Пересчитать автооценки по ручным меткам. */
+    @POST("api/admin/trash/train")
+    suspend fun trashTrain(@Body body: Map<String, String> = emptyMap()): TrashTrainResponse
+
+    /** Кластеры лиц: named = "yes" | "no" | null (все). */
+    @GET("api/admin/faces")
+    suspend fun adminFaces(
+        @Query("limit") limit: Int = 120,
+        @Query("offset") offset: Int = 0,
+        @Query("min_size") minSize: Int = 3,
+        @Query("named") named: String? = null
+    ): FacesResponse
+
+    /** Имя кластера; несколько имён — через запятую (это псевдонимы). */
+    @POST("api/admin/faces/name")
+    suspend fun faceName(@Body body: FaceNameRequest): FaceNameResponse
+
     /** Публичная ссылка на фото (живёт ~30 дней, работает без входа). */
     @POST("api/share")
     suspend fun share(@Body body: ShareRequest): ShareResponse

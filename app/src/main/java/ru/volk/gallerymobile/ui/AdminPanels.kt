@@ -1,0 +1,816 @@
+package ru.volk.gallerymobile.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import coil.compose.AsyncImage
+import kotlinx.coroutines.launch
+import ru.volk.gallerymobile.data.AdminSettingsRequest
+import ru.volk.gallerymobile.data.FaceCluster
+import ru.volk.gallerymobile.data.GalleryRepository
+import ru.volk.gallerymobile.data.TrashCounts
+import ru.volk.gallerymobile.data.TrashPhoto
+import ru.volk.gallerymobile.data.ApiFactory
+
+/**
+ * Три панели админки, которые в вебе живут отдельными кнопками: «Настройки»,
+ * «Мусор и документы» и «Люди на фото». Смысл тот же, но под палец:
+ * те же ручки, только сетка и поля компактнее.
+ */
+
+/* ------------------------------------------------------------------ настройки */
+
+/** Глобальные ручки: задержка поиска и скрытие документов. Действуют на всех. */
+@Composable
+fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var delay by remember { mutableStateOf("") }
+    var min by remember { mutableStateOf(0) }
+    var max by remember { mutableStateOf(0) }
+    var hideDocs by remember { mutableStateOf(false) }
+    var hiddenCount by remember { mutableStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
+
+    suspend fun load() {
+        loading = true
+        val (d, err) = repo.adminSettings()
+        loading = false
+        if (d == null) {
+            error = err
+            return
+        }
+        error = null
+        delay = d.searchDelayMs.toString()
+        min = d.min
+        max = d.max
+        hideDocs = d.hideDocuments
+        hiddenCount = d.docsFlagged?.hidden ?: 0
+    }
+
+    LaunchedEffect(Unit) { load() }
+
+    if (loading) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = WebColors.Accent)
+        }
+        return
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        error?.let {
+            Text(it, color = WebColors.Bad, fontSize = 13.sp)
+            TextButton(onClick = { scope.launch { load() } }) { Text(t("Повторить", "Retry")) }
+            Spacer(Modifier.height(8.dp))
+        }
+
+        AdminPanelTitle(t("Поиск", "Search"))
+        Text(
+            t(
+                "Сколько ждать после последней буквы. Допустимо $min–$max мс. Действует на всех.",
+                "How long to wait after the last letter. Allowed $min–$max ms. Applies to everyone."
+            ),
+            color = WebColors.Muted,
+            fontSize = 11.sp
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = delay,
+                onValueChange = { v -> delay = v.filter { it.isDigit() }.take(5) },
+                singleLine = true,
+                label = { Text(t("Задержка, мс", "Delay, ms"), fontSize = 11.sp) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.width(140.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            AdminButton(t("Сохранить", "Save"), !busy) {
+                val v = delay.toIntOrNull()
+                if (v == null) {
+                    onMsg(t("Нужно число", "A number is required"))
+                    return@AdminButton
+                }
+                busy = true
+                scope.launch {
+                    val (d, err) = repo.saveSettings(AdminSettingsRequest(searchDelayMs = v))
+                    busy = false
+                    if (d == null) onMsg(err ?: t("Ошибка", "Error"))
+                    else {
+                        delay = d.searchDelayMs.toString()
+                        onMsg(t("Задержка: ${d.searchDelayMs} мс", "Delay: ${d.searchDelayMs} ms"))
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        AdminPanelTitle(t("Документы и мусор", "Documents and junk"))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(
+                checked = hideDocs,
+                onCheckedChange = { on ->
+                    hideDocs = on
+                    busy = true
+                    scope.launch {
+                        val (d, err) = repo.saveSettings(AdminSettingsRequest(hideDocuments = on))
+                        busy = false
+                        if (d == null) {
+                            hideDocs = !on
+                            onMsg(err ?: t("Ошибка", "Error"))
+                        } else {
+                            hideDocs = d.hideDocuments
+                            onMsg(
+                                if (d.hideDocuments) t("Документы скрыты", "Documents are hidden")
+                                else t("Документы показываются", "Documents are shown")
+                            )
+                        }
+                    }
+                }
+            )
+            Column(Modifier.weight(1f)) {
+                Text(t("Скрывать документы", "Hide documents"), fontSize = 13.sp, color = WebColors.Text)
+                Text(
+                    if (hiddenCount > 0) {
+                        t(
+                            "Сканы, фото бумаг, квитанции, схемы. Сейчас распознано $hiddenCount фото.",
+                            "Scans, papers, receipts, schemes. $hiddenCount photos recognised so far."
+                        )
+                    } else {
+                        t(
+                            "Сканы, фото бумаг, квитанции, схемы. Действует на всех.",
+                            "Scans, papers, receipts, schemes. Applies to everyone."
+                        )
+                    },
+                    color = WebColors.Muted,
+                    fontSize = 11.sp
+                )
+            }
+        }
+        Text(
+            t(
+                "Порог и разметка «мусора» — на вкладке «Мусор».",
+                "The junk threshold and labelling live on the “Junk” tab."
+            ),
+            color = WebColors.Muted,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 10.dp)
+        )
+    }
+}
+
+/* --------------------------------------------------------------------- мусор */
+
+private val TRASH_VIEWS = listOf(
+    "all" to t("Все", "All"),
+    "marked" to t("Мусор", "Junk"),
+    "unmarked" to t("Без метки", "Unmarked"),
+    "hidden" to t("Скрытые", "Hidden"),
+    "visible" to t("Видимые", "Visible")
+)
+
+/**
+ * Разметка мусора: сетка фото с двумя кнопками на карточке, порог автоскрытия
+ * и кнопка обучения. Считает сервис поиска, телефон только передаёт метки.
+ */
+@Composable
+fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var view by remember { mutableStateOf("all") }
+    var query by remember { mutableStateOf("") }
+    var applied by remember { mutableStateOf("") }
+    var key by remember { mutableStateOf(0) }
+
+    var photos by remember { mutableStateOf<List<TrashPhoto>>(emptyList()) }
+    var total by remember { mutableStateOf(0) }
+    var counts by remember { mutableStateOf<TrashCounts?>(null) }
+    var hideOn by remember { mutableStateOf(true) }
+    var threshold by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var trainHint by remember { mutableStateOf<String?>(null) }
+    var preview by remember { mutableStateOf<String?>(null) }
+
+    suspend fun load(reset: Boolean) {
+        loading = true
+        val offset = if (reset) 0 else photos.size
+        val (d, err) = repo.adminTrash(view = view, offset = offset, q = applied)
+        loading = false
+        if (d == null) {
+            error = err
+            return
+        }
+        error = null
+        total = d.total
+        counts = d.counts
+        hideOn = d.hideOn
+        d.threshold?.let { if (threshold.isBlank()) threshold = "%.2f".format(it) }
+        photos = if (reset) d.photos else photos + d.photos
+    }
+
+    LaunchedEffect(view, applied, key) { load(true) }
+
+    Column(Modifier.fillMaxSize()) {
+        // ---- счётчики и подсказка про автоскрытие
+        counts?.let { c ->
+            Text(
+                t(
+                    "$total фото · мусор: ${c.trash} · не мусор: ${c.keep} · спрячется: ${c.auto}",
+                    "$total photos · junk: ${c.trash} · kept: ${c.keep} · will hide: ${c.auto}"
+                ) + if (hideOn) "" else t(" · автоскрытие выключено", " · auto-hide is off"),
+                color = WebColors.Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+            )
+        }
+
+        // ---- фильтры
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            TRASH_VIEWS.forEach { (id, label) ->
+                AdminChip(label, view == id) { view = id }
+            }
+        }
+
+        // ---- поиск по имени файла
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                label = { Text(t("Имя файла", "File name"), fontSize = 11.sp) },
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            AdminButton(t("Найти", "Find"), true) { applied = query.trim() }
+        }
+
+        // ---- порог и обучение
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = threshold,
+                onValueChange = { v ->
+                    threshold = v.filter { it.isDigit() || it == '.' || it == ',' }.take(6)
+                },
+                singleLine = true,
+                label = { Text(t("Порог", "Threshold"), fontSize = 11.sp) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.width(100.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            AdminButton(t("Сохранить", "Save"), !busy) {
+                val v = threshold.replace(',', '.').toDoubleOrNull()
+                if (v == null) {
+                    onMsg(t("Порог: нужно число", "Threshold: a number is required"))
+                    return@AdminButton
+                }
+                busy = true
+                scope.launch {
+                    val (_, err) = repo.saveSettings(AdminSettingsRequest(docThreshold = v))
+                    busy = false
+                    if (err != null) onMsg(err)
+                    else {
+                        onMsg(t("Порог сохранён: $v", "Threshold saved: $v"))
+                        key++
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            AdminButton(t("Убрать похожий мусор", "Remove similar junk"), !busy) {
+                busy = true
+                trainHint = t("Считаю…", "Calculating…")
+                scope.launch {
+                    val (d, err) = repo.trashTrain()
+                    busy = false
+                    if (d == null) {
+                        trainHint = null
+                        onMsg(err ?: t("Ошибка", "Error"))
+                    } else {
+                        val s = d.stats
+                        trainHint = t(
+                            "Готово: оценено ${s?.total ?: 0} · спрячется ${s?.hiddenNow ?: 0} · " +
+                                "попало ${s?.wouldHit ?: 0} из ${s?.pos ?: 0} · ${s?.ms ?: 0} мс",
+                            "Done: scored ${s?.total ?: 0} · will hide ${s?.hiddenNow ?: 0} · " +
+                                "hit ${s?.wouldHit ?: 0} of ${s?.pos ?: 0} · ${s?.ms ?: 0} ms"
+                        )
+                        key++
+                    }
+                }
+            }
+        }
+        trainHint?.let {
+            Text(
+                it,
+                color = WebColors.Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+        }
+
+        error?.let {
+            Text(
+                it,
+                color = WebColors.Bad,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+            )
+        }
+
+        // ---- сетка
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(3),
+            state = rememberLazyGridState(),
+            contentPadding = PaddingValues(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            items(photos, key = { it.id }) { p ->
+                TrashCard(
+                    photo = p,
+                    onClickImage = {
+                        preview = ApiFactory.absolute(context, "/img/full/?p=" + p.path)
+                    },
+                    onLabel = { label ->
+                        scope.launch {
+                            val (r, err) = repo.trashLabel(p.id, label)
+                            if (r == null) {
+                                onMsg(err ?: t("Ошибка", "Error"))
+                            } else {
+                                photos = photos.map { item ->
+                                    if (item.id == p.id) {
+                                        item.copy(
+                                            label = r.label,
+                                            score = r.score,
+                                            hidden = r.hidden
+                                        )
+                                    } else {
+                                        item
+                                    }
+                                }
+                                r.counts?.let { c -> counts = c }
+                            }
+                        }
+                    }
+                )
+            }
+
+            if (photos.size < total) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (loading) {
+                            CircularProgressIndicator(
+                                color = WebColors.Accent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        } else {
+                            AdminButton(t("Показать ещё", "Show more"), true) {
+                                scope.launch { load(false) }
+                            }
+                        }
+                    }
+                }
+            } else if (photos.isEmpty() && !loading) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        t("Ничего не нашлось", "Nothing found"),
+                        color = WebColors.Muted,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    // полноразмерный просмотр: оценить, мусор это или нет, по миниатюре сложно
+    preview?.let { url ->
+        Dialog(onDismissRequest = { preview = null }) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(WebColors.Panel)
+                    .clickable { preview = null }
+            ) {
+                AsyncImage(
+                    model = url,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+/** Карточка мусора: миниатюра, цветовая метка и две кнопки. */
+@Composable
+private fun TrashCard(
+    photo: TrashPhoto,
+    onClickImage: () -> Unit,
+    onLabel: (Int?) -> Unit
+) {
+    val context = LocalContext.current
+    val src = ApiFactory.absolute(context, "/img/thumb/?p=" + photo.path)
+    val border = when (photo.label) {
+        1 -> WebColors.Bad
+        0 -> WebColors.Ok
+        else -> WebColors.Line
+    }
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(WebColors.Panel)
+            .border(1.dp, border, RoundedCornerShape(8.dp))
+    ) {
+        Box {
+            AsyncImage(
+                model = src,
+                contentDescription = photo.name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clickable { onClickImage() }
+            )
+            if (photo.hidden) {
+                Text(
+                    t("скрыто", "hidden"),
+                    color = WebColors.Bg,
+                    fontSize = 9.sp,
+                    modifier = Modifier
+                        .padding(4.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(WebColors.Bad)
+                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                )
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (photo.label == 1) "🚫✓" else "🚫",
+                fontSize = 13.sp,
+                color = if (photo.label == 1) WebColors.Bad else WebColors.Muted,
+                modifier = Modifier
+                    .clickable { onLabel(if (photo.label == 1) null else 1) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+            Text(
+                if (photo.label == 0) "✅✓" else "✅",
+                fontSize = 13.sp,
+                color = if (photo.label == 0) WebColors.Ok else WebColors.Muted,
+                modifier = Modifier
+                    .clickable { onLabel(if (photo.label == 0) null else 0) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+        }
+    }
+}
+
+/* --------------------------------------------------------------------- люди */
+
+/**
+ * Кластеры лиц: имя (можно несколько через запятую — это псевдонимы),
+ * фильтр «только без имени» и минимальный размер кластера.
+ */
+@Composable
+fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var clusters by remember { mutableStateOf<List<FaceCluster>>(emptyList()) }
+    var total by remember { mutableStateOf(0) }
+    var unnamed by remember { mutableStateOf(0) }
+    var minSize by remember { mutableStateOf("3") }
+    var unnamedOnly by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var key by remember { mutableStateOf(0) }
+
+    suspend fun load(reset: Boolean) {
+        loading = true
+        val offset = if (reset) 0 else clusters.size
+        val (d, err) = repo.adminFaces(
+            minSize = minSize.toIntOrNull() ?: 3,
+            unnamedOnly = unnamedOnly,
+            offset = offset
+        )
+        loading = false
+        if (d == null) {
+            error = err
+            return
+        }
+        error = null
+        total = d.total
+        unnamed = d.unnamed
+        clusters = if (reset) d.clusters else clusters + d.clusters
+    }
+
+    LaunchedEffect(key) { load(true) }
+
+    Column(Modifier.fillMaxSize()) {
+        Text(
+            t("$total кластеров · без имени: $unnamed", "$total clusters · unnamed: $unnamed"),
+            color = WebColors.Muted,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+        )
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = minSize,
+                onValueChange = { v -> minSize = v.filter { it.isDigit() }.take(3) },
+                singleLine = true,
+                label = { Text(t("Мин. фото", "Min photos"), fontSize = 11.sp) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.width(110.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Checkbox(checked = unnamedOnly, onCheckedChange = { unnamedOnly = it })
+            Text(
+                t("Без имени", "Unnamed"),
+                fontSize = 12.sp,
+                color = WebColors.Text,
+                modifier = Modifier.clickable { unnamedOnly = !unnamedOnly }
+            )
+            Spacer(Modifier.weight(1f))
+            AdminButton(t("Применить", "Apply"), true) { key++ }
+        }
+
+        error?.let {
+            Text(
+                it,
+                color = WebColors.Bad,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            )
+        }
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            items(clusters, key = { it.id }) { c ->
+                FaceCard(
+                    cluster = c,
+                    cover = ApiFactory.absolute(context, "/api/face/cover/" + c.id)!!,
+                    onSaved = { name, aliases ->
+                        clusters = clusters.map {
+                            if (it.id == c.id) it.copy(name = name, aliases = aliases) else it
+                        }
+                        if (unnamedOnly && name.isNotBlank()) {
+                            clusters = clusters.filter { it.id != c.id }
+                            total = (total - 1).coerceAtLeast(0)
+                            unnamed = (unnamed - 1).coerceAtLeast(0)
+                        }
+                    },
+                    repo = repo,
+                    onMsg = onMsg
+                )
+            }
+
+            if (clusters.size < total) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (loading) {
+                            CircularProgressIndicator(
+                                color = WebColors.Accent,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        } else {
+                            AdminButton(t("Показать ещё", "Show more"), true) {
+                                scope.launch { load(false) }
+                            }
+                        }
+                    }
+                }
+            } else if (clusters.isEmpty() && !loading) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        t("Кластеров нет", "No clusters"),
+                        color = WebColors.Muted,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Карточка кластера: обложка, счётчик фото, поле имени. */
+@Composable
+private fun FaceCard(
+    cluster: FaceCluster,
+    cover: String,
+    repo: GalleryRepository,
+    onSaved: (String, List<String>) -> Unit,
+    onMsg: (String) -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    val initial = if (cluster.aliases.isNotEmpty()) {
+        cluster.aliases.joinToString(", ")
+    } else {
+        cluster.name ?: ""
+    }
+    var text by remember(cluster.id) { mutableStateOf(initial) }
+    var busy by remember { mutableStateOf(false) }
+    val dirty = text.trim() != initial
+
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(WebColors.Panel)
+            .border(1.dp, if (cluster.name.isNullOrBlank()) WebColors.Line else WebColors.Accent, RoundedCornerShape(8.dp))
+            .padding(6.dp)
+    ) {
+        AsyncImage(
+            model = cover,
+            contentDescription = cluster.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(RoundedCornerShape(6.dp))
+        )
+        Text(
+            t("${cluster.count} фото", "${cluster.count} photos"),
+            color = WebColors.Muted,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it.take(200) },
+            singleLine = true,
+            label = { Text(t("Имя", "Name"), fontSize = 11.sp) },
+            modifier = Modifier.fillMaxWidth()
+        )
+        // Подсказка про псевдонимы — только когда их правда несколько.
+        val parts = text.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (parts.size > 1) {
+            Text(
+                t("поиск найдёт по любому из ${parts.size} имён", "search finds any of ${parts.size} names"),
+                color = WebColors.Muted,
+                fontSize = 10.sp
+            )
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Spacer(Modifier.weight(1f))
+            AdminButton(t("Сохранить", "Save"), dirty && !busy) {
+                busy = true
+                scope.launch {
+                    val (d, err) = repo.faceName(cluster.id, text.trim())
+                    busy = false
+                    if (d == null) {
+                        onMsg(err ?: t("Ошибка", "Error"))
+                    } else {
+                        text = if (d.aliases.isNotEmpty()) d.aliases.joinToString(", ") else (d.name ?: "")
+                        onSaved(d.name ?: "", d.aliases)
+                        onMsg(
+                            if (d.aliases.size > 1) t("Сохранено имён: ${d.aliases.size}", "Saved ${d.aliases.size} names")
+                            else if (!d.name.isNullOrBlank()) t("Имя сохранено: ${d.name}", "Name saved: ${d.name}")
+                            else t("Имя снято", "Name cleared")
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/* ----------------------------------------------------------------- инструменты */
+
+@Composable
+private fun AdminPanelTitle(text: String) {
+    Text(
+        text,
+        color = WebColors.Text,
+        fontSize = 14.sp,
+        modifier = Modifier.padding(bottom = 2.dp)
+    )
+}
+
+/** Компактная кнопка-чип: в панелях их много, полноразмерные кнопки не влезают. */
+@Composable
+internal fun AdminChip(text: String, active: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (active) WebColors.AccentSoft else WebColors.Panel2)
+            .border(1.dp, if (active) WebColors.Accent else WebColors.Line, RoundedCornerShape(7.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 9.dp, vertical = 4.dp)
+    ) {
+        Text(
+            text,
+            color = if (active) WebColors.AccentText else WebColors.Muted,
+            fontSize = 11.sp
+        )
+    }
+}
+
+/** Кнопка-действие панелей; неактивная — серая и не нажимается. */
+@Composable
+internal fun AdminButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (enabled) WebColors.AccentSoft else WebColors.Panel2)
+            .border(1.dp, if (enabled) WebColors.Accent else WebColors.Line, RoundedCornerShape(8.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text,
+            color = if (enabled) WebColors.AccentText else WebColors.Muted,
+            fontSize = 12.sp
+        )
+    }
+}

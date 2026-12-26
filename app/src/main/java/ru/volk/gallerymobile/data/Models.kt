@@ -394,6 +394,110 @@ data class AdminTreeResponse(
 )
 
 /**
+ * Глобальные настройки галереи (/api/admin/settings): задержка поиска и скрытие документов.
+ * Действуют на всех пользователей, поэтому править может только админ.
+ */
+data class AdminSettings(
+    @SerializedName("search_delay_ms") val searchDelayMs: Int = 0,
+    @SerializedName("min") val min: Int = 0,
+    @SerializedName("max") val max: Int = 0,
+    @SerializedName("hide_documents") val hideDocuments: Boolean = false,
+    @SerializedName("docs_threshold") val docsThreshold: Double = 0.0,
+    @SerializedName("docs_flagged") val docsFlagged: DocsFlagged? = null
+)
+
+/** Сколько фото уже распознано как документы — подсказка рядом с галочкой. */
+data class DocsFlagged(
+    @SerializedName("hidden") val hidden: Int = 0
+)
+
+/** PATCH-подобный запрос: null-поля не отправляются, сервер меняет только присланное. */
+data class AdminSettingsRequest(
+    @SerializedName("search_delay_ms") val searchDelayMs: Int? = null,
+    @SerializedName("hide_documents") val hideDocuments: Boolean? = null,
+    @SerializedName("doc_threshold") val docThreshold: Double? = null
+)
+
+/**
+ * Фото в сетке разметки мусора. label: 1 — мусор, 0 — оставить, null — метки нет.
+ * score — автооценка от сервиса поиска, hidden — спрятано ли сейчас.
+ */
+data class TrashPhoto(
+    val id: Long = 0,
+    val name: String? = null,
+    val path: String = "",
+    val label: Int? = null,
+    val score: Double? = null,
+    val hidden: Boolean = false
+)
+
+/** Счётчики сетки мусора: сколько отмечено, сколько спрячется автоматически. */
+data class TrashCounts(
+    val trash: Int = 0,
+    val keep: Int = 0,
+    val auto: Int = 0
+)
+
+data class TrashResponse(
+    val total: Int = 0,
+    val photos: List<TrashPhoto> = emptyList(),
+    val counts: TrashCounts? = null,
+    @SerializedName("hide_on") val hideOn: Boolean = true,
+    val threshold: Double? = null
+)
+
+/** Поставить/снять метку: label = 1 мусор, 0 оставить, null — снять. */
+data class TrashLabelRequest(
+    val id: Long,
+    val label: Int? = null
+)
+
+data class TrashLabelResponse(
+    val ok: Boolean = false,
+    val label: Int? = null,
+    val score: Double? = null,
+    val hidden: Boolean = false,
+    val counts: TrashCounts? = null
+)
+
+/** Итог обучения фильтра: сколько оценено, сколько спрячется, попадание по меткам. */
+data class TrashTrainStats(
+    val total: Int = 0,
+    @SerializedName("hidden_now") val hiddenNow: Int = 0,
+    @SerializedName("would_hit") val wouldHit: Int = 0,
+    val pos: Int = 0,
+    val ms: Long? = null,
+    val threshold: Double? = null
+)
+
+data class TrashTrainResponse(
+    val ok: Boolean = false,
+    val stats: TrashTrainStats? = null
+)
+
+/** Кластер лиц: обложка берётся по id, size — сколько фото в кластере. */
+data class FaceCluster(
+    val id: Long = 0,
+    @SerializedName("size") val count: Int = 0,
+    @SerializedName("photo_id") val photoId: Long = 0,
+    val name: String? = null,
+    val aliases: List<String> = emptyList()
+)
+
+data class FacesResponse(
+    val total: Int = 0,
+    val unnamed: Int = 0,
+    val clusters: List<FaceCluster> = emptyList()
+)
+
+data class FaceNameRequest(val id: Long, val name: String)
+
+data class FaceNameResponse(
+    val name: String? = null,
+    val aliases: List<String> = emptyList()
+)
+
+/**
  * Один запрос на все действия с учётками: create / update / delete / logout_all.
  * Пустые (null) поля Gson не отправляет — сервер меняет только присланное.
  */

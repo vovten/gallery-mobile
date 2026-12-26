@@ -62,6 +62,14 @@ import ru.volk.gallerymobile.data.AdminUserRequest
 import ru.volk.gallerymobile.data.GalleryRepository
 import ru.volk.gallerymobile.data.VAlbum
 
+/** Вкладки админского раздела — как кнопки «Мусор» / «Люди» в вебе. */
+enum class AdminTab(val label: String) {
+    USERS(t("Учётки", "Users")),
+    TRASH(t("Мусор", "Junk")),
+    FACES(t("Люди", "People")),
+    OTHER(t("Прочее", "Other"))
+}
+
 /**
  * Админский раздел — то же, что панель администратора в вебе, но в телефоне:
  * список учёток, создание, пароли, флаги, доступные каталоги и альбомы.
@@ -83,6 +91,8 @@ fun AdminScreen(onBack: () -> Unit, onChanged: () -> Unit = {}) {
     /** null — список; иначе редактируемая учётка (id = -1 значит «новая»). */
     var editing by remember { mutableStateOf<AdminUser?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    /** Вкладка раздела: учётки, мусор, люди, прочее (глобальные ручки). */
+    var tab by remember { mutableStateOf(AdminTab.USERS) }
 
     suspend fun reload() {
         loading = true
@@ -102,6 +112,8 @@ fun AdminScreen(onBack: () -> Unit, onChanged: () -> Unit = {}) {
 
     // системная «назад» из редактора возвращает к списку, а не в галерею
     BackHandler(enabled = editing != null) { editing = null }
+    // из другой вкладки — обратно к учёткам, только потом в галерею
+    BackHandler(enabled = editing == null && tab != AdminTab.USERS) { tab = AdminTab.USERS }
 
     Box(
         Modifier
@@ -123,19 +135,29 @@ fun AdminScreen(onBack: () -> Unit, onChanged: () -> Unit = {}) {
                     tint = WebColors.Muted,
                     modifier = Modifier
                         .size(22.dp)
-                        .clickable { if (editing != null) editing = null else onBack() }
+                        .clickable {
+                            if (editing != null) {
+                                editing = null
+                            } else if (tab != AdminTab.USERS) {
+                                tab = AdminTab.USERS
+                            } else {
+                                onBack()
+                            }
+                        }
                 )
                 Spacer(Modifier.width(14.dp))
                 Text(
                     if (editing != null) {
                         val u = editing
                         if (u != null && u.id > 0) u.username else t("Новый пользователь", "New user")
-                    } else t("Администрирование", "Administration"),
+                    } else {
+                        t("Администрирование", "Administration")
+                    },
                     fontSize = 17.sp,
                     color = WebColors.Text,
                     modifier = Modifier.weight(1f)
                 )
-                if (editing == null) {
+                if (editing == null && tab == AdminTab.USERS) {
                     Text(
                         t("Обновить", "Refresh"),
                         color = WebColors.Accent,
@@ -156,16 +178,35 @@ fun AdminScreen(onBack: () -> Unit, onChanged: () -> Unit = {}) {
                 )
             }
 
+            // ---- вкладки раздела
+            if (editing == null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    AdminTab.values().forEach { item ->
+                        AdminChip(item.label, tab == item) { tab = item }
+                    }
+                }
+            }
+
             val u = editing
             if (u == null) {
-                UserList(
-                    users = users,
-                    loading = loading,
-                    error = error,
-                    onPick = { editing = it },
-                    onCreate = { editing = AdminUser(id = -1) },
-                    onRetry = { scope.launch { reload() } }
-                )
+                when (tab) {
+                    AdminTab.USERS -> UserList(
+                        users = users,
+                        loading = loading,
+                        error = error,
+                        onPick = { editing = it },
+                        onCreate = { editing = AdminUser(id = -1) },
+                        onRetry = { scope.launch { reload() } }
+                    )
+                    AdminTab.TRASH -> AdminTrashPane(repo = repo) { message = it }
+                    AdminTab.FACES -> AdminFacesPane(repo = repo) { message = it }
+                    AdminTab.OTHER -> AdminSettingsPane(repo = repo) { message = it }
+                }
             } else {
                 UserEditor(
                     user = u,
