@@ -164,16 +164,23 @@ class GalleryRepository(private val context: Context) {
         sort: String = "taken_desc",
         dir: String? = null,
         year: Int? = null,
-        month: Int? = null
+        month: Int? = null,
+        kind: String? = null
     ): PhotoPage? {
         if (ensureAuth() != null) return null
         return try {
-            api.photos(limit = limit, offset = offset, sort = sort, dir = dir, year = year, month = month)
+            api.photos(
+                limit = limit, offset = offset, sort = sort,
+                dir = dir, year = year, month = month, kind = kind
+            )
         } catch (e: HttpException) {
             if (e.code() == 401) {
                 dropAuth()
                 try {
-                    api.photos(limit = limit, offset = offset, sort = sort, dir = dir, year = year, month = month)
+                    api.photos(
+                        limit = limit, offset = offset, sort = sort,
+                        dir = dir, year = year, month = month, kind = kind
+                    )
                 } catch (e2: Exception) {
                     null
                 }
@@ -189,11 +196,15 @@ class GalleryRepository(private val context: Context) {
         offset: Int = 0,
         dir: String? = null,
         year: Int? = null,
-        month: Int? = null
+        month: Int? = null,
+        kind: String? = null
     ): PhotoPage? {
         ensureAuth()
         return try {
-            api.search(q = query, limit = limit, offset = offset, dir = dir, year = year, month = month)
+            api.search(
+                q = query, limit = limit, offset = offset,
+                dir = dir, year = year, month = month, kind = kind
+            )
         } catch (e: Exception) {
             null
         }
@@ -208,10 +219,10 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
-    suspend fun timeline(dir: String? = null, q: String? = null): List<YearEntry> {
+    suspend fun timeline(dir: String? = null, q: String? = null, kind: String? = null): List<YearEntry> {
         ensureAuth()
         return try {
-            api.timeline(dir, q).years
+            api.timeline(dir, q, kind).years
         } catch (e: Exception) {
             emptyList()
         }

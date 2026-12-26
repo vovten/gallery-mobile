@@ -285,7 +285,7 @@ private fun PhotosTab(
     )
 
     // сменили фильтр/поиск/сортировку — возвращаемся к началу ленты
-    LaunchedEffect(state.dir, state.year, state.month, state.query, state.sort) {
+    LaunchedEffect(state.dir, state.year, state.month, state.query, state.sort, state.kind) {
         gridState.scrollToItem(0)
     }
 
@@ -326,6 +326,9 @@ private fun PhotosTab(
                 )
                 Spacer(Modifier.width(14.dp))
                 FoldersToggle(open = foldersOpen, onClick = onToggleFolders)
+                Spacer(Modifier.width(14.dp))
+                // как #kindBtn в вебе: воронка + меню «Всё / Только фото / Только видео»
+                KindMenu(current = state.kind, onPick = { viewModel.setKind(it) })
                 Spacer(Modifier.weight(1f))
                 Icon(
                     Icons.Filled.Settings,
@@ -645,6 +648,51 @@ private fun CrumbSep(s: String) {
         fontSize = 13.sp,
         modifier = Modifier.padding(horizontal = 5.dp)
     )
+}
+
+/**
+ * Фильтр по типу — воронка, как `#kindBtn` в вебе, но в мобильном стиле:
+ * иконка в тулбаре + выпадающее меню. Акцентная, когда выбран не «Всё».
+ */
+@Composable
+private fun KindMenu(current: String, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val options = listOf(
+        "" to t("Всё", "All"),
+        "photo" to t("Только фото", "Photos only"),
+        "video" to t("Только видео", "Videos only")
+    )
+    Box {
+        Icon(
+            painterResource(R.drawable.ic_filter),
+            contentDescription = t("Тип файлов", "File type"),
+            tint = if (current.isBlank()) WebColors.Muted else WebColors.Accent,
+            modifier = Modifier
+                .size(22.dp)
+                .clickable { open = true }
+        )
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            modifier = Modifier.background(WebColors.Panel2)
+        ) {
+            options.forEach { (code, name) ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            name,
+                            fontSize = 14.sp,
+                            color = if (code == current) WebColors.Accent else WebColors.Text
+                        )
+                    },
+                    onClick = {
+                        open = false
+                        onPick(code)
+                    }
+                )
+            }
+        }
+    }
 }
 
 /**

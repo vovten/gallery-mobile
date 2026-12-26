@@ -34,7 +34,8 @@ interface GalleryApi {
         @Query("sort") sort: String = "taken_desc",
         @Query("dir") dir: String? = null,
         @Query("year") year: Int? = null,
-        @Query("month") month: Int? = null
+        @Query("month") month: Int? = null,
+        @Query("kind") kind: String? = null
     ): PhotoPage
 
     @GET("api/photos/{id}")
@@ -48,7 +49,8 @@ interface GalleryApi {
         @Query("offset") offset: Int = 0,
         @Query("dir") dir: String? = null,
         @Query("year") year: Int? = null,
-        @Query("month") month: Int? = null
+        @Query("month") month: Int? = null,
+        @Query("kind") kind: String? = null
     ): PhotoPage
 
     @GET("api/folders")
@@ -57,7 +59,8 @@ interface GalleryApi {
     @GET("api/timeline")
     suspend fun timeline(
         @Query("dir") dir: String? = null,
-        @Query("q") q: String? = null
+        @Query("q") q: String? = null,
+        @Query("kind") kind: String? = null
     ): Timeline
 
     /** Альбомы = папки верхнего уровня. */

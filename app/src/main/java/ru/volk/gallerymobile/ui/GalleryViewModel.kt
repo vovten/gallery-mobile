@@ -24,6 +24,8 @@ data class UiState(
     val total: Int = 0,
     val query: String = "",
     val sort: String = "taken_desc",
+    /** "" — всё, "photo" — только снимки, "video" — только видео. Как ?kind= в вебе. */
+    val kind: String = "",
     val dir: String = "",
     val year: Int? = null,
     val month: Int? = null,
@@ -161,7 +163,8 @@ class GalleryViewModel : ViewModel() {
                 offset = offset,
                 dir = state.dir.ifBlank { null },
                 year = state.year,
-                month = state.month
+                month = state.month,
+                kind = state.kind.ifBlank { null }
             )
         } else {
             r.loadPhotos(
@@ -170,7 +173,8 @@ class GalleryViewModel : ViewModel() {
                 sort = state.sort,
                 dir = state.dir.ifBlank { null },
                 year = state.year,
-                month = state.month
+                month = state.month,
+                kind = state.kind.ifBlank { null }
             )
         }
 
@@ -200,6 +204,14 @@ class GalleryViewModel : ViewModel() {
         val q = text.trim()
         if (q == state.query) return
         state = state.copy(query = q)
+        reloadFacets()
+        refresh(reset = true)
+    }
+
+    /** Фильтр по типу: всё / только фото / только видео. */
+    fun setKind(code: String) {
+        if (state.kind == code) return
+        state = state.copy(kind = code)
         reloadFacets()
         refresh(reset = true)
     }
@@ -263,9 +275,12 @@ class GalleryViewModel : ViewModel() {
     /** Домой — самый полный сброс: папка, год, месяц, поиск, сортировка. */
     fun goHome() {
         if (state.dir.isBlank() && state.year == null && state.month == null &&
-            state.query.isEmpty() && state.sort == "taken_desc"
+            state.query.isEmpty() && state.sort == "taken_desc" && state.kind.isBlank()
         ) return
-        state = state.copy(dir = "", year = null, month = null, query = "", sort = "taken_desc")
+        state = state.copy(
+            dir = "", year = null, month = null, query = "",
+            sort = "taken_desc", kind = ""
+        )
         reloadFacets()
         refresh(reset = true)
     }
@@ -282,12 +297,18 @@ class GalleryViewModel : ViewModel() {
                 return@launch
             }
             var tl = withContext(Dispatchers.IO) {
-                r.timeline(dir = state.dir.ifBlank { null }, q = state.query.ifBlank { null })
+                r.timeline(
+                    dir = state.dir.ifBlank { null },
+                    q = state.query.ifBlank { null },
+                    kind = state.kind.ifBlank { null }
+                )
             }
             // сервер строит таймлайн по имени файла; для смыслового запроса он бывает пуст —
             // тогда показываем общий список лет, чтобы дату всё равно можно было выбрать
             if (tl.isEmpty() && state.query.isNotBlank()) {
-                tl = withContext(Dispatchers.IO) { r.timeline(dir = state.dir.ifBlank { null }) }
+                tl = withContext(Dispatchers.IO) {
+                    r.timeline(dir = state.dir.ifBlank { null }, kind = state.kind.ifBlank { null })
+                }
             }
             // как в вебе: список папок — это дети текущей папки (`?parent=`)
             val fd = withContext(Dispatchers.IO) { r.folders(state.dir.ifBlank { null }) }
