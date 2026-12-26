@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
@@ -145,7 +146,9 @@ fun ViewerScreen(
                         }
                     },
                     onTap = { showInfo = !showInfo },
-                    onPlayState = { videoPlaying = it }
+                    onPlayState = { videoPlaying = it },
+                    // кнопки внизу живут, пока ролик на паузе — полоску поднимаем над ними
+                    bottomPad = if (videoPlaying) 8.dp else 66.dp
                 )
             } else {
                 ZoomableImage(
@@ -155,78 +158,75 @@ fun ViewerScreen(
             }
         }
 
-        // ---------- верхняя панель (при воспроизведении видео прячется целиком)
-        if (!videoPlaying) Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent)
+        // ---------- метаинформация сверху: название, альбом, параметры, похожесть
+        if (showInfo && !videoPlaying) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.85f),
+                                Color.Black.copy(alpha = 0.45f),
+                                Color.Transparent
+                            )
+                        )
                     )
+                    // отступ снизу большой: градиент должен растворяться, а не обрываться
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 26.dp)
+            ) {
+                Text(
+                    current.displayTitle,
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = t("Назад", "Back"),
-                tint = Color.White,
-                modifier = Modifier
-                    .size(26.dp)
-                    .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) }
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = "${pager.currentPage + 1} / ${list.size}",
-                color = Color.White,
-                fontSize = 15.sp,
-                modifier = Modifier.weight(1f)
-            )
-            // сердечко: избранное — до корзины, чтобы красная кнопка оставалась крайней
-            val favBusy = remember(current.id) { mutableStateOf(false) }
-            HeartIcon(
-                filled = current.fav,
-                modifier = Modifier
-                    .size(24.dp)
-                    .pointerInput(current.id, favBusy.value) {
-                        detectTapGestures(onTap = {
-                            if (favBusy.value) return@detectTapGestures
-                            favBusy.value = true
-                            scope.launch {
-                                onToggleFav(current)
-                                favBusy.value = false
-                            }
-                        })
+                // альбом — отдельной строкой: путь длинный, в общий список его не втиснуть
+                current.album?.let {
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "📁",
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.6f)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            it,
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-            )
-            Spacer(Modifier.width(18.dp))
-            if (canDelete) {
-                Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = t("Удалить", "Delete"),
-                    tint = Color(0xFFFF6B6B),
-                    modifier = Modifier
-                        .size(24.dp)
-                        .pointerInput(current.id) {
-                            detectTapGestures(onTap = {
-                                deleteError = null
-                                confirmTarget = current
-                            })
-                        }
-                )
-                Spacer(Modifier.width(18.dp))
+                }
+
+                val meta = buildList {
+                    current.dateLong?.let { add(it) }
+                    current.durationText?.let { add(it) }
+                    current.pixels?.let { add(it) }
+                    current.sizeText?.let { add(it) }
+                }
+                if (meta.isNotEmpty()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        meta.joinToString(" · "),
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 13.sp
+                    )
+                }
+                current.score?.takeIf { it > 0 }?.let {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        t("Похожесть: ", "Similarity: ") + "${Math.round(it)}%",
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 13.sp
+                    )
+                }
             }
-            Icon(
-                Icons.Filled.Share,
-                contentDescription = t("Поделиться", "Share"),
-                tint = Color.White,
-                modifier = Modifier
-                    .size(24.dp)
-                    .pointerInput(current.id) {
-                        detectTapGestures(onTap = { onShare(current) })
-                    }
-            )
         }
 
         // ---------- подтверждение удаления (только админ)
@@ -330,69 +330,84 @@ fun ViewerScreen(
             )
         }
 
-        // ---------- нижняя панель с описанием (при воспроизведении видео скрыта)
-        if (showInfo && !videoPlaying) {
-            Column(
+        // ---------- кнопки управления снизу: до них достаёт большой палец.
+        // Порядок правой группы: корзина, сердечко, поделиться. Корзину специально
+        // отодвигаем от пары «сердечко + поделиться»: промахнуться по ней нельзя,
+        // а удаление — единственное действие, которое не отменить одним тапом.
+        if (!videoPlaying) {
+            Row(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f))
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
                         )
                     )
-                    .padding(horizontal = 16.dp, vertical = 18.dp)
+                    .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    current.displayTitle,
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = t("Назад", "Back"),
+                    tint = Color.White,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) }
                 )
-                // альбом — отдельной строкой: путь длинный, в общий список его не втиснуть
-                current.album?.let {
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "📁",
-                            fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.6f)
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            it,
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    text = "${pager.currentPage + 1} / ${list.size}",
+                    color = Color.White.copy(alpha = 0.85f),
+                    fontSize = 14.sp
+                )
+                Spacer(Modifier.weight(1f))
+
+                if (canDelete) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = t("Удалить", "Delete"),
+                        tint = Color(0xFFFF6B6B),
+                        modifier = Modifier
+                            .size(24.dp)
+                            .pointerInput(current.id) {
+                                detectTapGestures(onTap = {
+                                    deleteError = null
+                                    confirmTarget = current
+                                })
+                            }
+                    )
+                    // воздух между корзиной и сердечком — защита от случайного тапа
+                    Spacer(Modifier.width(30.dp))
                 }
 
-                val meta = buildList {
-                    current.dateLong?.let { add(it) }
-                    current.durationText?.let { add(it) }
-                    current.pixels?.let { add(it) }
-                    current.sizeText?.let { add(it) }
-                }
-                if (meta.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        meta.joinToString(" · "),
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 13.sp
-                    )
-                }
-                current.score?.takeIf { it > 0 }?.let {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        t("Похожесть: ", "Similarity: ") + "${Math.round(it)}%",
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 13.sp
-                    )
-                }
+                val favBusy = remember(current.id) { mutableStateOf(false) }
+                HeartIcon(
+                    filled = current.fav,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .pointerInput(current.id, favBusy.value) {
+                            detectTapGestures(onTap = {
+                                if (favBusy.value) return@detectTapGestures
+                                favBusy.value = true
+                                scope.launch {
+                                    onToggleFav(current)
+                                    favBusy.value = false
+                                }
+                            })
+                        }
+                )
+                Spacer(Modifier.width(22.dp))
+                Icon(
+                    Icons.Filled.Share,
+                    contentDescription = t("Поделиться", "Share"),
+                    tint = Color.White,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .pointerInput(current.id) {
+                            detectTapGestures(onTap = { onShare(current) })
+                        }
+                )
             }
         }
     }
@@ -496,7 +511,9 @@ private fun VideoPage(
     onSwipe: (Int) -> Unit,
     onTap: () -> Unit,
     /** true — ролик реально идёт; просмотр по этому флагу прячет все подписи. */
-    onPlayState: (Boolean) -> Unit = {}
+    onPlayState: (Boolean) -> Unit = {},
+    /** сколько отступить снизу полоске прокрутки, чтобы не лечь на кнопки */
+    bottomPad: Dp = 8.dp
 ) {
     val context = LocalContext.current
     val src = ApiFactory.absolute(context, photo.full ?: photo.thumb)
@@ -677,7 +694,7 @@ private fun VideoPage(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(start = 14.dp, end = 14.dp, bottom = 8.dp)
+                    .padding(start = 14.dp, end = 14.dp, bottom = bottomPad)
             ) {
                 val total = lengthMs.coerceAtLeast(1L)
                 val frac = if (scrubbing) scrubFrac
