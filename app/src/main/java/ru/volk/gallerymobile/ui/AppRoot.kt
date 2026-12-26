@@ -90,6 +90,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.volk.gallerymobile.R
@@ -806,6 +808,16 @@ private fun AlbumPickerDialog(
 ) {
     var title by remember { mutableStateOf("") }
     var shared by remember { mutableStateOf(false) }
+    val titleFocus = remember { FocusRequester() }
+    // Открыли «+ Новый» — курсор сразу в поле: целиться пальцем в пустое
+    // поле каждый раз незачем. При добавлении в существующий альбом
+    // клавиатуру не выдвигаем, там сначала выбирают альбом.
+    LaunchedEffect(Unit) {
+        if (count == 0) {
+            delay(180)
+            runCatching { titleFocus.requestFocus() }
+        }
+    }
     // Имя не должно совпадать с уже существующим (без учёта регистра):
     // двух «Рыбок» в полке не различить. Сервер тоже проверяет — на случай гонки.
     val dup = albums.firstOrNull {
@@ -871,7 +883,9 @@ private fun AlbumPickerDialog(
                     singleLine = true,
                     enabled = !busy,
                     isError = dup != null,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(titleFocus)
                 )
                 if (dup != null) {
                     Text(
@@ -1431,8 +1445,9 @@ private fun FolderPanel(
     onDeleteAlbum: (VAlbum) -> Unit
 ) {
     // не вываливаем все папки простынёй: несколько строк и своя прокрутка
-    // альбомы сворачиваются отдельно от папок — кнопка справа от «+ Новый»
-    var albumsOpen by remember { mutableStateOf(true) }
+    // альбомы сворачиваются отдельно от папок — кнопка справа от «+ Новый».
+    // По умолчанию свёрнуто, как у «Папок»: три строки, разворот — шесть.
+    var albumsExpanded by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -1469,26 +1484,18 @@ private fun FolderPanel(
                     .clip(RoundedCornerShape(7.dp))
                     .background(WebColors.Panel2)
                     .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
-                    .clickable { albumsOpen = !albumsOpen }
+                    .clickable { albumsExpanded = !albumsExpanded }
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
-                    if (albumsOpen) "\u2303" else "\u2304",
-                    color = if (albumsOpen) WebColors.Accent else WebColors.Muted,
+                    if (albumsExpanded) "\u2303" else "\u2304",
+                    color = if (albumsExpanded) WebColors.Accent else WebColors.Muted,
                     fontSize = 12.sp
                 )
             }
         }
         Spacer(Modifier.height(6.dp))
-        if (!albumsOpen) {
-            // свёрнуто — одна строка-подсказка вместо простыни
-            Text(
-                t("Свернуто · ${albums.size} подборок", "Collapsed · ${albums.size} albums"),
-                color = WebColors.Muted,
-                fontSize = 11.sp,
-                modifier = Modifier.padding(bottom = 2.dp)
-            )
-        } else if (albums.isEmpty()) {
+        if (albums.isEmpty()) {
             Text(
                 t(
                     "Подборок пока нет — выделите фото и нажмите «В альбом»",
@@ -1502,7 +1509,8 @@ private fun FolderPanel(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(max = FOLDER_PANEL_MAX)
+                    // как у «Папок»: свёрнуто — три строки, развёрнуто — шесть
+                    .heightIn(max = if (albumsExpanded) FOLDER_PANEL_MAX * 2 else FOLDER_PANEL_MAX)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
