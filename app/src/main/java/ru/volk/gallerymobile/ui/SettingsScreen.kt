@@ -1,5 +1,6 @@
 package ru.volk.gallerymobile.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -44,13 +46,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -106,6 +113,8 @@ fun SettingsScreen(
     var baseFocus by remember { mutableStateOf(false) }
     var userFocus by remember { mutableStateOf(false) }
     var passFocus by remember { mutableStateOf(false) }
+    // показать пароль: тот же глазик, что на веб-форме входа
+    var passVisible by remember { mutableStateOf(false) }
     val typing = baseFocus || userFocus || passFocus
 
     var link by remember { mutableStateOf<LinkState>(LinkState.Idle) }
@@ -264,7 +273,14 @@ fun SettingsScreen(
                 onValueChange = { pass = it },
                 label = { Text(t("Пароль", "Password")) },
                 singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
+                visualTransformation = if (passVisible) VisualTransformation.None
+                else PasswordVisualTransformation(),
+                trailingIcon = {
+                    // как в вебе: закрытый глаз с ресничками → открытый
+                    IconButton(onClick = { passVisible = !passVisible }) {
+                        EyeIcon(open = passVisible)
+                    }
+                },
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,
                     imeAction = ImeAction.Done
@@ -279,6 +295,10 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .onFocusChanged { passFocus = it.isFocused }
             )
+
+            // Строка связи — сразу под паролем: раньше она висела в самом низу,
+            // за блоком настроек, и её никто не видел без прокрутки.
+            LinkStatus(link, typing, resultSig == sig, base.isBlank() || user.isBlank())
 
             Spacer(Modifier.height(6.dp))
 
@@ -337,8 +357,6 @@ fun SettingsScreen(
                 steps = 36
             )
 
-            Spacer(Modifier.height(10.dp))
-            LinkStatus(link, typing, resultSig == sig, base.isBlank() || user.isBlank())
             Spacer(Modifier.height(24.dp))
         }
 
@@ -350,6 +368,47 @@ fun SettingsScreen(
             contentColor = WebColors.Accent,
             scale = true
         )
+    }
+}
+
+/**
+ * Глаз для поля пароля — повторяет иконку с веб-формы входа: закрытый глаз
+ * с ресничками, когда пароль скрыт, открытый со зрачком, когда показан.
+ * Рисуем вручную по сетке 24×24, поэтому не тянем лишнюю библиотеку иконок.
+ */
+@Composable
+private fun EyeIcon(open: Boolean) {
+    val tint = MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(Modifier.size(22.dp)) {
+        val k = size.width / 24f
+        val st = Stroke(width = 2f * k, cap = StrokeCap.Round)
+        fun o(x: Float, y: Float) = Offset(x * k, y * k)
+        if (!open) {
+            // веко: дуга книзу от (2,8) к (22,8)
+            val lid = Path().apply {
+                moveTo(2f * k, 8f * k)
+                quadraticBezierTo(12f * k, 19f * k, 22f * k, 8f * k)
+            }
+            drawPath(lid, tint, style = st)
+            // четыре реснички
+            drawLine(tint, o(4f, 14.2f), o(5.7f, 12.2f), strokeWidth = 2f * k, cap = StrokeCap.Round)
+            drawLine(tint, o(20f, 14.2f), o(18.3f, 12.2f), strokeWidth = 2f * k, cap = StrokeCap.Round)
+            drawLine(tint, o(8.6f, 17f), o(9.3f, 14.2f), strokeWidth = 2f * k, cap = StrokeCap.Round)
+            drawLine(tint, o(15.4f, 17f), o(14.7f, 14.2f), strokeWidth = 2f * k, cap = StrokeCap.Round)
+        } else {
+            // открытый глаз: два века + зрачок
+            val upper = Path().apply {
+                moveTo(2f * k, 12f * k)
+                quadraticBezierTo(12f * k, 2.5f * k, 22f * k, 12f * k)
+            }
+            val lower = Path().apply {
+                moveTo(2f * k, 12f * k)
+                quadraticBezierTo(12f * k, 21.5f * k, 22f * k, 12f * k)
+            }
+            drawPath(upper, tint, style = st)
+            drawPath(lower, tint, style = st)
+            drawCircle(tint, radius = 3f * k, center = o(12f, 12f), style = st)
+        }
     }
 }
 

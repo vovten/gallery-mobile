@@ -214,7 +214,8 @@ fun ViewerScreen(
                 containerColor = Color(0xFF1C1C1E),
                 title = {
                     Text(
-                        t("Удалить фотографию?", "Delete photo?"),
+                        if (target.isVideo) t("Удалить видео?", "Delete video?")
+                        else t("Удалить фотографию?", "Delete photo?"),
                         color = Color.White,
                         fontSize = 18.sp
                     )
