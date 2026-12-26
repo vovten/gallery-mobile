@@ -394,6 +394,39 @@ class GalleryViewModel : ViewModel() {
         return err
     }
 
+    /**
+     * Пакетно скрыть или вернуть выделенные. null — успех, иначе текст ошибки.
+     * Флаги ставим сразу: панель действий закрывается мгновенно, а не через
+     * несколько секунд, пока NAS обновляет строки.
+     */
+    suspend fun setHiddenMany(ids: List<Long>, on: Boolean): String? {
+        if (ids.isEmpty()) return null
+        val r = repo ?: return t("Нет подключения к серверу", "No connection to the server")
+        for (id in ids) markHidden(id, on)
+        val err = withContext(Dispatchers.IO) { r.setHiddenMany(ids, on) }
+        if (err != null) for (id in ids) markHidden(id, !on)
+        return err
+    }
+
+    /** Пакетно удалить выделенные. null — успех, иначе текст ошибки. */
+    suspend fun deleteMany(ids: List<Long>): String? {
+        if (ids.isEmpty()) return null
+        val r = repo ?: return t("Нет подключения к серверу", "No connection to the server")
+        val err = withContext(Dispatchers.IO) { r.deletePhotos(ids) }
+        if (err == null) forgetMany(ids)
+        return err
+    }
+
+    /** Убрать из ленты сразу несколько файлов — одним пересчётом счётчиков. */
+    fun forgetMany(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        val gone = ids.toSet()
+        val left = state.photos.filterNot { it.id in gone }
+        val removed = state.photos.size - left.size
+        state = state.copy(photos = left, total = (state.total - removed).coerceAtLeast(0))
+        reloadFacets()
+    }
+
     private fun markHidden(id: Long, on: Boolean) {
         state = state.copy(photos = state.photos.map {
             if (it.id == id) it.copy(hidden = on) else it

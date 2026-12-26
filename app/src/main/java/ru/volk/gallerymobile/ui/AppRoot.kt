@@ -1,13 +1,16 @@
 package ru.volk.gallerymobile.ui
 
 import android.content.Intent
+import android.widget.Toast
 import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,6 +43,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
@@ -48,11 +52,13 @@ import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -60,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -81,6 +88,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import ru.volk.gallerymobile.R
 import ru.volk.gallerymobile.data.Album
 import ru.volk.gallerymobile.data.ApiFactory
@@ -275,6 +283,66 @@ private fun PhotosTab(
     onSettings: () -> Unit
 ) {
     val gridState = rememberLazyGridState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    // ---- режим выбора, как в Google Фото: долгое нажатие по плитке включает
+    // его, кружки появляются на всех плитках, сверху счётчик и «Все», снизу
+    // панель действий. Только админу: удалять и скрывать может лишь он.
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
+    var bulkBusy by remember { mutableStateOf(false) }
+
+    fun exitSelection() {
+        selecting = false
+        selected = emptySet()
+    }
+
+    fun toast(text: String) {
+        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
+    }
+
+    fun runHideMany(hide: Boolean) {
+        val ids = selected.toList()
+        if (ids.isEmpty() || bulkBusy) return
+        scope.launch {
+            bulkBusy = true
+            val err = viewModel.setHiddenMany(ids, hide)
+            bulkBusy = false
+            if (err != null) {
+                toast(err)
+            } else {
+                exitSelection()
+                toast(
+                    if (hide) t("Скрыто: ${ids.size}", "Hidden: ${ids.size}")
+                    else t("Возвращено: ${ids.size}", "Restored: ${ids.size}")
+                )
+            }
+        }
+    }
+
+    fun runDeleteMany() {
+        val ids = selected.toList()
+        if (ids.isEmpty() || bulkBusy) return
+        scope.launch {
+            bulkBusy = true
+            val err = viewModel.deleteMany(ids)
+            bulkBusy = false
+            confirmBulkDelete = false
+            if (err != null) {
+                toast(err)
+            } else {
+                exitSelection()
+                toast(t("Удалено: ${ids.size}", "Deleted: ${ids.size}"))
+            }
+        }
+    }
+
+    // потеряли админские права — выходим из выбора, кнопки не для нас
+    LaunchedEffect(viewModel.isAdmin) {
+        if (!viewModel.isAdmin) exitSelection()
+    }
 
     // месяцы выбранного года: раскрыты по умолчанию, можно свернуть
     var monthsOpen by rememberSaveable { mutableStateOf(true) }
@@ -293,6 +361,9 @@ private fun PhotosTab(
     // сменили фильтр/поиск/сортировку — возвращаемся к началу ленты
     LaunchedEffect(state.dir, state.year, state.month, state.query, state.sort, state.kind) {
         gridState.scrollToItem(0)
+        // другой набор файлов — прежнее выделение к нему не относится
+        selecting = false
+        selected = emptySet()
     }
 
     // шапка фильтра — ОДИН заголовочный элемент сетки, поэтому уезжает вместе с фото
@@ -309,8 +380,22 @@ private fun PhotosTab(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+        // системная «назад» в режиме выбора снимает выбор, а не закрывает экран
+        BackHandler(enabled = selecting) { exitSelection() }
+
         // ---------------- несгибаемая шапка: тулбар + поиск
-        Column(
+        // (в режиме выбора вместо неё — строка «Выбрано N»)
+        if (selecting) {
+            SelectionBar(
+                count = selected.size,
+                allSelected = state.photos.isNotEmpty() && selected.size == state.photos.size,
+                onClose = { exitSelection() },
+                onAll = {
+                    selected = if (state.photos.isNotEmpty() && selected.size == state.photos.size)
+                        emptySet() else state.photos.map { it.id }.toSet()
+                }
+            )
+        } else Column(
             Modifier
                 .fillMaxWidth()
                 .background(WebColors.Bg)
@@ -461,7 +546,27 @@ private fun PhotosTab(
                     }
 
                     items(state.photos, key = { it.id }) { photo ->
-                        PhotoTile(photo = photo, onClick = { onOpen(photo) })
+                        PhotoTile(
+                            photo = photo,
+                            selecting = selecting,
+                            checked = photo.id in selected,
+                            onClick = {
+                                if (selecting) {
+                                    // в режиме выбора тап = поставить/снять галочку
+                                    selected = if (photo.id in selected) selected - photo.id
+                                    else selected + photo.id
+                                } else {
+                                    onOpen(photo)
+                                }
+                            },
+                            onLongClick = {
+                                // долгое нажатие включает выбор — только админу
+                                if (viewModel.isAdmin) {
+                                    selecting = true
+                                    selected = selected + photo.id
+                                }
+                            }
+                        )
                     }
                 }
             }
@@ -473,6 +578,197 @@ private fun PhotosTab(
                 backgroundColor = WebColors.Panel2,
                 contentColor = WebColors.Accent,
                 scale = true
+            )
+        }
+
+        // ---------------- панель действий над выделенным (как в Google Фото)
+        if (selecting) {
+            val chosen = state.photos.filter { it.id in selected }
+            // если всё выделенное уже скрыто — предлагаем вернуть, и наоборот
+            val willHide = chosen.isEmpty() || chosen.any { !it.hidden }
+            BulkBar(
+                count = selected.size,
+                hideLabel = if (willHide) t("Скрыть", "Hide") else t("Показать", "Show"),
+                willHide = willHide,
+                busy = bulkBusy,
+                onHide = { runHideMany(willHide) },
+                onDelete = { confirmBulkDelete = true }
+            )
+        }
+    }
+
+    if (confirmBulkDelete) {
+        val n = selected.size
+        AlertDialog(
+            onDismissRequest = { if (!bulkBusy) confirmBulkDelete = false },
+            title = {
+                Text(
+                    if (n == 1) t("Удалить файл?", "Delete this file?")
+                    else t("Удалить файлы: $n?", "Delete $n files?")
+                )
+            },
+            text = {
+                Text(
+                    t(
+                        "Файлы уедут в корзину на сервере — оттуда их ещё можно вернуть.",
+                        "The files go to the server trash — you can still restore them from there."
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { runDeleteMany() },
+                    enabled = !bulkBusy
+                ) { Text(t("Удалить", "Delete"), color = Color(0xFFFF6B6B)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { confirmBulkDelete = false },
+                    enabled = !bulkBusy
+                ) { Text(t("Отмена", "Cancel")) }
+            }
+        )
+    }
+}
+
+/**
+ * Строка режима выбора: ✕, сколько выбрано, «Все» / «Снять все».
+ * Заменяет обычную шапку с поиском — как верхняя панель в Google Фото.
+ */
+@Composable
+private fun SelectionBar(
+    count: Int,
+    allSelected: Boolean,
+    onClose: () -> Unit,
+    onAll: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(WebColors.Bg)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+            .height(52.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Filled.Clear,
+            contentDescription = t("Отменить выбор", "Cancel selection"),
+            tint = WebColors.Text,
+            modifier = Modifier
+                .size(22.dp)
+                .clickable { onClose() }
+        )
+        Spacer(Modifier.width(16.dp))
+        Text(
+            if (count == 0) t("Выберите файлы", "Select files")
+            else t("Выбрано: $count", "Selected: $count"),
+            color = WebColors.Text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            if (allSelected) t("Снять все", "Clear all") else t("Все", "All"),
+            color = WebColors.Accent,
+            fontSize = 14.sp,
+            modifier = Modifier
+                .clickable { onAll() }
+                .padding(horizontal = 6.dp, vertical = 4.dp)
+        )
+    }
+}
+
+/** Нижняя панель действий над выделением: скрыть/показать и удалить. */
+@Composable
+private fun BulkBar(
+    count: Int,
+    hideLabel: String,
+    willHide: Boolean,
+    busy: Boolean,
+    onHide: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(WebColors.Panel)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BulkAction(
+            label = hideLabel,
+            tint = WebColors.Text,
+            enabled = count > 0 && !busy,
+            modifier = Modifier.weight(1f),
+            onClick = onHide
+        ) {
+            HiddenEyeIcon(
+                hidden = willHide,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        BulkAction(
+            label = t("Удалить", "Delete"),
+            tint = Color(0xFFFF6B6B),
+            enabled = count > 0 && !busy,
+            modifier = Modifier.weight(1f),
+            onClick = onDelete
+        ) {
+            Icon(
+                Icons.Filled.Delete,
+                contentDescription = null,
+                tint = Color(0xFFFF6B6B),
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun BulkAction(
+    label: String,
+    tint: Color,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit
+) {
+    Column(
+        modifier
+            .clickable(enabled = enabled) { onClick() }
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.alpha(if (enabled) 1f else 0.45f)) { icon() }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            label,
+            color = tint,
+            fontSize = 12.sp,
+            modifier = Modifier.alpha(if (enabled) 1f else 0.45f)
+        )
+    }
+}
+
+/** Кружок выбора на плитке: пустой — не выбрано, залитый с ✓ — выбрано. */
+@Composable
+private fun SelectCircle(checked: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(22.dp)
+            .background(
+                if (checked) WebColors.Accent else Color.Black.copy(alpha = 0.35f),
+                CircleShape
+            )
+            .border(1.5.dp, if (checked) WebColors.Accent else Color.White, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (checked) {
+            Text(
+                "✓",
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
             )
         }
     }
@@ -1074,8 +1370,15 @@ internal fun Chip(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PhotoTile(photo: Photo, onClick: () -> Unit) {
+private fun PhotoTile(
+    photo: Photo,
+    selecting: Boolean = false,
+    checked: Boolean = false,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {}
+) {
     val context = LocalContext.current
     val src = ApiFactory.absolute(context, photo.thumb ?: photo.full)
 
@@ -1086,7 +1389,7 @@ private fun PhotoTile(photo: Photo, onClick: () -> Unit) {
             .background(WebColors.Panel2)
             // скрытое от всех видит только админ — приглушаем, чтобы отличать с ходу
             .alpha(if (photo.hidden) 0.45f else 1f)
-            .clickable { onClick() }
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
     ) {
         if (src != null) {
             AsyncImage(
@@ -1109,9 +1412,17 @@ private fun PhotoTile(photo: Photo, onClick: () -> Unit) {
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
+        // выбранная плитка подсвечивается акцентом — видно, что войдёт в действие
+        if (checked) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(WebColors.Accent.copy(alpha = 0.28f))
+            )
+        }
         // скрытый файл помечаем перечёркнутым глазиком — плитка уже приглушена,
-        // но по одному тону не понять, почему
-        if (photo.hidden) {
+        // но по одному тону не понять, почему. В режиме выбора тут живёт кружок.
+        if (photo.hidden && !selecting) {
             Box(
                 Modifier
                     .align(Alignment.TopStart)
@@ -1120,6 +1431,15 @@ private fun PhotoTile(photo: Photo, onClick: () -> Unit) {
             ) {
                 HiddenEyeIcon(hidden = true, outline = true, modifier = Modifier.fillMaxSize())
             }
+        }
+        // кружок выбора — в левом верхнем углу, как в Google Фото
+        if (selecting) {
+            SelectCircle(
+                checked = checked,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp)
+            )
         }
         // избранное: только сердечко без плашки — тень даёт контраст на светлых кадрах,
         // но не закрывает само фото серым прямоугольником

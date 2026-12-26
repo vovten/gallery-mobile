@@ -266,6 +266,72 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Пакетно скрыть или вернуть выделенные файлы. null — успех.
+     * Если сервер ещё не знает пакетного метода (404/405), проходим по одному:
+     * так приложение работает и со старой галереей.
+     */
+    suspend fun setHiddenMany(ids: List<Long>, on: Boolean): String? {
+        if (ids.isEmpty()) return null
+        ensureAuth()?.let { return it }
+        return try {
+            val r = api.hidePhotos(ManyRequest(ids, on))
+            r.error
+        } catch (e: HttpException) {
+            when (e.code()) {
+                404, 405 -> {
+                    var first: String? = null
+                    for (id in ids) {
+                        val one = setHidden(id, on)
+                        if (one != null && first == null) first = one
+                    }
+                    first
+                }
+                401 -> {
+                    dropAuth()
+                    t("Сессия истекла — войдите заново", "The session expired — sign in again")
+                }
+                403 -> t("Скрывать файлы может только админ", "Only the admin can hide files")
+                else -> serverErrorText(e) ?: msgServerError(e.code())
+            }
+        } catch (e: Exception) {
+            t("Нет связи с сервером", "No connection to the server")
+        }
+    }
+
+    /**
+     * Пакетно удалить выделенные файлы (только админ). null — успех.
+     * Так же, как и со скрытием: нет пакетного метода на сервере — идём по одному.
+     */
+    suspend fun deletePhotos(ids: List<Long>): String? {
+        if (ids.isEmpty()) return null
+        ensureAuth()?.let { return it }
+        return try {
+            val r = api.deletePhotos(ManyRequest(ids))
+            r.error
+        } catch (e: HttpException) {
+            when (e.code()) {
+                404, 405 -> {
+                    var first: String? = null
+                    for (id in ids) {
+                        val one = deletePhoto(id)
+                        if (one != null && first == null) first = one
+                    }
+                    first
+                }
+                401 -> {
+                    dropAuth()
+                    t("Сессия истекла — войдите заново", "The session expired — sign in again")
+                }
+                403 -> serverErrorText(e)
+                    ?: t("Удалять фотографии может только администратор", "Only an administrator can delete photos")
+                else -> serverErrorText(e) ?: msgServerError(e.code())
+            }
+        } catch (e: IOException) {
+            t("Нет связи с сервером", "No connection to the server")
+        }
+    }
+
     suspend fun albums(): List<Album> {
         ensureAuth()
         return try {

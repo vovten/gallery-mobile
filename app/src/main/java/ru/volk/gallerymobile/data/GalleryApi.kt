@@ -90,6 +90,14 @@ interface GalleryApi {
     @POST("api/favorite")
     suspend fun favorite(@Body body: FavoriteRequest): FavoriteResponse
 
+    /** Пакетное удаление выделенных файлов (админ). */
+    @POST("api/admin/photos/delete")
+    suspend fun deletePhotos(@Body body: ManyRequest): ManyResponse
+
+    /** Пакетное скрытие/возврат выделенных файлов (админ). */
+    @POST("api/admin/photos/hide")
+    suspend fun hidePhotos(@Body body: ManyRequest): ManyResponse
+
     /** Скрыть/вернуть файл — только админ. */
     @POST("api/admin/photo/hide")
     suspend fun hidePhoto(@Body body: HideRequest): HideResponse

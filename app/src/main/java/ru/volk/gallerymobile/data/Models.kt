@@ -235,6 +235,22 @@ data class HideRequest(
     @SerializedName("on") val on: Boolean
 )
 
+/** Пакетно: {"ids": [...], "on": true|false} — выделение в сетке. */
+data class ManyRequest(
+    @SerializedName("ids") val ids: List<Long>,
+    @SerializedName("on") val on: Boolean? = null
+)
+
+/** Ответ пакетной операции: что сервер реально сделал. */
+data class ManyResponse(
+    @SerializedName("ids") val ids: List<Long> = emptyList(),
+    @SerializedName("count") val count: Int = 0,
+    @SerializedName("deleted") val deleted: Int = 0,
+    @SerializedName("hidden") val hidden: Boolean = false,
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("error") val error: String? = null
+)
+
 data class HideResponse(
     @SerializedName("id") val id: Long = 0,
     @SerializedName("hidden") val hidden: Boolean = false,
