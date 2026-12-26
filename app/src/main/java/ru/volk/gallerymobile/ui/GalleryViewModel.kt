@@ -156,10 +156,12 @@ class GalleryViewModel : ViewModel() {
                             state.year != null -> t(" за ${state.year} год", " in ${state.year}")
                             else -> ""
                         }
-                        val scope = if (state.kind == "photo" || state.kind == "video")
-                            t(" · искал и среди фото, и среди видео",
-                              " · searched photos and videos too")
-                        else ""
+                        // Фильтр воронки уважаем: выбрано «Видео» — фото не подмешиваем.
+                        val scope = when (state.kind) {
+                            "photo" -> t(" среди фото", " among photos")
+                            "video" -> t(" среди видео", " among videos")
+                            else -> ""
+                        }
                         t(
                             "По запросу «${state.query}»$where ничего не нашлось$scope",
                             "Nothing found for “${state.query}”$where$scope"
@@ -181,15 +183,6 @@ class GalleryViewModel : ViewModel() {
     private val kindParam: String?
         get() = state.kind.takeIf { it == "photo" || it == "video" }
 
-    /**
-     * Тип для поиска. В поиске тип НЕ сужаем: имя человека и описание ищутся
-     * и среди фото, и среди видео. Иначе включённый фильтр «Видео» даёт
-     * «ничего не нашлось», хотя снимки с этим человеком есть.
-     * «Избранное» и «Скрытые» — отдельные подборки, их оставляем.
-     */
-    private val searchKind: String?
-        get() = if (state.query.isBlank()) kindParam else null
-
     private val favParam: Boolean?
         get() = if (state.kind == "fav") true else null
 
@@ -206,7 +199,7 @@ class GalleryViewModel : ViewModel() {
                 dir = state.dir.ifBlank { null },
                 year = state.year,
                 month = state.month,
-                kind = searchKind,
+                kind = kindParam,
                 fav = favParam,
                 hidden = hiddenParam,
                 // сортировку шлём только если она не «по умолчанию»: иначе
@@ -430,7 +423,7 @@ class GalleryViewModel : ViewModel() {
                 r.timeline(
                     dir = state.dir.ifBlank { null },
                     q = state.query.ifBlank { null },
-                    kind = searchKind,
+                    kind = kindParam,
                     fav = favParam,
                     hidden = hiddenParam,
                     valbum = state.album
@@ -442,7 +435,7 @@ class GalleryViewModel : ViewModel() {
                 tl = withContext(Dispatchers.IO) {
                     r.timeline(
                         dir = state.dir.ifBlank { null },
-                        kind = searchKind,
+                        kind = kindParam,
                         fav = favParam,
                         hidden = hiddenParam,
                         valbum = state.album
