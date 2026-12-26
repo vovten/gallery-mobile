@@ -799,6 +799,12 @@ private fun AlbumPickerDialog(
 ) {
     var title by remember { mutableStateOf("") }
     var shared by remember { mutableStateOf(false) }
+    // Имя не должно совпадать с уже существующим (без учёта регистра):
+    // двух «Рыбок» в полке не различить. Сервер тоже проверяет — на случай гонки.
+    val dup = albums.firstOrNull {
+        title.isNotBlank() &&
+            (it.title ?: "").trim().equals(title.trim(), ignoreCase = true)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -810,42 +816,46 @@ private fun AlbumPickerDialog(
         },
         text = {
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
-                albums.forEach { a ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = a.canEdit && count > 0 && !busy) { onPick(a) }
-                            .padding(vertical = 9.dp, horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("🖼", fontSize = 13.sp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            a.displayName,
-                            color = if (a.canEdit) WebColors.Text else WebColors.Muted,
-                            fontSize = 14.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (a.count > 0) {
-                            Text(fmtNum(a.count), color = WebColors.Muted, fontSize = 12.sp)
+                // В режиме создания список всех альбомов не нужен —
+                // только поле и проверка имени. При добавлении — список остаётся.
+                if (count > 0) {
+                    albums.forEach { a ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = a.canEdit && count > 0 && !busy) { onPick(a) }
+                                .padding(vertical = 9.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("🖼", fontSize = 13.sp)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                a.displayName,
+                                color = if (a.canEdit) WebColors.Text else WebColors.Muted,
+                                fontSize = 14.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (a.count > 0) {
+                                Text(fmtNum(a.count), color = WebColors.Muted, fontSize = 12.sp)
+                            }
                         }
                     }
-                }
-                if (albums.isEmpty()) {
-                    Text(
-                        t("Альбомов пока нет", "No albums yet"),
-                        color = WebColors.Muted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(vertical = 6.dp)
-                    )
-                }
+                    if (albums.isEmpty()) {
+                        Text(
+                            t("Альбомов пока нет", "No albums yet"),
+                            color = WebColors.Muted,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(vertical = 6.dp)
+                        )
+                    }
 
-                Spacer(Modifier.height(10.dp))
-                HorizontalDivider(color = WebColors.Line)
-                Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = WebColors.Line)
+                    Spacer(Modifier.height(10.dp))
+                }
 
                 OutlinedTextField(
                     value = title,
@@ -853,8 +863,18 @@ private fun AlbumPickerDialog(
                     label = { Text(t("Название нового", "New album title")) },
                     singleLine = true,
                     enabled = !busy,
+                    isError = dup != null,
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (dup != null) {
+                    Text(
+                        t("Альбом «${dup.displayName}» уже есть — введите другое имя",
+                          "Album “${dup.displayName}” already exists — pick another name"),
+                        color = Color(0xFFFF6B6B),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
                 if (canShare) {
                     Row(
                         Modifier
@@ -873,7 +893,7 @@ private fun AlbumPickerDialog(
                 }
                 TextButton(
                     onClick = { onCreate(title, shared) },
-                    enabled = title.isNotBlank() && !busy
+                    enabled = title.isNotBlank() && dup == null && !busy
                 ) {
                     Text(
                         if (count > 0) t("Создать и добавить", "Create and add")
@@ -1288,9 +1308,9 @@ private fun KindMenu(current: String, isAdmin: Boolean, onPick: (String) -> Unit
         add("" to t("Всё", "All"))
         add("photo" to t("Фото", "Photos"))
         add("video" to t("Видео", "Videos"))
-        add("fav" to t("Избранное", "Favorites"))
-        // скрытое видит и возвращает только админ
+        // скрытое видит и возвращает только админ; идёт перед избранным
         if (isAdmin) add("hidden" to t("Скрытые", "Hidden"))
+        add("fav" to t("Избранное", "Favorites"))
     }
     Box {
         Icon(
@@ -1404,6 +1424,8 @@ private fun FolderPanel(
     onDeleteAlbum: (VAlbum) -> Unit
 ) {
     // не вываливаем все папки простынёй: несколько строк и своя прокрутка
+    // альбомы сворачиваются отдельно от папок — кнопка справа от «+ Новый»
+    var albumsOpen by remember { mutableStateOf(true) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -1433,9 +1455,33 @@ private fun FolderPanel(
                     fontSize = 11.sp
                 )
             }
+            Spacer(Modifier.width(4.dp))
+            // ▾/▴ — как у «Папок»: сворачивает список подборок, когда он мешает
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(WebColors.Panel2)
+                    .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
+                    .clickable { albumsOpen = !albumsOpen }
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    if (albumsOpen) "\u2303" else "\u2304",
+                    color = if (albumsOpen) WebColors.Accent else WebColors.Muted,
+                    fontSize = 12.sp
+                )
+            }
         }
         Spacer(Modifier.height(6.dp))
-        if (albums.isEmpty()) {
+        if (!albumsOpen) {
+            // свёрнуто — одна строка-подсказка вместо простыни
+            Text(
+                t("Свернуто · ${albums.size} подборок", "Collapsed · ${albums.size} albums"),
+                color = WebColors.Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(bottom = 2.dp)
+            )
+        } else if (albums.isEmpty()) {
             Text(
                 t(
                     "Подборок пока нет — выделите фото и нажмите «В альбом»",

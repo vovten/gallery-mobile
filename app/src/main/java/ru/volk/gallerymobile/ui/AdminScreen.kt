@@ -1,7 +1,6 @@
 package ru.volk.gallerymobile.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -47,8 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -57,6 +55,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import ru.volk.gallerymobile.R
 import ru.volk.gallerymobile.data.AdminUser
 import ru.volk.gallerymobile.data.AdminUserRequest
 import ru.volk.gallerymobile.data.GalleryRepository
@@ -858,26 +857,12 @@ private fun CheckRow(
  */
 @Composable
 fun WrenchIcon(tint: Color, modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val k = size.width / 24f
-        val st = Stroke(width = 2f * k, cap = StrokeCap.Round)
-        // рукоятка: наискось из левого нижнего угла к головке
-        drawLine(
-            tint,
-            Offset(4.5f * k, 19.5f * k),
-            Offset(13.5f * k, 10.5f * k),
-            strokeWidth = 2.2f * k,
-            cap = StrokeCap.Round
-        )
-        // головка: разомкнутое кольцо, прорезь смотрит вправо-вверх
-        drawArc(
-            color = tint,
-            startAngle = 35f,
-            sweepAngle = 290f,
-            useCenter = false,
-            topLeft = Offset(11f * k, 2.5f * k),
-            size = androidx.compose.ui.geometry.Size(10.5f * k, 10.5f * k),
-            style = st
-        )
-    }
+    // Настоящий гаечный ключ из ресурса: рукоятка + разомкнутая головка.
+    // Своя рисованная версия читалась как «ключ непонятно чего».
+    Icon(
+        painter = painterResource(R.drawable.ic_wrench),
+        contentDescription = null,
+        tint = tint,
+        modifier = modifier
+    )
 }
