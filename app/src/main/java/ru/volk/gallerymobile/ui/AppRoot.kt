@@ -64,6 +64,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -224,6 +225,7 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 canDelete = viewModel.isAdmin,
                 onDelete = { p -> viewModel.delete(p) },
                 onToggleFav = { p -> viewModel.toggleFavorite(p) },
+                onToggleHidden = { p -> viewModel.toggleHidden(p) },
                 onDeleted = { p ->
                     // открытым остаётся сосед: следующее фото, а если удалили
                     // последнее — предыдущее. Список пуст → закрываем просмотр.
@@ -1074,6 +1076,8 @@ private fun PhotoTile(photo: Photo, onClick: () -> Unit) {
             .aspectRatio(1f)
             .clip(RoundedCornerShape(10.dp))
             .background(WebColors.Panel2)
+            // скрытое от всех видит только админ — приглушаем, чтобы отличать с ходу
+            .alpha(if (photo.hidden) 0.45f else 1f)
             .clickable { onClick() }
     ) {
         if (src != null) {

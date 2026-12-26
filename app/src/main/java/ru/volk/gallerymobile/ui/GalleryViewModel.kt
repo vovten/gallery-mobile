@@ -362,6 +362,26 @@ class GalleryViewModel : ViewModel() {
         return res.fav
     }
 
+    /**
+     * Скрыть файл от всех или вернуть (только админ).
+     * null — успех, иначе готовый текст ошибки. Флаг ставим сразу, чтобы глазик
+     * не мигал: запрос к NAS занимает доли секунды, но глаз это замечает.
+     */
+    suspend fun toggleHidden(photo: Photo): String? {
+        val r = repo ?: return t("Нет подключения к серверу", "No connection to the server")
+        val want = !photo.hidden
+        markHidden(photo.id, want)
+        val err = withContext(Dispatchers.IO) { r.setHidden(photo.id, want) }
+        if (err != null) markHidden(photo.id, !want)
+        return err
+    }
+
+    private fun markHidden(id: Long, on: Boolean) {
+        state = state.copy(photos = state.photos.map {
+            if (it.id == id) it.copy(hidden = on) else it
+        })
+    }
+
     /** Проставить флаг избранного во всех местах, где лежит этот файл. */
     private fun markFav(id: Long, on: Boolean) {
         state = state.copy(photos = state.photos.map {

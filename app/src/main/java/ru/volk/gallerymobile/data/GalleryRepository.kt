@@ -241,6 +241,26 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /** Скрыть файл от всех или вернуть обратно (только админ). null — успех. */
+    suspend fun setHidden(id: Long, on: Boolean): String? {
+        ensureAuth()?.let { return it }
+        return try {
+            val r = api.hidePhoto(HideRequest(id, on))
+            r.error
+        } catch (e: HttpException) {
+            when (e.code()) {
+                401 -> {
+                    dropAuth()
+                    t("Сессия истекла — войдите заново", "The session expired — sign in again")
+                }
+                403 -> t("Скрывать файлы может только админ", "Only the admin can hide files")
+                else -> serverErrorText(e) ?: msgServerError(e.code())
+            }
+        } catch (e: Exception) {
+            t("Нет связи с сервером", "No connection to the server")
+        }
+    }
+
     suspend fun albums(): List<Album> {
         ensureAuth()
         return try {

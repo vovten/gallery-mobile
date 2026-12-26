@@ -40,7 +40,9 @@ data class Photo(
     /** Длительность ролика в секундах (у фото null). */
     @SerializedName("duration") val duration: Double? = null,
     /** Лежит ли файл в личном избранном (сервер считает по текущему пользователю). */
-    @SerializedName("fav") val fav: Boolean = false
+    @SerializedName("fav") val fav: Boolean = false,
+    /** Скрыт от всех (видит только админ); у не-админа такие файлы просто не приходят. */
+    @SerializedName("hidden") val hidden: Boolean = false
 ) {
     val displayTitle: String get() = title ?: name ?: "Без названия"
 
@@ -225,6 +227,18 @@ data class DeleteRequest(
 data class FavoriteRequest(
     @SerializedName("id") val id: Long,
     @SerializedName("on") val on: Boolean
+)
+
+/** Скрытие файла от всех (только админ): {"id": N, "on": true|false}. */
+data class HideRequest(
+    @SerializedName("id") val id: Long,
+    @SerializedName("on") val on: Boolean
+)
+
+data class HideResponse(
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("hidden") val hidden: Boolean = false,
+    @SerializedName("error") val error: String? = null
 )
 
 /** Ответ сердечка: новое состояние и сколько всего в избранном. */

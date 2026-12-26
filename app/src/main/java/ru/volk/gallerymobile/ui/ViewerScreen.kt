@@ -1,5 +1,7 @@
 package ru.volk.gallerymobile.ui
 
+import android.widget.Toast
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -96,7 +98,9 @@ fun ViewerScreen(
     /** Фото удалено — надо убрать его из ленты и решить, что показывать дальше. */
     onDeleted: (Photo) -> Unit = {},
     /** Сердечко: переключить избранное. Возвращает новое состояние или null. */
-    onToggleFav: suspend (Photo) -> Boolean? = { null }
+    onToggleFav: suspend (Photo) -> Boolean? = { null },
+    /** Глазик: скрыть файл от всех или вернуть. null — успех, иначе текст ошибки. */
+    onToggleHidden: suspend (Photo) -> String? = { null }
 ) {
     // если список почему-то пуст — всё равно показываем само фото, а не закрываемся
     val list = photos.ifEmpty { listOf(start) }
@@ -120,6 +124,7 @@ fun ViewerScreen(
 
     val current = list.getOrNull(pager.currentPage) ?: start
     val pageScope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     // идёт видео → экран «чистый»: только полоска прокрутки, ни подписей, ни шапки.
     // Как в ютубе: тап по картинке ставит паузу — и всё возвращается.
@@ -176,14 +181,67 @@ fun ViewerScreen(
                     // отступ снизу большой: градиент должен растворяться, а не обрываться
                     .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 26.dp)
             ) {
-                Text(
-                    current.displayTitle,
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                // строка названия: справа от него — админские кнопки, на одном уровне
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(
+                        current.displayTitle,
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (canDelete) {
+                        Spacer(Modifier.width(12.dp))
+                        // глазик: зачёркнут — файл скрыт от всех, кроме админа
+                        val hideBusy = remember(current.id) { mutableStateOf(false) }
+                        HiddenEyeIcon(
+                            hidden = current.hidden,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .pointerInput(current.id, hideBusy.value) {
+                                    detectTapGestures(onTap = {
+                                        if (hideBusy.value) return@detectTapGestures
+                                        hideBusy.value = true
+                                        scope.launch {
+                                            val err = onToggleHidden(current)
+                                            hideBusy.value = false
+                                            Toast.makeText(
+                                                context,
+                                                err ?: if (!current.hidden) {
+                                                    t(
+                                                        "Файл скрыт — виден только вам",
+                                                        "Hidden — only you can see it"
+                                                    )
+                                                } else {
+                                                    t(
+                                                        "Файл снова виден всем",
+                                                        "Visible to everyone again"
+                                                    )
+                                                },
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    })
+                                }
+                        )
+                        Spacer(Modifier.width(16.dp))
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = t("Удалить", "Delete"),
+                            tint = Color(0xFFFF6B6B),
+                            modifier = Modifier
+                                .size(24.dp)
+                                .pointerInput(current.id) {
+                                    detectTapGestures(onTap = {
+                                        deleteError = null
+                                        confirmTarget = current
+                                    })
+                                }
+                        )
+                    }
+                }
                 // альбом — отдельной строкой: путь длинный, в общий список его не втиснуть
                 current.album?.let {
                     Spacer(Modifier.height(4.dp))
@@ -362,24 +420,6 @@ fun ViewerScreen(
                     fontSize = 14.sp
                 )
                 Spacer(Modifier.weight(1f))
-
-                if (canDelete) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = t("Удалить", "Delete"),
-                        tint = Color(0xFFFF6B6B),
-                        modifier = Modifier
-                            .size(24.dp)
-                            .pointerInput(current.id) {
-                                detectTapGestures(onTap = {
-                                    deleteError = null
-                                    confirmTarget = current
-                                })
-                            }
-                    )
-                    // воздух между корзиной и сердечком — защита от случайного тапа
-                    Spacer(Modifier.width(30.dp))
-                }
 
                 val favBusy = remember(current.id) { mutableStateOf(false) }
                 HeartIcon(
@@ -794,6 +834,38 @@ private fun HeartIcon(filled: Boolean, modifier: Modifier = Modifier) {
             drawPath(heart, color)
         } else {
             drawPath(heart, color, style = Stroke(width = w * 0.08f))
+        }
+    }
+}
+
+/**
+ * Глазик скрытия: обычный — файл виден всем, зачёркнутый — скрыт.
+ * Как в настройках, рисуем Canvas'ом: extended-иконки тянуть в сборку незачем.
+ */
+@Composable
+private fun HiddenEyeIcon(hidden: Boolean, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = w * 0.09f, cap = StrokeCap.Round)
+        val eye = Path().apply {
+            moveTo(w * 0.08f, h * 0.50f)
+            cubicTo(w * 0.30f, h * 0.20f, w * 0.70f, h * 0.20f, w * 0.92f, h * 0.50f)
+            cubicTo(w * 0.70f, h * 0.80f, w * 0.30f, h * 0.80f, w * 0.08f, h * 0.50f)
+            close()
+        }
+        drawPath(eye, Color.White, style = stroke)
+        if (hidden) {
+            // зачёркнутый глаз — «файл скрыт»
+            drawLine(
+                color = Color.White,
+                start = Offset(w * 0.10f, h * 0.10f),
+                end = Offset(w * 0.90f, h * 0.90f),
+                strokeWidth = w * 0.10f,
+                cap = StrokeCap.Round
+            )
+        } else {
+            drawCircle(Color.White, radius = w * 0.12f, center = Offset(w * 0.5f, h * 0.5f))
         }
     }
 }

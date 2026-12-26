@@ -86,6 +86,10 @@ interface GalleryApi {
     @POST("api/favorite")
     suspend fun favorite(@Body body: FavoriteRequest): FavoriteResponse
 
+    /** Скрыть/вернуть файл — только админ. */
+    @POST("api/admin/photo/hide")
+    suspend fun hidePhoto(@Body body: HideRequest): HideResponse
+
     /** Фото альбома. id — путь папки, Retrofit закодирует сам. */
     @GET("api/albums/{id}/photos")
     suspend fun albumPhotos(
