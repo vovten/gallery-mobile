@@ -6,6 +6,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -569,11 +573,13 @@ private fun VideoPage(
     // перемотка: пока палец на ползунке, полоса и таймер идут за пальцем,
     // а не за плеером
     var scrubbing by remember(photo.id) { mutableStateOf(false) }
+    // счётчик «попробовать снова»: сервер мог успеть сделать совместимую копию
+    var retry by remember(photo.id) { mutableStateOf(0) }
     var scrubFrac by remember(photo.id) { mutableStateOf(0f) }
 
     // плеер создаём только для активной страницы: соседние кадры не должны
     // тянуть с NAS целые ролики, пока пользователь просто листает
-    val exoPlayer = remember(photo.id, active) {
+    val exoPlayer = remember(photo.id, active, retry) {
         if (!active) null else src?.let { url ->
             ExoPlayer.Builder(context).build().apply {
                 setMediaItem(MediaItem.fromUri(url))
@@ -712,15 +718,48 @@ private fun VideoPage(
         }
 
         if (failed) {
-            Text(
-                t(
-                    "Этот файл телефон не может воспроизвести",
-                    "The phone cannot play this file"
-                ),
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 14.sp,
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.padding(horizontal = 32.dp)
-            )
+            ) {
+                Text(
+                    t(
+                        "Телефон не умеет такой формат — сервер готовит копию.",
+                        "The phone cannot read this format — the server is making a copy."
+                    ),
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    t(
+                        "Обычно это минута-две. Потом нажмите «Повторить».",
+                        "Usually a minute or two. Then tap Retry."
+                    ),
+                    color = Color.White.copy(alpha = 0.6f),
+                    fontSize = 12.sp,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .clickable {
+                            failed = false
+                            started = false
+                            retry++
+                        }
+                        .padding(horizontal = 18.dp, vertical = 8.dp)
+                ) {
+                    Text(
+                        t("Повторить", "Retry"),
+                        color = Color.White,
+                        fontSize = 14.sp
+                    )
+                }
+            }
         } else if (!started && !playing && src != null) {
             CircularProgressIndicator(
                 color = Color.White.copy(alpha = 0.8f),
