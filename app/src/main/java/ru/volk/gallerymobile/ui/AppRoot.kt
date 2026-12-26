@@ -246,6 +246,11 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 onDelete = { p -> viewModel.delete(p) },
                 onToggleFav = { p -> viewModel.toggleFavorite(p) },
                 onToggleHidden = { p -> viewModel.toggleHidden(p) },
+                onOpenFolder = { path ->
+                    // «покажи папку» — уходим из просмотра на главный экран с фильтром
+                    viewModel.openFolderFromViewer(path)
+                    viewing = null
+                },
                 onDeleted = { p ->
                     // открытым остаётся сосед: следующее фото, а если удалили
                     // последнее — предыдущее. Список пуст → закрываем просмотр.

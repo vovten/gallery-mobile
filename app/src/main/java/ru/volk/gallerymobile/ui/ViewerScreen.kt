@@ -104,7 +104,9 @@ fun ViewerScreen(
     /** Сердечко: переключить избранное. Возвращает новое состояние или null. */
     onToggleFav: suspend (Photo) -> Boolean? = { null },
     /** Глазик: скрыть файл от всех или вернуть. null — успех, иначе текст ошибки. */
-    onToggleHidden: suspend (Photo) -> String? = { null }
+    onToggleHidden: suspend (Photo) -> String? = { null },
+    /** Тап по строке каталога: показать этот каталог в ленте (главный экран). */
+    onOpenFolder: (String) -> Unit = {}
 ) {
     // если список почему-то пуст — всё равно показываем само фото, а не закрываемся
     val list = photos.ifEmpty { listOf(start) }
@@ -169,14 +171,10 @@ fun ViewerScreen(
 
         // ---------- метаинформация сверху: название, альбом, параметры, похожесть
         if (showInfo && !videoPlaying) {
-            // На видео полоса метаданных забирает тапы себе. Иначе промах мимо
-            // глазика или корзины на пару пикселей попадал в слой «пуск/пауза»
-            // под ней: ролик вставал на паузу, а вместе с ним исчезала вся шапка.
-            val swallowTaps = if (current.isVideo) {
-                Modifier.pointerInput("meta") { detectTapGestures { } }
-            } else {
-                Modifier
-            }
+            // Полоса метаданных всегда забирает тапы себе. Иначе клик по подписи,
+            // дате или пути проваливался в картинку под ней и прятал всю шапку —
+            // а на видео ещё и ставил ролик на паузу.
+            val swallowTaps = Modifier.pointerInput("meta") { detectTapGestures { } }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -255,10 +253,23 @@ fun ViewerScreen(
                         )
                     }
                 }
-                // альбом — отдельной строкой: путь длинный, в общий список его не втиснуть
-                current.album?.let {
+                // Каталог — отдельной строкой: путь длинный, в общий список его не втиснуть.
+                // Тап по нему = «покажи мне эту папку»: уходим на главный экран с фильтром.
+                val folderPath = remember(current.id) {
+                    val raw = current.path ?: ""
+                    if (raw.contains('/')) raw.substringBeforeLast('/') else ""
+                }
+                current.album?.let { label ->
                     Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = folderPath.isNotEmpty()) {
+                                if (folderPath.isNotEmpty()) onOpenFolder(folderPath)
+                            }
+                            .padding(vertical = 3.dp, horizontal = 2.dp)
+                    ) {
                         Text(
                             "📁",
                             fontSize = 12.sp,
@@ -266,12 +277,22 @@ fun ViewerScreen(
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            it,
-                            color = Color.White.copy(alpha = 0.72f),
+                            label,
+                            color = Color.White.copy(alpha = 0.78f),
                             fontSize = 13.sp,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        if (folderPath.isNotEmpty()) {
+                            // шеврон — единственная подсказка, что строка кликабельна
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                "›",
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontSize = 16.sp
+                            )
+                        }
                     }
                 }
 

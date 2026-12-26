@@ -284,6 +284,23 @@ class GalleryViewModel : ViewModel() {
         refresh(reset = true)
     }
 
+    /**
+     * Из просмотра фото: показать его каталог в ленте.
+     *
+     * В отличие от [setDir] сбрасываем всё лишнее: поиск, тип из воронки,
+     * альбом и годы. Иначе после «покажи папку» человек попадал в пустоту —
+     * в папке нет ни одного ролика, а воронка осталась на «Видео».
+     */
+    fun openFolderFromViewer(path: String) {
+        state = state.copy(
+            dir = path, year = null, month = null,
+            album = null, albumTitle = "",
+            query = "", kind = ""
+        )
+        reloadFacets()
+        refresh(reset = true)
+    }
+
     /** Подняться на уровень выше. */
     fun goUp() {
         val idx = state.dir.lastIndexOf('/')
