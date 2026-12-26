@@ -96,7 +96,10 @@ class GalleryViewModel : ViewModel() {
         val r = repo ?: return
         viewModelScope.launch {
             val admin = withContext(Dispatchers.IO) { r.isAdmin() }
-            if (admin != null) isAdmin = admin
+            // null — спросить не удалось. Тогда считаем «не админ»: иначе после
+            // смены учётки на экране оставались бы кнопки удаления и скрытия
+            // от прошлого пользователя.
+            isAdmin = admin == true
         }
     }
 
@@ -427,6 +430,8 @@ class GalleryViewModel : ViewModel() {
 
     fun resetAndRefresh() {
         ApiFactory.invalidate()
+        // вошли под другим человеком — админские кнопки гасим сразу, не ждём /api/me
+        isAdmin = false
         timeline = emptyList()
         folders = emptyList()
         albums = emptyList()
