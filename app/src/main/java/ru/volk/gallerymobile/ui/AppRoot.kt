@@ -69,6 +69,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -1094,17 +1097,23 @@ private fun PhotoTile(photo: Photo, onClick: () -> Unit) {
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             )
         }
-        // избранное: маленькое сердечко в углу — по нему видно список с одного взгляда
+        // избранное: только сердечко без плашки — тень даёт контраст на светлых кадрах,
+        // но не закрывает само фото серым прямоугольником
         if (photo.fav) {
             Text(
                 "♥",
                 color = Color(0xFFFF4D6D),
-                fontSize = 12.sp,
+                fontSize = 10.sp,
+                style = TextStyle(
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.55f),
+                        offset = Offset(0f, 1f),
+                        blurRadius = 5f
+                    )
+                ),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(6.dp)
-                    .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                    .padding(7.dp)
             )
         }
         // видео: треугольник в центре и длительность в углу, как в вебе
