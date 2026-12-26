@@ -203,6 +203,7 @@ class GalleryRepository(private val context: Context) {
         year: Int? = null,
         month: Int? = null,
         kind: String? = null,
+        sort: String? = null,
         fav: Boolean? = null,
         hidden: Boolean? = null,
         valbum: Long? = null
@@ -211,8 +212,8 @@ class GalleryRepository(private val context: Context) {
         return try {
             api.search(
                 q = query, limit = limit, offset = offset,
-                dir = dir, year = year, month = month, kind = kind, fav = fav,
-                hidden = hidden, valbum = valbum
+                dir = dir, year = year, month = month, kind = kind, sort = sort,
+                fav = fav, hidden = hidden, valbum = valbum
             )
         } catch (e: Exception) {
             null

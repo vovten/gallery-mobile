@@ -57,6 +57,8 @@ interface GalleryApi {
         @Query("year") year: Int? = null,
         @Query("month") month: Int? = null,
         @Query("kind") kind: String? = null,
+        /** Сортировка: сервер применяет её к «человек / имя файла», иначе релевантность */
+        @Query("sort") sort: String? = null,
         @Query("fav") fav: Boolean? = null,
         @Query("hidden") hidden: Boolean? = null,
         @Query("valbum") valbum: Long? = null

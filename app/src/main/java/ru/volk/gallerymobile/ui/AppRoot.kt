@@ -513,7 +513,6 @@ private fun PhotosTab(
                 Spacer(Modifier.width(14.dp))
                 SortMenu(
                     current = state.sort,
-                    hidden = state.query.isNotEmpty(),
                     onPick = { viewModel.setSort(it) }
                 )
                 Spacer(Modifier.width(14.dp))
@@ -1329,12 +1328,11 @@ private fun KindMenu(current: String, isAdmin: Boolean, onPick: (String) -> Unit
 }
 
 /**
- * Сортировка — стандартная пиктограмма (три полоски), в поиске прячется.
+ * Сортировка — стандартная пиктограмма (три полоски).
  * Акцентная, когда порядок отличается от «сначала новые».
  */
 @Composable
-private fun SortMenu(current: String, hidden: Boolean, onPick: (String) -> Unit) {
-    if (hidden) return
+private fun SortMenu(current: String, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
 
     Box {
