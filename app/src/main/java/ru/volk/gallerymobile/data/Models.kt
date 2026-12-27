@@ -150,6 +150,12 @@ data class PhotoPage(
     @SerializedName("birth_wide") val birthWide: Int = 0,
     /** Дней после даты, которые тоже считаем праздником (обычно 7). */
     @SerializedName("birth_window") val birthWindow: Int = 0,
+    /** Где искали: window / month / day / wide. */
+    @SerializedName("birth_scope") val birthScope: String? = null,
+    /** 1 — оставили только похожие на праздник. */
+    @SerializedName("birth_filtered") val birthFiltered: Int = 0,
+    /** Сколько снимков похожи на «день рождения» по смыслу. */
+    @SerializedName("birth_similar") val birthSimilar: Int = 0,
     @SerializedName("birth_missed") val birthMissed: Boolean = false,
     @SerializedName("clusters") val clusters: List<Long> = emptyList()
 ) {

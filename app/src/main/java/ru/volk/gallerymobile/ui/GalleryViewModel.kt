@@ -61,6 +61,12 @@ data class UiState(
     val birthWide: Int = 0,
     /** Сколько дней после даты считаем праздником (обычно неделя). */
     val birthWindow: Int = 0,
+    /** Где искали: window / month / day / wide. */
+    val birthScope: String = "",
+    /** Оставили только похожие на праздник. */
+    val birthFiltered: Boolean = false,
+    /** Сколько снимков похожи на «день рождения» по смыслу. */
+    val birthSimilar: Int = 0,
     /** Ни даты, ни смысла: показаны все фото человека. */
     val birthMissed: Boolean = false,
     val personMany: Int = 0,
@@ -270,6 +276,9 @@ class GalleryViewModel : ViewModel() {
                     birthMonths = page.birthMonths,
                     birthWide = page.birthWide,
                     birthWindow = page.birthWindow,
+                    birthScope = page.birthScope.orEmpty(),
+                    birthFiltered = page.birthFiltered != 0,
+                    birthSimilar = page.birthSimilar,
                     birthMissed = page.birthMissed,
                     personMany = page.clusters.size,
                     narrowMissed = page.narrowMissed.orEmpty(),

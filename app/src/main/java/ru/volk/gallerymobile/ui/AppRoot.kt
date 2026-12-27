@@ -1278,8 +1278,10 @@ private fun gridStatusText(state: UiState): String? = when {
  * «найдено / показано» — человек и описание внутри его фото ищутся по-другому.
  */
 private fun personStatus(state: UiState): String {
-    // «День рождения мамы»: дата и смысл считаются сразу и складываются
-    // в один список — сначала снимки самого дня, потом праздники «по смыслу».
+    // «День рождения мамы»: дата задаёт рамку, смысл решает, что показать
+    // первым. window — фото в окне «дата + неделя»; month — в окне его нет,
+    // взяли его фото за месяц рождения; day — снимки этих дней, похожие на
+    // праздник; wide — даты в карточке нет.
     if (state.birthMissed) {
         val who = if (state.person.isNotEmpty()) " " + state.person else ""
         return t(
@@ -1295,6 +1297,8 @@ private fun personStatus(state: UiState): String {
             if (p.size == 2) p[1] + "." + p[0] else d
         }
         val who = if (state.person.isNotEmpty()) " " + state.person else ""
+        val sem = state.birthSem.ifEmpty { "день рождения" }
+        val scope = state.birthScope
         var ru = "День рождения$who"
         var en = "Birthday of$who"
         if (days.isNotEmpty()) {
@@ -1309,27 +1313,50 @@ private fun personStatus(state: UiState): String {
             ru += " · даты в карточке нет"
             en += " · no date saved"
         }
-        // Смысл праздника ищется только в месяце дня рождения.
         val monRu = monthNameRu(state.birthMonths.firstOrNull())
         val monEn = monthNameEn(state.birthMonths.firstOrNull())
         if (monRu.isNotEmpty()) {
-            ru += " · только $monRu"
-            en += " · only $monEn"
+            ru += " · $monRu"
+            en += " · $monEn"
         }
-        if (state.birthLoose.isNotEmpty()) {
-            ru += " · фото с ним в этот день нет — показан весь день"
-            en += " · no photos with them that day — showing the whole day"
-        } else if (state.birthSem.isNotEmpty()) {
-            if (state.birthExact > 0) {
-                ru += " · снимки этих дней и по смыслу «${state.birthSem}»"
-                en += " · those days and by meaning “${state.birthSem}”"
-            } else {
-                ru += " · в эти дни снимков нет · по смыслу «${state.birthSem}»"
-                en += " · none those days · by meaning “${state.birthSem}”"
+        when {
+            state.birthLoose.isNotEmpty() -> {
+                ru += " · фото с ним в этот день нет — показан весь день"
+                en += " · no photos with them that day — showing the whole day"
             }
-            if (state.birthWide != 0 && monRu.isNotEmpty()) {
-                ru += " · в этом месяце пусто, смотрел все месяцы"
-                en += " · nothing this month, looked at all months"
+            scope == "window" -> {
+                ru += " · фото в эти дни"
+                en += " · photos in those days"
+                if (state.birthSimilar > 0 && state.birthSimilar < state.total) {
+                    ru += " · похожие на «$sem» сверху"
+                    en += " · “$sem” look-alikes first"
+                }
+            }
+            scope == "month" -> {
+                if (days.isNotEmpty()) {
+                    ru += " · в эти дни его нет"
+                    en += " · none of them those days"
+                }
+                if (state.birthFiltered) {
+                    ru += " · только похожие на «$sem»"
+                    en += " · only “$sem” look-alikes"
+                } else {
+                    ru += " · фото за этот месяц"
+                    en += " · photos from that month"
+                }
+            }
+            scope == "day" -> {
+                ru += " · его нет в эти дни · снимки этих дней, похожие на «$sem»"
+                en += " · not seen those days · those days’ photos that look like “$sem”"
+            }
+            scope == "wide" -> {
+                if (state.birthFiltered) {
+                    ru += " · похожие на «$sem»"
+                    en += " · “$sem” look-alikes"
+                } else {
+                    ru += " · похожие на «$sem» сверху"
+                    en += " · “$sem” look-alikes first"
+                }
             }
         }
         if (state.total == 0) {
