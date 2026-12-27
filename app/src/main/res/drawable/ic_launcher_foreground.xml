@@ -48,10 +48,18 @@
     <path
         android:fillColor="#43AE55"
         android:pathData="M67.89,39.34 C70.94,34.78 74.75,32.87 78.17,33.25 C73.99,34.78 70.56,37.06 67.89,39.34 Z" />
+    <!-- нижний ряд разделён на две фотографии, как верхний: слева человечек
+         на своём фоне, справа подсолнух -->
     <path
-        android:pathData="M31.73,55.71 H76.65 C78.42,56.47 80.46,58.51 80.46,61.04 V75.51 C81.22,78.04 79.18,80.08 76.65,80.08 H31.73 C28.44,80.84 26.40,78.80 26.40,76.27 V60.28 C27.16,57.75 29.20,55.71 31.73,55.71 Z">
+        android:pathData="M28.70,55.71 H50.30 C51.60,56.20 52.60,57.40 52.60,58.60 V77.20 C52.60,78.90 51.60,80.08 50.30,80.08 H28.70 C27.40,80.08 26.40,78.90 26.40,77.20 V58.60 C26.40,57.40 27.40,56.20 28.70,55.71 Z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="30" android:startY="0" android:endX="78" android:endY="108" android:startColor="#5EBF52" android:endColor="#328B36"/>
+            <gradient android:type="linear" android:startX="26" android:startY="55" android:endX="53" android:endY="81" android:startColor="#4C8FB8" android:endColor="#1F4E68"/>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M55.70,55.71 H78.16 C79.46,56.20 80.46,57.40 80.46,58.60 V77.20 C80.46,78.90 79.46,80.08 78.16,80.08 H55.70 C54.40,80.08 53.40,78.90 53.40,77.20 V58.60 C53.40,57.40 54.40,56.20 55.70,55.71 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="54" android:startY="55" android:endX="81" android:endY="81" android:startColor="#5EBF52" android:endColor="#328B36"/>
         </aapt:attr>
     </path>
     <path
@@ -126,31 +134,30 @@
     <path
         android:fillColor="#4C2E19"
         android:pathData="M69.80,62.57 C72.54,62.57 74.75,64.77 74.75,67.51 C74.75,70.26 72.54,72.46 69.80,72.46 C67.06,72.46 64.85,70.26 64.85,67.51 C64.85,64.77 67.06,62.57 69.80,62.57 Z" />
-    <!-- человечек-палочки на зелёном кадре, слева от подсолнуха:
-         круглая голова, тело, ручки и ножки — тонкими штрихами -->
+    <!-- человечек-палочки на левой нижней фотографии: линии тоньше, фигура по центру кадра -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M41.00,58.90 C42.44,58.90 43.60,60.06 43.60,61.50 C43.60,62.94 42.44,64.10 41.00,64.10 C39.56,64.10 38.40,62.94 38.40,61.50 C38.40,60.06 39.56,58.90 41.00,58.90 Z"
+        android:pathData="M39.50,59.60 C41.00,59.60 42.20,60.80 42.20,62.30 C42.20,63.80 41.00,65.00 39.50,65.00 C38.00,65.00 36.80,63.80 36.80,62.30 C36.80,60.80 38.00,59.60 39.50,59.60 Z"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.20"
+        android:strokeWidth="1.50"
         android:strokeLineCap="round"
         android:strokeLineJoin="round" />
     <path
         android:fillColor="#00000000"
-        android:pathData="M41.00,64.10 V72.60"
+        android:pathData="M39.50,65.00 V72.40"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.20"
+        android:strokeWidth="1.50"
         android:strokeLineCap="round" />
     <path
         android:fillColor="#00000000"
-        android:pathData="M41.00,66.40 L35.20,69.60 M41.00,66.40 L46.80,69.60"
+        android:pathData="M39.50,66.90 L34.30,69.70 M39.50,66.90 L44.70,69.70"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.20"
+        android:strokeWidth="1.50"
         android:strokeLineCap="round" />
     <path
         android:fillColor="#00000000"
-        android:pathData="M41.00,72.60 L35.90,78.30 M41.00,72.60 L46.10,78.30"
+        android:pathData="M39.50,72.40 L35.00,78.20 M39.50,72.40 L44.00,78.20"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="2.20"
+        android:strokeWidth="1.50"
         android:strokeLineCap="round" />
 </vector>
