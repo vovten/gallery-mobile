@@ -20,6 +20,7 @@ object Settings {
     private const val KEY_PHONE_PROMPT = "phone_prompt_done"
     private const val KEY_PHONE_SYNC = "phone_sync_on"
     private const val KEY_PHONE_BAD = "phone_bad_files"
+    private const val KEY_PHONE_DIRS = "phone_dirs"
 
     // Умолчаний нет намеренно: чужой сервер в чужом приложении — это либо
     // мёртвый адрес, либо чужие данные. Пока не настроено — говорим об этом.
@@ -158,6 +159,17 @@ object Settings {
 
     fun setPhoneSyncOn(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_PHONE_SYNC, value).apply()
+    }
+
+    /**
+     * Каталоги, которые человек выбрал для выгрузки. Пусто — не выгружаем
+     * ничего: приложение не решает за него, откуда брать файлы.
+     */
+    fun phoneDirs(context: Context): Set<String> =
+        (prefs(context).getStringSet(KEY_PHONE_DIRS, emptySet()) ?: emptySet()).toSet()
+
+    fun setPhoneDirs(context: Context, dirs: Set<String>) {
+        prefs(context).edit().putStringSet(KEY_PHONE_DIRS, dirs).apply()
     }
 
     /**

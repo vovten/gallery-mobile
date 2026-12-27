@@ -90,6 +90,8 @@ object PhoneUpload {
         /** Сколько байт текущего файла уже на сервере и каков он целиком. */
         val currentPart: Long = 0,
         val currentSize: Long = 0,
+        /** Что не вышло: файл и причина. Человек должен увидеть и скопировать. */
+        val errors: List<String> = emptyList(),
         /** Последняя строка — про проблему, её надо показать заметно. */
         val problem: Boolean = false
     )
@@ -333,7 +335,16 @@ object PhoneUpload {
         val bad = Settings.phoneBad(context)
         // Сначала мелочь: человек видит, что дело пошло, а не ждёт полугиговое
         // видео, глядя на нули.
-        val scanned = scan(context, days).sortedBy { it.size }
+        val dirs = Settings.phoneDirs(context)
+        if (dirs.isEmpty()) {
+            _status.value = _status.value.copy(
+                running = false, problem = true, total = 0, done = 0,
+                message = t("Не выбраны каталоги для выгрузки",
+                            "No folders selected for upload")
+            )
+            return
+        }
+        val scanned = scan(context, days, dirs).sortedBy { it.size }
         val items = scanned.filter { badKey(it) !in bad }
         _status.value = _status.value.copy(skipped = scanned.size - items.size)
         _status.value = _status.value.copy(
@@ -348,6 +359,7 @@ object PhoneUpload {
         // Работаем пачками: отпечатки → «что уже есть» → заливка. Так счётчик
         // двигается с первых файлов, а не после того, как переберём тысячу.
         val known = HashSet<String>()
+        var errs = emptyList<String>()
         var bytesDone = 0L
         var started = 0
         hasMore = false
@@ -424,6 +436,9 @@ object PhoneUpload {
                     // Запоминаем: этот файл телефон не отдаёт. Если файл
                     // изменится, ключ будет другой и мы попробуем снова.
                     bad.add(badKey(item))
+                    errs = (errs + (item.path.trimEnd('/') + "/" + item.name + " — " + key))
+                        .takeLast(30)
+                    _status.value = _status.value.copy(errors = errs)
                 }
             }
             if (hasMore) break
@@ -691,11 +706,12 @@ object PhoneUpload {
             count(MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
     }
 
-    private fun scan(context: Context, days: Int): List<Item> {
+    /** Только выбранные человеком каталоги: никакой самодеятельности. */
+    private fun scan(context: Context, days: Int, dirs: Set<String>): List<Item> {
         val since = (System.currentTimeMillis() - days * 86400_000L) / 1000
         val out = ArrayList<Item>()
-        collect(context, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, since, out)
-        collect(context, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, since, out)
+        collect(context, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, since, dirs, out)
+        collect(context, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, since, dirs, out)
         return out.sortedBy { it.taken }
     }
 
@@ -703,6 +719,7 @@ object PhoneUpload {
         context: Context,
         base: Uri,
         since: Long,
+        dirs: Set<String>,
         out: MutableList<Item>
     ) {
         val relCol = if (Build.VERSION.SDK_INT >= 29) {
@@ -734,8 +751,10 @@ object PhoneUpload {
                     val name = c.getString(iName) ?: continue
                     val size = c.getLong(iSize)
                     val rel = if (iPath >= 0) (c.getString(iPath) ?: "") else ""
-                    val low = rel.lowercase()
-                    if (SKIP.any { low.contains(it) || name.lowercase().contains(it) }) continue
+                    // Выбрано «DCIM/Camera» — берём только его; выбрано «DCIM» —
+                    // берём и вложенные.
+                    val dir = rel.trimEnd('/')
+                    if (!dirs.any { dir == it || dir.startsWith("$it/") }) continue
                     val taken = c.getLong(iTak)
                     val sec = when {
                         taken > 0 -> taken / 1000.0

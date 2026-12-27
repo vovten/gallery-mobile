@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,7 +64,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -74,11 +77,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import androidx.core.content.ContextCompat
 import ru.volk.gallerymobile.data.GalleryRepository
 import ru.volk.gallerymobile.data.CrashLog
+import ru.volk.gallerymobile.data.MediaFolder
+import ru.volk.gallerymobile.data.MediaFolders
 import ru.volk.gallerymobile.data.PhoneUpload
 import ru.volk.gallerymobile.data.Settings
 
@@ -122,6 +129,9 @@ fun SettingsScreen(
     var delayMs by remember { mutableStateOf(Settings.searchDelayMs(context)) }
     var themeMode by remember { mutableStateOf(WebColors.mode) }
     var langCode by remember { mutableStateOf(Lang.code) }
+    // Две вкладки: общие настройки и выгрузка. Раньше всё было одной простынёй,
+    // и блок выгрузки терялся между языком и ползунком задержки.
+    var tab by remember { mutableStateOf("main") }
 
     // что уже сохранено — чтобы не дёргать сервер и ленту впустую
     var savedBase by remember { mutableStateOf(Settings.baseUrl(context)) }
@@ -309,6 +319,16 @@ fun SettingsScreen(
                 )
             }
 
+            SegmentedRow(
+                options = listOf(
+                    "main" to t("Общие", "General"),
+                    "upload" to t("Выгрузка", "Upload")
+                ),
+                selected = tab,
+                onSelect = { tab = it }
+            )
+
+            if (tab == "main") {
             OutlinedTextField(
                 value = base,
                 onValueChange = { base = it },
@@ -373,10 +393,6 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(6.dp))
 
-            // ---------- фото и видео с телефона
-    PhoneUploadSection(context, onUploadEnabled)
-
-            Spacer(Modifier.height(6.dp))
 
             // ---------- внешний вид
             SectionTitle(t("Внешний вид", "Appearance"))
@@ -442,6 +458,9 @@ fun SettingsScreen(
                 color = WebColors.Muted,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
+            } else {
+                PhoneUploadSection(context, onUploadEnabled)
+            }
         }
 
         PullRefreshIndicator(
@@ -456,37 +475,89 @@ fun SettingsScreen(
 }
 
 /**
- * «Фото с телефона»: заливка снимков на сервер.
+ * «Выгрузка фото и видео»: отдельная вкладка в настройках.
  *
- * Разрешение выдаёт админ на сервере, поэтому здесь только две кнопки и прогресс.
- * Доступ к медиа спрашиваем у системы в момент нажатия — не на старте приложения:
- * человек, который не пользуется заливкой, не должен видеть запрос вообще.
+ * Правила простые и явные: галочка включает выгрузку, каталоги человек выбирает
+ * сам (приложение не решает за него), прогресс показывает текущий файл, его
+ * каталог и процент, а ошибки видно списком и можно скопировать.
  */
 @Composable
 private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
     val st by PhoneUpload.status.collectAsState()
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
+
     var server by remember { mutableStateOf<Boolean?>(null) }
     var used by remember { mutableStateOf(0L) }
     var quota by remember { mutableStateOf(0L) }
     // Галочка — единственный выключатель: включил, и телефон потихоньку
-    // отдаёт свои снимки; выключил — всё останавливается.
+    // отдаёт выбранные каталоги; выключил — всё останавливается.
     var syncOn by remember { mutableStateOf(Settings.phoneSyncOn(context)) }
+    // Выбранные каталоги живут в состоянии экрана: несохранённый выбор
+    // должен быть виден сразу, а не после перезахода.
+    var dirs by remember { mutableStateOf(Settings.phoneDirs(context)) }
+    var folders by remember { mutableStateOf<List<MediaFolder>>(emptyList()) }
+    var foldersLoaded by remember { mutableStateOf(false) }
+    var showFolders by remember { mutableStateOf(false) }
     var wantEnable by remember { mutableStateOf(false) }
     var launcherError by remember { mutableStateOf("") }
     var showInfo by remember { mutableStateOf(false) }
+    var copied by remember { mutableStateOf(false) }
+
+    fun saveDirs(next: Set<String>) {
+        dirs = next
+        Settings.setPhoneDirs(context, next)
+    }
+
+    fun loadFolders() {
+        scope.launch {
+            val list = withContext(Dispatchers.IO) {
+                runCatching { MediaFolders.list(context) }.getOrElse { emptyList() }
+            }
+            folders = list
+            foldersLoaded = true
+        }
+    }
+
+    fun hasPerms(): Boolean {
+        val list = if (Build.VERSION.SDK_INT >= 33) {
+            arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+        } else {
+            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        return list.all {
+            ContextCompat.checkSelfPermission(context, it) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+    }
 
     val perms = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { granted ->
-        if (granted.values.any { it } && wantEnable) {
-            PhoneUpload.enable(context)
-            syncOn = true
-            onEnabled()
+        if (granted.values.any { it }) {
+            // Разрешение дали — сразу показываем каталоги, иначе непонятно,
+            // что делать дальше.
+            loadFolders()
+            showFolders = true
+            if (wantEnable) {
+                PhoneUpload.enable(context)
+                syncOn = true
+                onEnabled()
+            }
         } else if (wantEnable) {
             launcherError = t("Без доступа к фото выгрузка невозможна",
                               "Upload needs access to your photos")
         }
         wantEnable = false
+    }
+
+    fun askPerms() {
+        val list = if (Build.VERSION.SDK_INT >= 33) {
+            arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+        } else {
+            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        perms.launch(list)
     }
 
     fun toggle(on: Boolean) {
@@ -497,24 +568,18 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
                 syncOn = false
                 return
             }
-            val list = if (Build.VERSION.SDK_INT >= 33) {
-                arrayOf(Manifest.permission.READ_MEDIA_IMAGES,
-                        Manifest.permission.READ_MEDIA_VIDEO)
-            } else {
-                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-            }
-            val missing = list.filter {
-                ContextCompat.checkSelfPermission(context, it) !=
-                    android.content.pm.PackageManager.PERMISSION_GRANTED
-            }
-            if (missing.isEmpty()) {
-                PhoneUpload.enable(context)
-                syncOn = true
-                onEnabled()
-            } else {
+            if (!hasPerms()) {
                 wantEnable = true
-                perms.launch(missing.toTypedArray())
+                askPerms()
+                return
             }
+            if (!foldersLoaded) loadFolders()
+            PhoneUpload.enable(context)
+            syncOn = true
+            onEnabled()
+            // Каталоги не выбраны — сразу предлагаем выбрать: иначе галочка
+            // стоит, а выгружать нечего, и это выглядит как поломка.
+            if (dirs.isEmpty()) showFolders = true
         } catch (e: Exception) {
             CrashLog.save(context, Thread.currentThread(), e)
             launcherError = e.javaClass.simpleName + ": " + (e.message ?: "")
@@ -526,6 +591,7 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
         server = s?.enabled
         used = s?.used ?: 0
         quota = s?.quota ?: 0
+        if (hasPerms()) loadFolders()
         // Админ перестал разрешать — гасим и нашу галочку, иначе она врёт.
         if (s?.enabled != true && Settings.phoneSyncOn(context)) {
             PhoneUpload.disable(context)
@@ -536,7 +602,6 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
         }
     }
 
-    // Пока не знаем ответа сервера и если админ не разрешил — блока нет вовсе.
     // Прячем только когда сервер прямо сказал «нельзя». Пока ответа нет —
     // показываем: иначе блок исчезает из-под пальца сразу после нажатия.
     if (server == false) { return }
@@ -553,17 +618,54 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
             color = WebColors.Text,
             modifier = Modifier.weight(1f)
         )
-        // Подробности — по значку, чтобы не заваливать экран текстом.
         TextButton(onClick = { showInfo = true }) {
             Text("ⓘ", fontSize = 18.sp, color = WebColors.Muted)
         }
     }
 
+    // ---------- каталоги: что именно уезжает
+    val chosen = folders.filter { dirs.contains(it.path) }
+    val chosenCount = chosen.sumOf { it.photos + it.videos }
+    val chosenSize = chosen.sumOf { it.size }
+
+    TextButton(
+        onClick = {
+            if (!hasPerms()) {
+                launcherError = ""
+                askPerms()
+            } else {
+                if (!foldersLoaded) loadFolders()
+                showFolders = true
+            }
+        },
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+    ) {
+        Text(
+            if (dirs.isEmpty()) {
+                t("Выбрать каталоги", "Choose folders")
+            } else {
+                t("Каталоги: %d · %d файлов · %s",
+                  "Folders: %d · %d files · %s").format(dirs.size, chosenCount, humanSize(chosenSize))
+            },
+            fontSize = 13.sp,
+            color = WebColors.Accent
+        )
+    }
+    if (dirs.isEmpty()) {
+        Text(
+            t("Пока не отмечено ни одного каталога — выгружать нечего.",
+              "No folders selected yet — nothing to upload."),
+            fontSize = 11.sp,
+            color = WebColors.Muted
+        )
+    }
+
+    // ---------- прогресс
     if (st.running) {
         val total = st.total.coerceAtLeast(1)
         LinearProgressIndicator(
             progress = (st.done.toFloat() / total).coerceIn(0f, 1f),
-            modifier = Modifier.fillMaxWidth().height(6.dp),
+            modifier = Modifier.fillMaxWidth().height(6.dp).padding(top = 4.dp),
             color = WebColors.Accent
         )
         // Процент текущего файла: одно видео на полгигабайта иначе выглядит
@@ -573,29 +675,23 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
         } else 0
         Text(
             t("%d из %d · %s", "%d of %d · %s")
-                .format(st.done, st.total, st.message.ifBlank { st.current }) +
+                .format(st.done, st.total, st.message.ifBlank { t("Работаю", "Working") }) +
                 (if (st.currentSize > 0) " · $pct%" else "") +
                 (if (st.skipped > 0) t(" · пропущено %d", " · skipped %d").format(st.skipped) else ""),
             fontSize = 12.sp,
             color = WebColors.Muted
         )
         if (st.current.isNotBlank()) {
-            Text(t("Сейчас: ", "Now: ") + st.current, fontSize = 11.sp, color = WebColors.Muted)
+            Text(t("Файл: ", "File: ") + st.current, fontSize = 11.sp, color = WebColors.Muted)
         }
-        // Откуда и куда — чтобы не гадать, что именно уезжает.
         if (st.from.isNotBlank()) {
             Text(
-                t("Откуда: ", "From: ") + st.from.trimEnd('/'),
-                fontSize = 11.sp,
-                color = WebColors.Muted
+                t("Каталог: ", "Folder: ") + st.from.trimEnd('/'),
+                fontSize = 11.sp, color = WebColors.Muted
             )
         }
         if (st.folder.isNotBlank()) {
-            Text(
-                t("Куда: ", "To: ") + st.folder,
-                fontSize = 11.sp,
-                color = WebColors.Muted
-            )
+            Text(t("Куда: ", "To: ") + st.folder, fontSize = 11.sp, color = WebColors.Muted)
         }
         Text(
             t("Можно свернуть приложение — выгрузка продолжится в фоне.",
@@ -621,8 +717,7 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
                 color = if (st.problem) WebColors.Bad else WebColors.Muted
             )
         }
-        // Не вышло или осталось — даём одну явную кнопку, вместо «подожди шесть часов».
-        if (syncOn && (st.failed > 0 || (st.total > 0 && st.done < st.total))) {
+        if (syncOn && dirs.isNotEmpty() && (st.failed > 0 || (st.total > 0 && st.done < st.total))) {
             TextButton(onClick = {
                 launcherError = ""
                 PhoneUpload.start(context)
@@ -633,36 +728,135 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
         }
     }
 
+    // ---------- ошибки: списком и с копированием
+    if (st.errors.isNotEmpty()) {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            t("Не вышло (%d):", "Failed (%d):").format(st.errors.size),
+            fontSize = 12.sp, color = WebColors.Bad
+        )
+        st.errors.takeLast(8).forEach { line ->
+            Text("• " + line, fontSize = 11.sp, color = WebColors.Bad)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = {
+                clipboard.setText(AnnotatedString(st.errors.joinToString("\n")))
+                copied = true
+            }) {
+                Text(
+                    if (copied) t("Скопировано", "Copied") else t("Скопировать ошибки", "Copy errors"),
+                    fontSize = 12.sp, color = WebColors.Accent
+                )
+            }
+            if (st.errors.size > 8) {
+                Text(
+                    t("показаны последние 8 из %d", "showing last 8 of %d").format(st.errors.size),
+                    fontSize = 10.sp, color = WebColors.Muted
+                )
+            }
+        }
+    }
+
+    // ---------- выбор каталогов
+    if (showFolders) {
+        AlertDialog(
+            onDismissRequest = { showFolders = false },
+            title = { Text(t("Каталоги телефона", "Phone folders")) },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    Text(
+                        t("Отметьте, откуда выгружать. Внутри отмеченного каталога берутся все фото и видео.",
+                          "Tick the folders to upload from. Everything inside a ticked folder is taken."),
+                        fontSize = 12.sp, color = WebColors.Muted
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    if (!foldersLoaded) {
+                        Text(t("Читаю каталоги…", "Reading folders…"), fontSize = 12.sp)
+                    } else if (folders.isEmpty()) {
+                        Text(
+                            t("Каталогов не видно. Проверьте доступ к фото.",
+                              "No folders visible. Check photo access."),
+                            fontSize = 12.sp, color = WebColors.Bad
+                        )
+                    }
+                    folders.forEach { f ->
+                        val on = dirs.contains(f.path)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth().clickable {
+                                saveDirs(if (on) dirs - f.path else dirs + f.path)
+                            }
+                        ) {
+                            Checkbox(
+                                checked = on,
+                                onCheckedChange = { saveDirs(if (on) dirs - f.path else dirs + f.path) },
+                                colors = CheckboxDefaults.colors(checkedColor = WebColors.Accent)
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(f.path, fontSize = 13.sp, color = WebColors.Text)
+                                Text(
+                                    t("%d фото · %d видео · %s", "%d photos · %d videos · %s")
+                                        .format(f.photos, f.videos, humanSize(f.size)),
+                                    fontSize = 11.sp, color = WebColors.Muted
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Row {
+                        TextButton(onClick = { saveDirs(folders.map { it.path }.toSet()) }) {
+                            Text(t("Отметить все", "Select all"), fontSize = 12.sp)
+                        }
+                        TextButton(onClick = { saveDirs(emptySet()) }) {
+                            Text(t("Снять все", "Clear all"), fontSize = 12.sp)
+                        }
+                        TextButton(onClick = { loadFolders() }) {
+                            Text(t("Обновить", "Refresh"), fontSize = 12.sp)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showFolders = false
+                    // Выбрали каталоги при включённой галочке — пусть начнёт сразу.
+                    if (syncOn && dirs.isNotEmpty()) PhoneUpload.start(context)
+                }) { Text(t("Готово", "Done")) }
+            }
+        )
+    }
+
     if (showInfo) {
         AlertDialog(
             onDismissRequest = { showInfo = false },
-            title = { Text(t("Фото с телефона", "Photos from phone")) },
+            title = { Text(t("Выгрузка с телефона", "Upload from phone")) },
             text = {
                 Column {
                     Text(
                         t(
                             "Пока галочка включена, приложение потихоньку копирует " +
-                                "фото и видео с этого телефона на сервер — в фоне, " +
-                                "небольшими порциями, только по Wi-Fi и когда " +
+                                "фото и видео из выбранных вами каталогов на сервер — " +
+                                "в фоне, небольшими порциями, только по Wi-Fi и когда " +
                                 "аккумулятор не на нуле.",
                             "While the box is ticked, the app quietly copies photos and " +
-                                "videos from this phone to the server — in the background, " +
-                                "in small batches, Wi-Fi only and when the battery is not low."
+                                "videos from the folders you chose to the server — in the " +
+                                "background, in small batches, Wi-Fi only and when the " +
+                                "battery is not low."
                         ),
                         fontSize = 13.sp
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         t(
-                            "• На телефоне ничего не удаляется — снимки только копируются.\n" +
+                            "• Выгружаются только отмеченные каталоги — другие не трогаем.\n" +
+                                "• На телефоне ничего не удаляется — файлы только копируются.\n" +
                                 "• Как только файл доехал, он появляется в галерее и находится " +
                                 "поиском, в том числе смысловым.\n" +
-                                "• Мессенджеры, скриншоты и «Загрузки» не выгружаются.\n" +
                                 "• Вам доступно %1\$s. Нужно больше — попросите администратора.",
-                            "• Nothing is deleted from the phone — files are only copied.\n" +
+                            "• Only ticked folders are uploaded — the rest is untouched.\n" +
+                                "• Nothing is deleted from the phone — files are only copied.\n" +
                                 "• Once a file arrives it shows up in the gallery and in search, " +
                                 "including semantic search.\n" +
-                                "• Messengers, screenshots and Downloads are not uploaded.\n" +
                                 "• You have %1\$s available. Need more — ask the administrator."
                         ).format(humanSize(quota)),
                         fontSize = 13.sp
