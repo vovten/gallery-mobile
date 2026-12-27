@@ -19,6 +19,7 @@ object Settings {
     private const val KEY_LANG = "lang"
     private const val KEY_PHONE_PROMPT = "phone_prompt_done"
     private const val KEY_PHONE_SYNC = "phone_sync_on"
+    private const val KEY_PHONE_BAD = "phone_bad_files"
 
     // Умолчаний нет намеренно: чужой сервер в чужом приложении — это либо
     // мёртвый адрес, либо чужие данные. Пока не настроено — говорим об этом.
@@ -157,6 +158,21 @@ object Settings {
 
     fun setPhoneSyncOn(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_PHONE_SYNC, value).apply()
+    }
+
+    /**
+     * Файлы, которые телефон отдать не может (удалены, в облаке, битые).
+     *
+     * Ключ — uri + размер: если файл изменится, ключ станет другим и мы
+     * попробуем снова. Без этого списка один нечитаемый снимок каждый заход
+     * начинал заново и держал счётчик на нуле.
+     */
+    fun phoneBad(context: Context): MutableSet<String> =
+        (prefs(context).getStringSet(KEY_PHONE_BAD, emptySet()) ?: emptySet())
+            .toMutableSet()
+
+    fun setPhoneBad(context: Context, bad: Set<String>) {
+        prefs(context).edit().putStringSet(KEY_PHONE_BAD, bad.take(500).toSet()).apply()
     }
 }
 

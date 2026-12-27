@@ -32,7 +32,11 @@ object ApiFactory {
             if (again != null && cachedBase == base) return again
             val client = OkHttpClient.Builder()
                 .connectTimeout(8, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(120, TimeUnit.SECONDS)
+                // Запись куска — это мегабайты по Wi-Fi телефона. Дефолтные
+                // 10 секунд рвали заливку на полуслове: сервер получал 1–2 МБ,
+                // а файл считался сломанным.
+                .writeTimeout(180, TimeUnit.SECONDS)
                 .addInterceptor { chain ->
                     val req = chain.request()
                     val token = TokenStore.token

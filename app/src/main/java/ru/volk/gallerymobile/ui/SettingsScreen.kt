@@ -574,10 +574,14 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
         Text(
             t("%d из %d · %s", "%d of %d · %s")
                 .format(st.done, st.total, st.message.ifBlank { st.current }) +
-                if (st.currentSize > 0) " · $pct%" else "",
+                (if (st.currentSize > 0) " · $pct%" else "") +
+                (if (st.skipped > 0) t(" · пропущено %d", " · skipped %d").format(st.skipped) else ""),
             fontSize = 12.sp,
             color = WebColors.Muted
         )
+        if (st.current.isNotBlank()) {
+            Text(t("Сейчас: ", "Now: ") + st.current, fontSize = 11.sp, color = WebColors.Muted)
+        }
         // Откуда и куда — чтобы не гадать, что именно уезжает.
         if (st.from.isNotBlank()) {
             Text(
@@ -616,6 +620,13 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
                 st.message, fontSize = 12.sp,
                 color = if (st.problem) WebColors.Bad else WebColors.Muted
             )
+        }
+        // Не вышло или осталось — даём одну явную кнопку, вместо «подожди шесть часов».
+        if (syncOn && (st.failed > 0 || (st.total > 0 && st.done < st.total))) {
+            TextButton(onClick = {
+                launcherError = ""
+                PhoneUpload.start(context)
+            }) { Text(t("Повторить сейчас", "Retry now"), fontSize = 13.sp) }
         }
         if (launcherError.isNotBlank()) {
             Text(launcherError, fontSize = 11.sp, color = WebColors.Bad)

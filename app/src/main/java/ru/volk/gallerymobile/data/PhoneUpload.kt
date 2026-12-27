@@ -46,7 +46,7 @@ import kotlin.math.min
  */
 object PhoneUpload {
 
-    private const val PART = 16 * 1024 * 1024
+    private const val PART = 8 * 1024 * 1024
     private const val CHECK_BATCH = 200
     private const val MAX_TRIES = 3
     private const val WORK = "phone-upload"
@@ -85,6 +85,8 @@ object PhoneUpload {
         val folder: String = "",
         /** Откуда берём сейчас: DCIM/Camera и подобное. */
         val from: String = "",
+        /** Сколько файлов трогать бесполезно: не читаются с телефона. */
+        val skipped: Int = 0,
         /** Сколько байт текущего файла уже на сервере и каков он целиком. */
         val currentPart: Long = 0,
         val currentSize: Long = 0,
@@ -196,6 +198,8 @@ object PhoneUpload {
         val app = context.applicationContext
         PhoneUploadWorker.ensureChannel(app)
         val req = PeriodicWorkRequestBuilder<PhoneUploadWorker>(6, TimeUnit.HOURS)
+            // Без окна: режим «всё с телефона», а не «последние три месяца».
+            .setInputData(workDataOf(PhoneUploadWorker.KEY_DAYS to ALL_DAYS))
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.UNMETERED)
@@ -324,9 +328,14 @@ object PhoneUpload {
             return
         }
         val cr = context.contentResolver
+        // Заведомо нечитаемые файлы выкидываем сразу: иначе каждый заход
+        // начинается с них и счётчик стоит на нуле.
+        val bad = Settings.phoneBad(context)
         // Сначала мелочь: человек видит, что дело пошло, а не ждёт полугиговое
         // видео, глядя на нули.
-        val items = scan(context, days).sortedBy { it.size }
+        val scanned = scan(context, days).sortedBy { it.size }
+        val items = scanned.filter { badKey(it) !in bad }
+        _status.value = _status.value.copy(skipped = scanned.size - items.size)
         _status.value = _status.value.copy(
             enabled = true,
             total = items.size,
@@ -401,6 +410,7 @@ object PhoneUpload {
                 )
                 try {
                     val sent = sendOne(api, cr, item, hash)
+                    bad.remove(badKey(item))
                     bytesDone += item.size
                     _status.value = _status.value.copy(
                         done = _status.value.done + 1,
@@ -411,6 +421,9 @@ object PhoneUpload {
                     _status.value = _status.value.copy(failed = _status.value.failed + 1)
                     val key = describe(e)
                     why[key] = (why[key] ?: 0) + 1
+                    // Запоминаем: этот файл телефон не отдаёт. Если файл
+                    // изменится, ключ будет другой и мы попробуем снова.
+                    bad.add(badKey(item))
                 }
             }
             if (hasMore) break
@@ -428,21 +441,27 @@ object PhoneUpload {
                 else -> t("Всё с телефона уже на сервере", "Everything is on the server")
             }
         )
-        if (why.isNotEmpty()) {
-            // Отчёт на сервер: устройство у человека, лог нужен здесь.
-            val text = buildString {
-                append("phone upload: failed ").append(s.failed)
-                append(", done ").append(s.done)
-                append(", total ").append(s.total).append('\n')
-                for ((r, n) in why) append(n).append(" × ").append(r).append('\n')
-            }
-            try {
-                ApiFactory.api(context).clientLog(ClientLogRequest(text))
-            } catch (e: Exception) {
-                CrashLog.save(context, Thread.currentThread(), e)
-            }
+        Settings.setPhoneBad(context, bad)
+        // Отчёт о каждом заходе — даже удачном: иначе «загрузка не идёт»
+        // превращается в гадание. Устройство у человека, лог нужен здесь.
+        val text = buildString {
+            append("phone upload run: days=").append(days)
+            append(" total=").append(s.total)
+            append(" done=").append(s.done)
+            append(" failed=").append(s.failed)
+            append(" known=").append(known.size)
+            append(" more=").append(hasMore).append('\n')
+            for ((r, n) in why) append(n).append(" × ").append(r).append('\n')
+        }
+        try {
+            ApiFactory.api(context).clientLog(ClientLogRequest(text))
+        } catch (e: Exception) {
+            CrashLog.save(context, Thread.currentThread(), e)
         }
     }
+
+    /** Ключ «этот файл» для списка нечитаемых: uri + размер. */
+    private fun badKey(item: Item): String = item.uri.toString() + ":" + item.size
 
     /** Причина сбоя одной строкой, без стектрейса. */
     private fun describe(e: Exception): String {
@@ -475,7 +494,25 @@ object PhoneUpload {
         )
         if (begin.exists) return 0
         val id = begin.id ?: throw IOException("сервер не дал номер загрузки")
-        var offset = begin.offset
+        try {
+            return sendParts(api, cr, item, id, begin.offset)
+        } catch (e: Exception) {
+            // Недоделанную сессию закрываем сразу: иначе она висит в базе
+            // и занимает место кусками.
+            try { api.uploadAbort(UploadDoneRequest(id)) } catch (ignored: Exception) {}
+            throw e
+        }
+    }
+
+    /** Куски одного файла. Поток открыт один раз, читаем подряд. */
+    private suspend fun sendParts(
+        api: GalleryApi,
+        cr: ContentResolver,
+        item: Item,
+        id: String,
+        startOffset: Long
+    ): Long {
+        var offset = startOffset
         var tries = 0
         // Поток открываем ОДИН раз на файл и читаем подряд. Раньше на каждый
         // кусок заново открывали файл и пропускали offset байт — на полугиговом
@@ -510,9 +547,15 @@ object PhoneUpload {
                     if (got < position + read) {
                         seekBack(stream, position + read - got)
                     }
+                    // Сервер второй раз подряд не сдвинулся — не крутимся вечно.
+                    if (got == position) {
+                        if (++tries > MAX_TRIES) throw IOException("сервер не принимает кусок")
+                        delay(1000L * tries)
+                    } else {
+                        tries = 0
+                    }
                     position = got
                     offset = got
-                    tries = 0
                     _status.value = _status.value.copy(
                         currentPart = position,
                         currentSize = item.size

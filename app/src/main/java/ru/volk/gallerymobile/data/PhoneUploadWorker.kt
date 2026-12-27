@@ -34,7 +34,7 @@ class PhoneUploadWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val days = inputData.getInt(KEY_DAYS, 90)
+        val days = inputData.getInt(KEY_DAYS, PhoneUpload.ALL_DAYS)
         return try {
             setForeground(info(0, 0))
             // Пока идёт работа — обновляем шторку теми же числами, что видит экран.
