@@ -128,11 +128,14 @@ class GalleryRepository(private val context: Context) {
      * @param inSettings true — текст для экрана настроек, false — для главного экрана.
      */
     fun msgBadAddress(inSettings: Boolean = false): String = if (inSettings) {
-        t("Неверно указан адрес сервера", "Wrong server address")
+        t(
+            "Неверно указан адрес сервера или сервер недоступен",
+            "Wrong server address or the server is unreachable"
+        )
     } else {
         t(
-            "Неверно указан адрес сервера в настройках приложения",
-            "Wrong server address in the app settings"
+            "Неверно указан адрес сервера в настройках приложения или сервер недоступен",
+            "Wrong server address in the app settings or the server is unreachable"
         )
     }
 

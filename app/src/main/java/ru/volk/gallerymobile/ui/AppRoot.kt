@@ -1159,6 +1159,7 @@ private fun FilterHeader(
                 year = state.year,
                 month = state.month,
                 albumTitle = state.albumTitle,
+                kind = state.kind,
                 onRoot = { viewModel.setDir("") },
                 onClearDir = { viewModel.setDir("") },
                 onClearYear = { viewModel.clearYear() },
@@ -1261,6 +1262,7 @@ private fun Crumbs(
     year: Int?,
     month: Int?,
     albumTitle: String,
+    kind: String,
     onRoot: () -> Unit,
     onClearDir: () -> Unit,
     onClearYear: () -> Unit,
@@ -1272,7 +1274,7 @@ private fun Crumbs(
         verticalAlignment = Alignment.CenterVertically
     ) {
         CrumbLink(
-            t("Все фото", "All photos"),
+            rootCrumbText(kind),
             bold = dir.isBlank() && year == null && albumTitle.isEmpty()
         ) { onRoot() }
         // альбом — не папка: показываем отдельной крошкой с 🖼
@@ -1295,6 +1297,19 @@ private fun Crumbs(
             }
         }
     }
+}
+
+@Composable
+/**
+ * Первая крошка называет то, что выбрано воронкой: с «Видео» писать
+ * «Все фото» неправильно — человек видит только видео.
+ */
+private fun rootCrumbText(kind: String): String = when (kind) {
+    "photo" -> t("Фото", "Photos")
+    "video" -> t("Видео", "Videos")
+    "hidden" -> t("Скрытые", "Hidden")
+    "fav" -> t("Избранное", "Favorites")
+    else -> t("Все фото", "All photos")
 }
 
 @Composable

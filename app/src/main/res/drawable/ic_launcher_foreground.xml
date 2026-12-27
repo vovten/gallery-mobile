@@ -3,8 +3,9 @@
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
+    <!-- тень-подложка была голубой рамкой вокруг снимков; на белом фоне она лишняя -->
     <path
-        android:fillAlpha="0.32"
+        android:fillAlpha="0.00"
         android:fillColor="#053F92"
         android:pathData="M35.16,27.16 H76.65 C81.14,27.92 85.41,32.19 85.41,37.44 V75.89 C86.17,81.14 81.90,85.41 76.65,85.41 H35.16 C29.14,86.17 24.88,81.90 24.88,76.65 V36.68 C25.64,31.43 29.90,27.16 35.16,27.16 Z" />
     <path

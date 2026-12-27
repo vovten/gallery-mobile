@@ -358,6 +358,14 @@ fun SettingsScreen(
             )
 
             Spacer(Modifier.height(24.dp))
+
+            // ---------- версия: чтобы при разговоре было видно, какая сборка стоит
+            Text(
+                t("Версия приложения ", "App version ") + appVersion(context),
+                fontSize = 12.sp,
+                color = WebColors.Muted,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
         }
 
         PullRefreshIndicator(
@@ -473,6 +481,11 @@ private fun LinkStatus(link: LinkState, typing: Boolean, fresh: Boolean, incompl
         Text(text, color = color, fontSize = 13.sp, modifier = Modifier.weight(1f))
     }
 }
+
+/** Версия из манифеста: BuildConfig не включён, а PackageManager есть всегда. */
+private fun appVersion(context: android.content.Context): String = runCatching {
+    context.packageManager.getPackageInfo(context.packageName, 0).versionName
+}.getOrNull() ?: ""
 
 /** Заголовок раздела настроек — мелкий, серый, без украшений. */
 @Composable
