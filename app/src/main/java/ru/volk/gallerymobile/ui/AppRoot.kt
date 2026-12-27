@@ -1291,6 +1291,13 @@ private fun personStatus(state: UiState): String {
                 "Birthday of$who · $days · no photos with them that day — showing the whole day · ${fmtNum(state.total)}"
             )
         }
+        if (state.birthSem.isNotEmpty()) {
+            // День в кадре не нашёлся — праздники искали смыслом.
+            return t(
+                "День рождения$who · $days · снимков этого дня нет · ищу по смыслу «${state.birthSem}» · ${fmtNum(state.total)}",
+                "Birthday of$who · $days · none that day · searching by meaning “${state.birthSem}” · ${fmtNum(state.total)} found"
+            )
+        }
         if (state.total == 0) {
             return t(
                 "День рождения$who · $days · снимков не нашлось",
@@ -1301,6 +1308,15 @@ private fun personStatus(state: UiState): String {
         return t(
             "День рождения$who · $days$extra · найдено ${fmtNum(state.total)}",
             "Birthday of$who · $days$extra · ${fmtNum(state.total)} found"
+        )
+    }
+    // Даты рождения в карточке нет, но спрашивали про день рождения:
+    // сервер искал сами праздники по смыслу.
+    if (state.birthSem.isNotEmpty() && state.birthdays.isEmpty()) {
+        val who0 = if (state.person.isNotEmpty()) " " + state.person else ""
+        return t(
+            "День рождения$who0 · даты в карточке нет · ищу по смыслу «${state.birthSem}» · ${fmtNum(state.total)}",
+            "Birthday of$who0 · no date saved · searching by meaning “${state.birthSem}” · ${fmtNum(state.total)} found"
         )
     }
     var label = t("Человек: ${state.person}", "Person: ${state.person}")

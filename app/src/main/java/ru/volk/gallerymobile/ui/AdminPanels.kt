@@ -974,13 +974,16 @@ private fun FaceCard(
         }
         // Кнопки «Сохранить» нет: имя уходит само через 900 мс после правки,
         // как и остальные настройки. Здесь только честный статус.
-        Text(
-            if (text.trim() != saved.trim()) t("сохраняю…", "saving…")
-            else t("изменения сохраняются сами", "changes save themselves"),
-            color = WebColors.Muted,
-            fontSize = 10.sp,
-            modifier = Modifier.padding(top = 3.dp)
-        )
+        // Пока идёт отправка — «сохраняю…», в покое подписи нет вовсе
+        // (подсказка «изменения сохраняются сами» только мешала).
+        if (text.trim() != saved.trim()) {
+            Text(
+                t("сохраняю…", "saving…"),
+                color = WebColors.Muted,
+                fontSize = 10.sp,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+        }
         // Автосохранение имени: та же пауза, что у даты и у настроек.
         LaunchedEffect(text) {
             if (text.trim() == saved.trim()) return@LaunchedEffect

@@ -51,6 +51,8 @@ data class UiState(
     /** Дни рождения (ММ-ДД) и признак «показан весь день» из ответа сервера. */
     val birthdays: List<String> = emptyList(),
     val birthLoose: String = "",
+    /** «День рождения мамы» без снимков этого дня: чем искали праздники. */
+    val birthSem: String = "",
     val personMany: Int = 0,
     /** Описание не нашлось — показаны все фото человека. */
     val narrowMissed: String = "",
@@ -253,6 +255,7 @@ class GalleryViewModel : ViewModel() {
                     personKind = page.personKind.orEmpty(),
                     birthdays = page.birthdays,
                     birthLoose = page.birthLoose.orEmpty(),
+                    birthSem = page.birthSem.orEmpty(),
                     personMany = page.clusters.size,
                     narrowMissed = page.narrowMissed.orEmpty(),
                     error = if (merged.isEmpty() && state.query.isNotEmpty()) {

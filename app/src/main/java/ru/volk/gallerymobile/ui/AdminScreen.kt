@@ -818,11 +818,10 @@ private fun UserEditor(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(t("сохраняю…", "saving…"), color = WebColors.Muted, fontSize = 12.5.sp)
-                } else {
-                    Text(
-                        savedText.ifBlank { t("изменения сохраняются сами", "changes save themselves") },
-                        color = WebColors.Muted, fontSize = 12.5.sp
-                    )
+                } else if (savedText.isNotBlank()) {
+                    // В покое подписи нет: «изменения сохраняются сами» внизу
+                    // карточки только мешало читать.
+                    Text(savedText, color = WebColors.Muted, fontSize = 12.5.sp)
                 }
             }
         }

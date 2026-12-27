@@ -140,6 +140,8 @@ data class PhotoPage(
     @SerializedName("birthdays") val birthdays: List<String> = emptyList(),
     /** Даты есть, а снимков с человеком в этот день нет — показан весь день. */
     @SerializedName("birth_loose") val birthLoose: String? = null,
+    /** Снимков этого дня нет — искали сами праздники по смыслу, текст запроса. */
+    @SerializedName("birth_sem") val birthSem: String? = null,
     @SerializedName("birth_missed") val birthMissed: Boolean = false,
     @SerializedName("clusters") val clusters: List<Long> = emptyList()
 ) {
