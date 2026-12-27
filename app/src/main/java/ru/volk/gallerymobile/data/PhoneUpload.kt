@@ -52,6 +52,9 @@ object PhoneUpload {
     private const val WORK = "phone-upload"
     private const val WORK_PERIODIC = "phone-upload-periodic"
 
+    /** Размер пачки: отпечатки → проверка → заливка, чтобы счётчик шёл сразу. */
+    private const val BATCH = 40
+
     /** Сколько файлов начинаем за один заход: телефон не должен греться часами. */
     private const val PER_RUN = 400
 
@@ -78,6 +81,10 @@ object PhoneUpload {
         val message: String = "",
         val used: Long = 0,
         val quota: Long = 0,
+        /** Куда льём на сервере — чтобы человек видел адрес, а не только счётчик. */
+        val folder: String = "",
+        /** Откуда берём сейчас: DCIM/Camera и подобное. */
+        val from: String = "",
         /** Последняя строка — про проблему, её надо показать заметно. */
         val problem: Boolean = false
     )
@@ -218,7 +225,9 @@ object PhoneUpload {
     /** Сколько занято и разрешено ли — для экрана настроек. */
     suspend fun refreshState(context: Context): UploadState? = try {
         val st = ApiFactory.api(context).uploadState()
-        _status.value = _status.value.copy(enabled = st.enabled, used = st.used, quota = st.quota)
+        _status.value = _status.value.copy(
+            enabled = st.enabled, used = st.used, quota = st.quota, folder = st.folder
+        )
         st
     } catch (e: Exception) {
         null
@@ -322,71 +331,83 @@ object PhoneUpload {
             message = t("Считаю отпечатки", "Hashing")
         )
 
-        // Отпечатки считаем один раз: они нужны и для проверки, и для самой заливки.
-        val hashed = ArrayList<Pair<Item, String>>(items.size)
-        for ((i, item) in items.withIndex()) {
-            if (!alive()) return
-            _status.value = _status.value.copy(
-                current = item.name,
-                message = t("Отпечаток %d из %d", "Hash %d of %d").format(i + 1, items.size)
-            )
-            try {
-                hashed.add(item to sha256(cr, item.uri))
-            } catch (e: Exception) {
-                _status.value = _status.value.copy(failed = _status.value.failed + 1)
-            }
-        }
-
-        // Что уже есть на сервере — тем же путём, что и в остальных ручках.
+        // Работаем пачками: отпечатки → «что уже есть» → заливка. Так счётчик
+        // двигается с первых файлов, а не после того, как переберём тысячу.
         val known = HashSet<String>()
-        for (chunk in hashed.chunked(CHECK_BATCH)) {
-            if (!alive()) return
-            try {
-                known.addAll(api.uploadCheck(UploadCheckRequest(chunk.map { it.second })).known)
-            } catch (e: Exception) {
-                // Не смогли спросить — не страшно: begin сам скажет «exists».
-            }
-        }
-        _status.value = _status.value.copy(known = known.size)
-
         var bytesDone = 0L
         var started = 0
         hasMore = false
         // Почему не вышло — по причинам, а не одним числом: без этого
         // «не вышло 47» лечится только гаданием.
         val why = LinkedHashMap<String, Int>()
-        for ((item, hash) in hashed) {
+        var index = 0
+        for (batch in items.chunked(BATCH)) {
             if (!alive()) return
-            if (known.contains(hash)) {
-                bytesDone += item.size
+            val hashed = ArrayList<Pair<Item, String>>(batch.size)
+            for (item in batch) {
+                if (!alive()) return
+                index++
                 _status.value = _status.value.copy(
-                    done = _status.value.done + 1,
-                    bytesDone = bytesDone,
-                    current = item.name
+                    current = item.name,
+                    from = item.path,
+                    message = t("Отпечаток %d из %d", "Hash %d of %d")
+                        .format(index, items.size)
                 )
-                continue
+                try {
+                    hashed.add(item to sha256(cr, item.uri))
+                } catch (e: Exception) {
+                    _status.value = _status.value.copy(failed = _status.value.failed + 1)
+                    val key = describe(e)
+                    why[key] = (why[key] ?: 0) + 1
+                }
             }
-            if (started >= PER_RUN) {
-                // Остальное — следующим заходом: телефон не должен греться.
-                hasMore = true
-                break
-            }
-            started++
-            _status.value = _status.value.copy(current = item.name)
+            if (hashed.isEmpty()) continue
             try {
-                val sent = sendOne(api, cr, item, hash)
-                bytesDone += item.size
+                known.addAll(api.uploadCheck(
+                    UploadCheckRequest(hashed.map { it.second })
+                ).known)
+            } catch (e: Exception) {
+                // Не смогли спросить — не страшно: begin сам скажет «exists».
+            }
+            _status.value = _status.value.copy(known = known.size)
+            for ((item, hash) in hashed) {
+                if (!alive()) return
+                if (known.contains(hash)) {
+                    bytesDone += item.size
+                    _status.value = _status.value.copy(
+                        done = _status.value.done + 1,
+                        bytesDone = bytesDone,
+                        current = item.name,
+                        from = item.path,
+                        message = t("Уже на сервере", "Already on the server")
+                    )
+                    continue
+                }
+                if (started >= PER_RUN) {
+                    // Остальное — следующим заходом: телефон не должен греться.
+                    hasMore = true
+                    break
+                }
+                started++
                 _status.value = _status.value.copy(
-                    done = _status.value.done + 1,
-                    bytesDone = bytesDone,
-                    used = if (sent > 0) sent else _status.value.used,
+                    current = item.name, from = item.path,
                     message = t("Загружаю", "Uploading")
                 )
-            } catch (e: Exception) {
-                _status.value = _status.value.copy(failed = _status.value.failed + 1)
-                val key = describe(e)
-                why[key] = (why[key] ?: 0) + 1
+                try {
+                    val sent = sendOne(api, cr, item, hash)
+                    bytesDone += item.size
+                    _status.value = _status.value.copy(
+                        done = _status.value.done + 1,
+                        bytesDone = bytesDone,
+                        used = if (sent > 0) sent else _status.value.used
+                    )
+                } catch (e: Exception) {
+                    _status.value = _status.value.copy(failed = _status.value.failed + 1)
+                    val key = describe(e)
+                    why[key] = (why[key] ?: 0) + 1
+                }
             }
+            if (hasMore) break
         }
         val s = _status.value
         val top = why.entries.sortedByDescending { it.value }.take(3)

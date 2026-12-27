@@ -567,10 +567,26 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
             color = WebColors.Accent
         )
         Text(
-            "%d / %d · %s".format(st.done, st.total, st.current.ifBlank { st.message }),
+            t("%d из %d · %s", "%d of %d · %s")
+                .format(st.done, st.total, st.message.ifBlank { st.current }),
             fontSize = 12.sp,
             color = WebColors.Muted
         )
+        // Откуда и куда — чтобы не гадать, что именно уезжает.
+        if (st.from.isNotBlank()) {
+            Text(
+                t("Откуда: ", "From: ") + st.from.trimEnd('/'),
+                fontSize = 11.sp,
+                color = WebColors.Muted
+            )
+        }
+        if (st.folder.isNotBlank()) {
+            Text(
+                t("Куда: ", "To: ") + st.folder,
+                fontSize = 11.sp,
+                color = WebColors.Muted
+            )
+        }
         Text(
             t("Можно свернуть приложение — выгрузка продолжится в фоне.",
               "You can minimise the app — uploading continues in the background."),
@@ -586,6 +602,9 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
             fontSize = 12.sp,
             color = WebColors.Muted
         )
+        if (st.folder.isNotBlank()) {
+            Text(t("Куда: ", "To: ") + st.folder, fontSize = 11.sp, color = WebColors.Muted)
+        }
         if (st.message.isNotBlank()) {
             Text(
                 st.message, fontSize = 12.sp,
