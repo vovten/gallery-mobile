@@ -671,6 +671,16 @@ data class UploadCheckRequest(
 )
 
 /** known — хеши, которые уже лежат на сервере: их не льём. */
+/** Текст ошибки с телефона: у нас нет устройства, краши приходят так. */
+data class ClientLogRequest(
+    @SerializedName("text") val text: String = ""
+)
+
+data class SimpleReply(
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("error") val error: String? = null
+)
+
 data class UploadCheckReply(
     @SerializedName("known") val known: List<String> = emptyList(),
     @SerializedName("enabled") val enabled: Boolean = true

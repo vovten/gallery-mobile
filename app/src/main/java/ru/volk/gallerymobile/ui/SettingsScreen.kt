@@ -74,6 +74,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.core.content.ContextCompat
 import ru.volk.gallerymobile.data.GalleryRepository
+import ru.volk.gallerymobile.data.CrashLog
 import ru.volk.gallerymobile.data.PhoneUpload
 import ru.volk.gallerymobile.data.Settings
 
@@ -462,6 +463,7 @@ private fun PhoneUploadSection(context: Context) {
     var used by remember { mutableStateOf(0L) }
     var quota by remember { mutableStateOf(0L) }
     var pendingDays by remember { mutableStateOf(0) }
+    var launcherError by remember { mutableStateOf("") }
 
     val perms = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -480,20 +482,27 @@ private fun PhoneUploadSection(context: Context) {
     }
 
     fun startWith(days: Int) {
-        val list = if (Build.VERSION.SDK_INT >= 33) {
-            arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
-        } else {
-            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
-        }
-        val missing = list.filter {
-            ContextCompat.checkSelfPermission(context, it) !=
-                android.content.pm.PackageManager.PERMISSION_GRANTED
-        }
-        if (missing.isEmpty()) {
-            PhoneUpload.start(context, days)
-        } else {
-            pendingDays = days
-            perms.launch(missing.toTypedArray())
+        // Любая беда с запуском — на экран, а не в «приложение закрылось»:
+        // телефон у владельца, стектрейс я прочитаю только если он уедет на сервер.
+        try {
+            val list = if (Build.VERSION.SDK_INT >= 33) {
+                arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+            } else {
+                arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+            val missing = list.filter {
+                ContextCompat.checkSelfPermission(context, it) !=
+                    android.content.pm.PackageManager.PERMISSION_GRANTED
+            }
+            if (missing.isEmpty()) {
+                PhoneUpload.start(context, days)
+            } else {
+                pendingDays = days
+                perms.launch(missing.toTypedArray())
+            }
+        } catch (e: Exception) {
+            CrashLog.save(context, Thread.currentThread(), e)
+            launcherError = e.javaClass.simpleName + ": " + (e.message ?: "")
         }
     }
 
@@ -533,6 +542,14 @@ private fun PhoneUploadSection(context: Context) {
         )
         if (st.message.isNotBlank()) {
             Text(st.message, fontSize = 12.sp, color = WebColors.Muted)
+        }
+        // Диагностика запуска: обычно пусто, появляется только когда что-то упало.
+        if (launcherError.isNotBlank()) {
+            Text(
+                t("Не удалось начать: ", "Could not start: ") + launcherError,
+                fontSize = 11.sp,
+                color = WebColors.Accent
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(

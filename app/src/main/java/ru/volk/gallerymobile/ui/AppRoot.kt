@@ -100,6 +100,7 @@ import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Folder
 import ru.volk.gallerymobile.data.MonthEntry
 import ru.volk.gallerymobile.data.Photo
+import ru.volk.gallerymobile.data.CrashLog
 import ru.volk.gallerymobile.data.PhoneUpload
 import ru.volk.gallerymobile.data.Settings
 import ru.volk.gallerymobile.data.VAlbum
@@ -158,6 +159,11 @@ fun AppRoot(viewModel: GalleryViewModel) {
     var uploadPrompt by remember { mutableStateOf(false) }
     var uploadPhotos by remember { mutableStateOf(0) }
     var uploadVideos by remember { mutableStateOf(0) }
+    // Прошлый краш — на сервер: устройство у Вовы, стектрейс нужен здесь.
+    LaunchedEffect(Unit) {
+        if (Settings.hasAddress(context)) { CrashLog.flush(context) }
+    }
+
     LaunchedEffect(Unit) {
         if (Settings.phonePrompted(context)) return@LaunchedEffect
         if (!Settings.hasAddress(context)) return@LaunchedEffect

@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
+import ru.volk.gallerymobile.data.CrashLog
 import ru.volk.gallerymobile.data.GalleryRepository
 import ru.volk.gallerymobile.data.Settings
 import ru.volk.gallerymobile.ui.AppRoot
@@ -22,6 +23,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // обработчик ставим до первого кадра: иначе самый ранний краш потеряется
+        CrashLog.install(this)
 
         // тему и язык читаем до первого кадра, иначе будет вспышка другой палитры
         WebColors.mode = Settings.themeMode(this)

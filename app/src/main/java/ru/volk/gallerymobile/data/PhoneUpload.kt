@@ -104,13 +104,28 @@ object PhoneUpload {
                 Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()
             )
             .build()
-        WorkManager.getInstance(app)
-            .enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, req)
+        // WorkManager на некоторых прошивках падает прямо здесь (нет инициализации,
+        // запрет фоновой работы). Ронять из-за этого экран нельзя — пишем в статус.
+        try {
+            WorkManager.getInstance(app)
+                .enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, req)
+        } catch (e: Exception) {
+            CrashLog.save(app, Thread.currentThread(), e)
+            _status.value = _status.value.copy(
+                running = false,
+                message = t("Не удалось запустить: ", "Could not start: ") +
+                    (e.message ?: e.javaClass.simpleName)
+            )
+        }
     }
 
     /** Остановить: и задачу в очереди, и текущую работу. */
     fun cancel(context: Context) {
-        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(WORK)
+        try {
+            WorkManager.getInstance(context.applicationContext).cancelUniqueWork(WORK)
+        } catch (e: Exception) {
+            // отменить не вышло — всё равно показываем «остановлено»
+        }
         _status.value = _status.value.copy(
             running = false, current = "",
             message = t("Остановлено", "Stopped")

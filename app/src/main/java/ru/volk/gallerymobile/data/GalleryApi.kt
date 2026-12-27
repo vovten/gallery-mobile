@@ -28,6 +28,10 @@ interface GalleryApi {
 
     /* ---- загрузка фото и видео с телефона (сервер 1.9.0) ---- */
 
+    /** Слить последний краш на сервер — чтобы его можно было прочитать. */
+    @POST("api/client-log")
+    suspend fun clientLog(@Body body: ClientLogRequest): SimpleReply
+
     @GET("api/upload/state")
     suspend fun uploadState(): UploadState
 
