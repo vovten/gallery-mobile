@@ -107,7 +107,9 @@ private sealed class LinkState {
 fun SettingsScreen(
     onBack: () -> Unit = {},
     onCredsChanged: () -> Unit = {},
-    onDelayChanged: () -> Unit = {}
+    onDelayChanged: () -> Unit = {},
+    /** Включили выгрузку — сервер выдал личную папку, ленту надо перечитать. */
+    onUploadEnabled: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val repo = remember { GalleryRepository(context) }
@@ -372,7 +374,7 @@ fun SettingsScreen(
             Spacer(Modifier.height(6.dp))
 
             // ---------- фото и видео с телефона
-            PhoneUploadSection(context)
+    PhoneUploadSection(context, onUploadEnabled)
 
             Spacer(Modifier.height(6.dp))
 
@@ -461,7 +463,7 @@ fun SettingsScreen(
  * человек, который не пользуется заливкой, не должен видеть запрос вообще.
  */
 @Composable
-private fun PhoneUploadSection(context: Context) {
+private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
     val st by PhoneUpload.status.collectAsState()
     var server by remember { mutableStateOf<Boolean?>(null) }
     var used by remember { mutableStateOf(0L) }
@@ -479,6 +481,7 @@ private fun PhoneUploadSection(context: Context) {
         if (granted.values.any { it } && wantEnable) {
             PhoneUpload.enable(context)
             syncOn = true
+            onEnabled()
         } else if (wantEnable) {
             launcherError = t("Без доступа к фото выгрузка невозможна",
                               "Upload needs access to your photos")
@@ -507,6 +510,7 @@ private fun PhoneUploadSection(context: Context) {
             if (missing.isEmpty()) {
                 PhoneUpload.enable(context)
                 syncOn = true
+                onEnabled()
             } else {
                 wantEnable = true
                 perms.launch(missing.toTypedArray())

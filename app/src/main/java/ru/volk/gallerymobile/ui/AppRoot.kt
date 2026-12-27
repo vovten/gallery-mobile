@@ -235,6 +235,10 @@ fun AppRoot(viewModel: GalleryViewModel) {
                     searchText = ""
                     if (hasAddress) viewModel.resetAndRefresh()
                 },
+                onUploadEnabled = {
+                    // появилась личная папка на сервере — сразу показываем её в ленте
+                    viewModel.resetAndRefresh()
+                },
                 onDelayChanged = {
                     searchDelay = Settings.searchDelayMs(context)
                 }
