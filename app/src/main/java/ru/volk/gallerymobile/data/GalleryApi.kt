@@ -1,6 +1,8 @@
 package ru.volk.gallerymobile.data
 
+import okhttp3.RequestBody
 import retrofit2.http.Body
+import retrofit2.http.Header
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
@@ -23,6 +25,31 @@ interface GalleryApi {
     /** Сменить свой пароль. Сессии сбрасываются, в ответе — новый токен. */
     @POST("api/password")
     suspend fun changePassword(@Body body: PasswordRequest): PasswordReply
+
+    /* ---- загрузка фото и видео с телефона (сервер 1.9.0) ---- */
+
+    @GET("api/upload/state")
+    suspend fun uploadState(): UploadState
+
+    @POST("api/upload/check")
+    suspend fun uploadCheck(@Body body: UploadCheckRequest): UploadCheckReply
+
+    @POST("api/upload/begin")
+    suspend fun uploadBegin(@Body body: UploadBeginRequest): UploadBeginReply
+
+    /** Кусок файла сырым телом; смещение — в заголовке X-Offset. */
+    @POST("api/upload/part")
+    suspend fun uploadPart(
+        @Header("X-Upload-Id") id: String,
+        @Header("X-Offset") offset: Long,
+        @Body body: RequestBody
+    ): UploadPartReply
+
+    @POST("api/upload/done")
+    suspend fun uploadDone(@Body body: UploadDoneRequest): UploadDoneReply
+
+    @POST("api/upload/abort")
+    suspend fun uploadAbort(@Body body: UploadDoneRequest): Map<String, Any>
 
     @GET("api/health")
     suspend fun health(): Map<String, Any>

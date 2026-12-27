@@ -1,0 +1,391 @@
+package ru.volk.gallerymobile.data
+
+import android.content.ContentResolver
+import android.content.ContentUris
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import com.google.gson.JsonParser
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import retrofit2.HttpException
+import ru.volk.gallerymobile.ui.t
+import java.io.IOException
+import java.security.MessageDigest
+import kotlin.math.min
+
+/**
+ * Загрузка фото и видео с телефона на сервер.
+ *
+ * Как работает: читаем MediaStore за последние месяцы, считаем sha256, спрашиваем
+ * сервер «что из этого у тебя уже есть», остальное льём кусками по 4 МБ с докачкой
+ * (сервер отвечает, сколько принял, — обрыв сети не начинает файл заново).
+ *
+ * Почему без WorkManager: он тянет Room и kapt в сборку, а первый шаг фичи —
+ * проверить саму схему «скан → хеш → куски → done». Пока процесс жив, заливка идёт;
+ * закрыл приложение — начнётся заново, но уже залитое сервер узнает по хешу
+ * и пропустит. Фоновую работу добавим, когда схема устоится.
+ */
+object PhoneUpload {
+
+    private const val PART = 4 * 1024 * 1024
+    private const val CHECK_BATCH = 200
+    private const val MAX_TRIES = 3
+    private val CT = "application/octet-stream".toMediaType()
+
+    /** Где не ищем: чужие мессенджеры и скриншоты — это не «фото с телефона». */
+    private val SKIP = listOf(
+        "telegram", "whatsapp", "screenshots", "viber", "instagram",
+        "android/data", ".thumbnails", "download/"
+    )
+
+    data class Status(
+        val running: Boolean = false,
+        val enabled: Boolean = false,
+        val known: Int = 0,
+        val total: Int = 0,
+        val done: Int = 0,
+        val failed: Int = 0,
+        val bytesTotal: Long = 0,
+        val bytesDone: Long = 0,
+        val current: String = "",
+        val message: String = "",
+        val used: Long = 0,
+        val quota: Long = 0
+    )
+
+    private data class Item(
+        val uri: Uri,
+        val name: String,
+        val size: Long,
+        /** Секунды эпохи; 0 — неизвестно (сервер возьмёт EXIF или mtime). */
+        val taken: Double,
+        val path: String
+    )
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var job: Job? = null
+    private val _status = MutableStateFlow(Status())
+    val status: StateFlow<Status> = _status
+
+    fun isRunning(): Boolean = job?.isActive == true
+
+    /** Мы ещё нужны? Остановка должна прекращать работу на любом шаге. */
+    private suspend fun alive(): Boolean = currentCoroutineContext().isActive
+
+    fun stop() {
+        job?.cancel()
+        job = null
+        _status.value = _status.value.copy(running = false, message = t("Остановлено", "Stopped"))
+    }
+
+    /** Сколько занято и разрешено ли — для экрана настроек. */
+    suspend fun refreshState(context: Context): UploadState? = try {
+        val st = ApiFactory.api(context).uploadState()
+        _status.value = _status.value.copy(enabled = st.enabled, used = st.used, quota = st.quota)
+        st
+    } catch (e: Exception) {
+        null
+    }
+
+    /**
+     * Поехали. [days] — глубина архива: первый запуск берёт 3 месяца,
+     * «всё» — 3650 (дальше просто вся лента, старее десяти лет не бывает).
+     */
+    fun start(context: Context, days: Int = 90) {
+        if (job?.isActive == true) return
+        val app = context.applicationContext
+        job = scope.launch {
+            _status.value = Status(running = true, message = t("Смотрю, что есть", "Scanning"))
+            try {
+                run(app, days)
+            } catch (e: Exception) {
+                _status.value = _status.value.copy(
+                    running = false,
+                    message = e.message ?: t("Не получилось", "Failed")
+                )
+                return@launch
+            }
+            _status.value = _status.value.copy(running = false)
+        }
+    }
+
+    private suspend fun run(context: Context, days: Int) {
+        val api = ApiFactory.api(context)
+        val st = try {
+            api.uploadState()
+        } catch (e: Exception) {
+            _status.value = _status.value.copy(
+                running = false,
+                message = t("Сервер не ответил", "Server did not answer")
+            )
+            return
+        }
+        if (!st.enabled) {
+            _status.value = _status.value.copy(
+                enabled = false, running = false,
+                message = t("Администратор не разрешил загрузку", "Upload is not allowed by admin")
+            )
+            return
+        }
+        if (!wifiOk(context)) {
+            _status.value = _status.value.copy(
+                running = false,
+                message = t("Жду Wi-Fi, чтобы не жечь мобильный трафик",
+                    "Waiting for Wi-Fi to save mobile data")
+            )
+            return
+        }
+        val cr = context.contentResolver
+        val items = scan(context, days)
+        _status.value = _status.value.copy(
+            enabled = true,
+            total = items.size,
+            bytesTotal = items.sumOf { it.size },
+            used = st.used,
+            quota = st.quota,
+            message = t("Считаю отпечатки", "Hashing")
+        )
+
+        // Отпечатки считаем один раз: они нужны и для проверки, и для самой заливки.
+        val hashed = ArrayList<Pair<Item, String>>(items.size)
+        for ((i, item) in items.withIndex()) {
+            if (!alive()) return
+            _status.value = _status.value.copy(
+                current = item.name,
+                message = t("Отпечаток %d из %d", "Hash %d of %d").format(i + 1, items.size)
+            )
+            try {
+                hashed.add(item to sha256(cr, item.uri))
+            } catch (e: Exception) {
+                _status.value = _status.value.copy(failed = _status.value.failed + 1)
+            }
+        }
+
+        // Что уже есть на сервере — тем же путём, что и в остальных ручках.
+        val known = HashSet<String>()
+        for (chunk in hashed.chunked(CHECK_BATCH)) {
+            if (!alive()) return
+            try {
+                known.addAll(api.uploadCheck(UploadCheckRequest(chunk.map { it.second })).known)
+            } catch (e: Exception) {
+                // Не смогли спросить — не страшно: begin сам скажет «exists».
+            }
+        }
+        _status.value = _status.value.copy(known = known.size)
+
+        var bytesDone = 0L
+        for ((item, hash) in hashed) {
+            if (!alive()) return
+            if (known.contains(hash)) {
+                bytesDone += item.size
+                _status.value = _status.value.copy(
+                    done = _status.value.done + 1,
+                    bytesDone = bytesDone,
+                    current = item.name
+                )
+                continue
+            }
+            _status.value = _status.value.copy(current = item.name)
+            try {
+                val sent = sendOne(api, cr, item, hash)
+                bytesDone += item.size
+                _status.value = _status.value.copy(
+                    done = _status.value.done + 1,
+                    bytesDone = bytesDone,
+                    used = if (sent > 0) sent else _status.value.used,
+                    message = t("Загружаю", "Uploading")
+                )
+            } catch (e: Exception) {
+                _status.value = _status.value.copy(failed = _status.value.failed + 1)
+            }
+        }
+        val s = _status.value
+        _status.value = s.copy(
+            running = false,
+            current = "",
+            message = if (s.failed > 0) {
+                t("Готово, не вышло %d", "Done, %d failed").format(s.failed)
+            } else {
+                t("Всё загружено", "Everything uploaded")
+            }
+        )
+    }
+
+    /** Один файл: begin → куски → done. Возвращает «занято» с сервера (0 — не знаю). */
+    private suspend fun sendOne(
+        api: GalleryApi,
+        cr: ContentResolver,
+        item: Item,
+        hash: String
+    ): Long {
+        val begin = api.uploadBegin(
+            UploadBeginRequest(
+                name = item.name,
+                size = item.size,
+                hash = hash,
+                taken = if (item.taken > 0) item.taken else null
+            )
+        )
+        if (begin.exists) return 0
+        val id = begin.id ?: throw IOException("сервер не дал номер загрузки")
+        var offset = begin.offset
+        var tries = 0
+        while (offset < item.size) {
+            if (!alive()) {
+                api.uploadAbort(UploadDoneRequest(id))
+                throw IOException("остановлено")
+            }
+            val len = min(PART.toLong(), item.size - offset).toInt()
+            val bytes = readPart(cr, item.uri, offset, len)
+            if (bytes.isEmpty()) throw IOException("файл не читается")
+            try {
+                val reply = api.uploadPart(id, offset, bytes.toRequestBody(CT))
+                offset = reply.received
+                tries = 0
+            } catch (e: HttpException) {
+                val got = conflictOffset(e)
+                // 409 — сервер принял меньше, чем мы думали (обрыв). Продолжаем с его числа.
+                if (e.code() == 409 && got != null && got != offset) {
+                    offset = got
+                    continue
+                }
+                if (++tries > MAX_TRIES) throw e
+                delay(1000L * tries)
+            } catch (e: IOException) {
+                if (++tries > MAX_TRIES) throw e
+                delay(1000L * tries)
+            }
+        }
+        val done = api.uploadDone(UploadDoneRequest(id))
+        return done.used
+    }
+
+    private fun conflictOffset(e: HttpException): Long? = try {
+        val body = e.response()?.errorBody()?.string()
+        if (body.isNullOrBlank()) null
+        else JsonParser.parseString(body).asJsonObject.get("received")?.asLong
+    } catch (ignored: Exception) {
+        null
+    }
+
+    private fun readPart(cr: ContentResolver, uri: Uri, offset: Long, len: Int): ByteArray {
+        val ins = cr.openInputStream(uri) ?: return ByteArray(0)
+        ins.use {
+            var skipped = 0L
+            while (skipped < offset) {
+                val s = it.skip(offset - skipped)
+                if (s <= 0) break
+                skipped += s
+            }
+            val buf = ByteArray(len)
+            var read = 0
+            while (read < len) {
+                val n = it.read(buf, read, len - read)
+                if (n <= 0) break
+                read += n
+            }
+            return if (read == len) buf else buf.copyOf(read)
+        }
+    }
+
+    private fun sha256(cr: ContentResolver, uri: Uri): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        val ins = cr.openInputStream(uri) ?: throw IOException("нет доступа к файлу")
+        ins.use {
+            val buf = ByteArray(1 shl 16)
+            while (true) {
+                val n = it.read(buf)
+                if (n <= 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        val d = md.digest()
+        val sb = StringBuilder(d.size * 2)
+        for (b in d) sb.append("%02x".format(b.toInt() and 0xff))
+        return sb.toString()
+    }
+
+    private fun scan(context: Context, days: Int): List<Item> {
+        val since = (System.currentTimeMillis() - days * 86400_000L) / 1000
+        val out = ArrayList<Item>()
+        collect(context, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, since, out)
+        collect(context, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, since, out)
+        return out.sortedBy { it.taken }
+    }
+
+    private fun collect(
+        context: Context,
+        base: Uri,
+        since: Long,
+        out: MutableList<Item>
+    ) {
+        val relCol = if (Build.VERSION.SDK_INT >= 29) {
+            MediaStore.MediaColumns.RELATIVE_PATH
+        } else {
+            MediaStore.MediaColumns.DATA
+        }
+        val cols = arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.SIZE,
+            MediaStore.MediaColumns.DATE_ADDED,
+            MediaStore.MediaColumns.DATE_TAKEN,
+            relCol
+        )
+        val sel = MediaStore.MediaColumns.DATE_ADDED + " >= ? AND " +
+            MediaStore.MediaColumns.SIZE + " > 0"
+        try {
+            context.contentResolver.query(base, cols, sel, arrayOf(since.toString()),
+                MediaStore.MediaColumns.DATE_ADDED + " ASC")?.use { c ->
+                val iId = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
+                val iName = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
+                val iSize = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
+                val iAdd = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_ADDED)
+                val iTak = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_TAKEN)
+                val iPath = c.getColumnIndex(relCol)
+                while (c.moveToNext()) {
+                    val id = c.getLong(iId)
+                    val name = c.getString(iName) ?: continue
+                    val size = c.getLong(iSize)
+                    val rel = if (iPath >= 0) (c.getString(iPath) ?: "") else ""
+                    val low = rel.lowercase()
+                    if (SKIP.any { low.contains(it) || name.lowercase().contains(it) }) continue
+                    val taken = c.getLong(iTak)
+                    val sec = when {
+                        taken > 0 -> taken / 1000.0
+                        else -> c.getLong(iAdd).toDouble()
+                    }
+                    // Сервер решает «фото или видео» по расширению, поэтому файл
+                    // без него нам не нужен: он всё равно ляжет не в ту папку.
+                    if (!name.contains(".")) continue
+                    out.add(Item(ContentUris.withAppendedId(base, id), name, size, sec, rel))
+                }
+            }
+        } catch (e: Exception) {
+            // Нет разрешения или провайдер ругнулся — просто ничего не нашли.
+        }
+    }
+
+    private fun wifiOk(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return true
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+}

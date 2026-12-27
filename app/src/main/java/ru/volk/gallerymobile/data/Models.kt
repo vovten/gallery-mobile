@@ -646,3 +646,60 @@ data class BirthReply(
     @SerializedName("id") val id: Long = 0,
     @SerializedName("birth") val birth: String = ""
 )
+
+/* ---------- загрузка с телефона (сервер 1.9.0) ---------- */
+
+/** Что сервер думает о загрузке для текущего человека. */
+data class UploadState(
+    @SerializedName("enabled") val enabled: Boolean = false,
+    @SerializedName("used") val used: Long = 0,
+    @SerializedName("quota") val quota: Long = 0,
+    @SerializedName("files") val files: Int = 0,
+    @SerializedName("folder") val folder: String = ""
+)
+
+data class UploadCheckRequest(
+    @SerializedName("hashes") val hashes: List<String>
+)
+
+/** known — хеши, которые уже лежат на сервере: их не льём. */
+data class UploadCheckReply(
+    @SerializedName("known") val known: List<String> = emptyList(),
+    @SerializedName("enabled") val enabled: Boolean = true
+)
+
+data class UploadBeginRequest(
+    @SerializedName("name") val name: String,
+    @SerializedName("size") val size: Long,
+    @SerializedName("hash") val hash: String,
+    /** Секунды эпохи: дата съёмки, чтобы сервер разложил по годам/месяцам. */
+    @SerializedName("taken") val taken: Double? = null
+)
+
+/** id — начинать с нуля; exists=true — файл уже есть, лить не надо. */
+data class UploadBeginReply(
+    @SerializedName("id") val id: String? = null,
+    @SerializedName("offset") val offset: Long = 0,
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("size") val size: Long = 0,
+    @SerializedName("exists") val exists: Boolean = false,
+    @SerializedName("hash") val hash: String? = null,
+    @SerializedName("photo_id") val photoId: Long = 0
+)
+
+data class UploadPartReply(
+    @SerializedName("received") val received: Long = 0
+)
+
+data class UploadDoneRequest(
+    @SerializedName("id") val id: String
+)
+
+data class UploadDoneReply(
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("exists") val exists: Boolean = false,
+    @SerializedName("hash") val hash: String? = null,
+    @SerializedName("path") val path: String? = null,
+    @SerializedName("photo_id") val photoId: Long = 0,
+    @SerializedName("used") val used: Long = 0
+)

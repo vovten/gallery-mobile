@@ -1,5 +1,10 @@
 package ru.volk.gallerymobile.ui
 
+import android.Manifest
+import android.content.Context
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,13 +35,16 @@ import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,7 +72,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.core.content.ContextCompat
 import ru.volk.gallerymobile.data.GalleryRepository
+import ru.volk.gallerymobile.data.PhoneUpload
 import ru.volk.gallerymobile.data.Settings
 
 /** Состояние проверки связи — только для показа внизу экрана. */
@@ -356,6 +366,11 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(6.dp))
 
+            // ---------- фото и видео с телефона
+            PhoneUploadSection(context)
+
+            Spacer(Modifier.height(6.dp))
+
             // ---------- внешний вид
             SectionTitle(t("Внешний вид", "Appearance"))
             SegmentedRow(
@@ -430,6 +445,133 @@ fun SettingsScreen(
             contentColor = WebColors.Accent,
             scale = true
         )
+    }
+}
+
+/**
+ * «Фото с телефона»: заливка снимков на сервер.
+ *
+ * Разрешение выдаёт админ на сервере, поэтому здесь только две кнопки и прогресс.
+ * Доступ к медиа спрашиваем у системы в момент нажатия — не на старте приложения:
+ * человек, который не пользуется заливкой, не должен видеть запрос вообще.
+ */
+@Composable
+private fun PhoneUploadSection(context: Context) {
+    val st by PhoneUpload.status.collectAsState()
+    var server by remember { mutableStateOf<Boolean?>(null) }
+    var used by remember { mutableStateOf(0L) }
+    var quota by remember { mutableStateOf(0L) }
+    var pendingDays by remember { mutableStateOf(0) }
+
+    val perms = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { granted ->
+        if (granted.values.any { it } && pendingDays > 0) {
+            PhoneUpload.start(context, pendingDays)
+        }
+        pendingDays = 0
+    }
+
+    LaunchedEffect(Unit) {
+        val s = PhoneUpload.refreshState(context)
+        server = s?.enabled
+        used = s?.used ?: 0
+        quota = s?.quota ?: 0
+    }
+
+    fun startWith(days: Int) {
+        val list = if (Build.VERSION.SDK_INT >= 33) {
+            arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+        } else {
+            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        val missing = list.filter {
+            ContextCompat.checkSelfPermission(context, it) !=
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) {
+            PhoneUpload.start(context, days)
+        } else {
+            pendingDays = days
+            perms.launch(missing.toTypedArray())
+        }
+    }
+
+    SectionTitle(t("Фото с телефона", "Photos from phone"))
+
+    if (server == false) {
+        Text(
+            t(
+                "Администратор не разрешил загрузку с этого телефона.",
+                "Upload from this phone is not allowed by the administrator."
+            ),
+            fontSize = 12.sp,
+            color = WebColors.Muted
+        )
+        return
+    }
+
+    if (st.running) {
+        val total = st.total.coerceAtLeast(1)
+        val part = (st.done.toFloat() / total).coerceIn(0f, 1f)
+        LinearProgressIndicator(
+            progress = part,
+            modifier = Modifier.fillMaxWidth().height(6.dp),
+            color = WebColors.Accent
+        )
+        Text(
+            "%d / %d · %s".format(st.done, st.total, st.current.ifBlank { st.message }),
+            fontSize = 12.sp,
+            color = WebColors.Muted
+        )
+        OutlinedButton(onClick = { PhoneUpload.stop() }, modifier = Modifier.fillMaxWidth()) {
+            Text(t("Остановить", "Stop"))
+        }
+    } else {
+        Text(
+            t(
+                "Занято " + humanSize(used) + " из " + humanSize(quota) + " на сервере",
+                humanSize(used) + " of " + humanSize(quota) + " used on the server"
+            ),
+            fontSize = 12.sp,
+            color = WebColors.Muted
+        )
+        if (st.message.isNotBlank()) {
+            Text(st.message, fontSize = 12.sp, color = WebColors.Muted)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(
+                onClick = { startWith(90) },
+                modifier = Modifier.weight(1f)
+            ) { Text(t("За 3 месяца", "Last 3 months"), fontSize = 13.sp) }
+            OutlinedButton(
+                onClick = { startWith(3650) },
+                modifier = Modifier.weight(1f)
+            ) { Text(t("Всё", "Everything"), fontSize = 13.sp) }
+        }
+        // Что именно уедет на сервер — говорим заранее: это личные снимки,
+        // и «загрузить всё» не должно быть сюрпризом.
+        Text(
+            t(
+                "Уходят снимки и видео из галереи телефона: без мессенджеров и скриншотов. " +
+                    "С телефона ничего не удаляется.",
+                "Photos and videos from the phone gallery are uploaded: " +
+                    "no messengers, no screenshots. Nothing is deleted from the phone."
+            ),
+            fontSize = 12.sp,
+            color = WebColors.Muted
+        )
+    }
+}
+
+/** Размер по-человечески: «1,2 ГБ», «840 МБ». */
+private fun humanSize(bytes: Long): String {
+    val gb = 1024.0 * 1024 * 1024
+    return when {
+        bytes >= gb -> "%.1f ГБ".format(bytes / gb)
+        bytes >= 1024 * 1024 -> "%d МБ".format(bytes / (1024 * 1024))
+        bytes >= 1024 -> "%d КБ".format(bytes / 1024)
+        else -> "$bytes Б"
     }
 }
 
