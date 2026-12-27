@@ -77,7 +77,9 @@ object PhoneUpload {
         val current: String = "",
         val message: String = "",
         val used: Long = 0,
-        val quota: Long = 0
+        val quota: Long = 0,
+        /** Последняя строка — про проблему, её надо показать заметно. */
+        val problem: Boolean = false
     )
 
     private data class Item(
@@ -248,25 +250,55 @@ object PhoneUpload {
         _status.value = _status.value.copy(running = false)
     }
 
+    /** Причина сбоя одной строкой: код HTTP или текст исключения. */
+    private fun reason(e: Exception?): String = when {
+        e == null -> t("нет ответа", "no answer")
+        e is retrofit2.HttpException -> "HTTP ${e.code()}"
+        e.message.isNullOrBlank() -> e.javaClass.simpleName
+        else -> e.message!!
+    }
+
     private suspend fun run(context: Context, days: Int) {
         if (!Settings.phoneSyncOn(context)) {
             // Человек выключил галочку, а задача уже была в очереди — тихо выходим.
             _status.value = _status.value.copy(running = false)
             return
         }
-        val api = ApiFactory.api(context)
-        val st = try {
-            api.uploadState()
-        } catch (e: Exception) {
+        // В фоне процесс мог подняться заново — токена в памяти нет.
+        // Входим по сохранённым данным, иначе выгрузка умирает на 401.
+        GalleryRepository(context).ensureAuth()?.let { err ->
             _status.value = _status.value.copy(
-                running = false,
-                message = t("Сервер не ответил", "Server did not answer")
+                running = false, problem = true,
+                message = t("Не удалось войти: %s", "Cannot sign in: %s").format(err)
             )
             return
         }
-        if (!st.enabled) {
+        val api = ApiFactory.api(context)
+        // Один повтор: сервер мог быть занят сканом — это не повод сдаваться.
+        var st: UploadState? = null
+        var last: Exception? = null
+        for (attempt in 0 until 2) {
+            try {
+                st = api.uploadState()
+                break
+            } catch (e: Exception) {
+                last = e
+                if (attempt == 0) delay(1500)
+            }
+        }
+        if (st == null) {
+            last?.let { CrashLog.save(context, Thread.currentThread(), it) }
             _status.value = _status.value.copy(
-                enabled = false, running = false,
+                running = false, problem = true,
+                message = t("Сервер не ответил (%s)", "Server did not answer (%s)")
+                    .format(reason(last))
+            )
+            return
+        }
+        val state = st
+        if (!state.enabled) {
+            _status.value = _status.value.copy(
+                enabled = false, running = false, problem = true,
                 message = t("Администратор не разрешил загрузку", "Upload is not allowed by admin")
             )
             return
@@ -285,8 +317,8 @@ object PhoneUpload {
             enabled = true,
             total = items.size,
             bytesTotal = items.sumOf { it.size },
-            used = st.used,
-            quota = st.quota,
+            used = state.used,
+            quota = state.quota,
             message = t("Считаю отпечатки", "Hashing")
         )
 

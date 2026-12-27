@@ -537,9 +537,9 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
     }
 
     // Пока не знаем ответа сервера и если админ не разрешил — блока нет вовсе.
-    if (server != true) { return }
-
-    SectionTitle(t("Фото с телефона", "Photos from phone"))
+    // Прячем только когда сервер прямо сказал «нельзя». Пока ответа нет —
+    // показываем: иначе блок исчезает из-под пальца сразу после нажатия.
+    if (server == false) { return }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(
@@ -550,6 +550,7 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
         Text(
             t("Выгружать фото и видео на сервер", "Upload photos and videos to the server"),
             fontSize = 14.sp,
+            color = WebColors.Text,
             modifier = Modifier.weight(1f)
         )
         // Подробности — по значку, чтобы не заваливать экран текстом.
@@ -586,10 +587,13 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
             color = WebColors.Muted
         )
         if (st.message.isNotBlank()) {
-            Text(st.message, fontSize = 12.sp, color = WebColors.Muted)
+            Text(
+                st.message, fontSize = 12.sp,
+                color = if (st.problem) WebColors.Bad else WebColors.Muted
+            )
         }
         if (launcherError.isNotBlank()) {
-            Text(launcherError, fontSize = 11.sp, color = WebColors.Accent)
+            Text(launcherError, fontSize = 11.sp, color = WebColors.Bad)
         }
     }
 
