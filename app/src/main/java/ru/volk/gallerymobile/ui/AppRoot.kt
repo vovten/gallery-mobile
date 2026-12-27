@@ -1278,46 +1278,52 @@ private fun gridStatusText(state: UiState): String? = when {
  * «найдено / показано» — человек и описание внутри его фото ищутся по-другому.
  */
 private fun personStatus(state: UiState): String {
-    // «День рождения мамы»: другой расклад, поэтому и подпись другая.
-    if (state.birthdays.isNotEmpty()) {
+    // «День рождения мамы»: дата и смысл считаются сразу и складываются
+    // в один список — сначала снимки самого дня, потом праздники «по смыслу».
+    if (state.birthMissed) {
+        val who = if (state.person.isNotEmpty()) " " + state.person else ""
+        return t(
+            "День рождения$who · ничего не нашлось ни по дате, ни по смыслу — все фото · ${fmtNum(state.total)}",
+            "Birthday of$who · nothing by date or meaning — all photos · ${fmtNum(state.total)}"
+        )
+    }
+    if (state.birthSem.isNotEmpty() || state.birthLoose.isNotEmpty() ||
+        state.birthdays.isNotEmpty()
+    ) {
         val days = state.birthdays.joinToString(", ") { d ->
             val p = d.split("-")
             if (p.size == 2) p[1] + "." + p[0] else d
         }
         val who = if (state.person.isNotEmpty()) " " + state.person else ""
-        if (state.birthLoose.isNotEmpty()) {
-            return t(
-                "День рождения$who · $days · фото с ним в этот день нет — показан весь день · ${fmtNum(state.total)}",
-                "Birthday of$who · $days · no photos with them that day — showing the whole day · ${fmtNum(state.total)}"
-            )
+        var ru = "День рождения$who"
+        var en = "Birthday of$who"
+        if (days.isNotEmpty()) {
+            ru += " · $days"
+            en += " · $days"
+        } else {
+            ru += " · даты в карточке нет"
+            en += " · no date saved"
         }
-        if (state.birthSem.isNotEmpty()) {
-            // День в кадре не нашёлся — праздники искали смыслом.
-            return t(
-                "День рождения$who · $days · снимков этого дня нет · ищу по смыслу «${state.birthSem}» · ${fmtNum(state.total)}",
-                "Birthday of$who · $days · none that day · searching by meaning “${state.birthSem}” · ${fmtNum(state.total)} found"
-            )
+        if (state.birthLoose.isNotEmpty()) {
+            ru += " · фото с ним в этот день нет — показан весь день"
+            en += " · no photos with them that day — showing the whole day"
+        } else if (state.birthSem.isNotEmpty()) {
+            if (state.birthExact > 0) {
+                ru += " · снимки этого дня и по смыслу «${state.birthSem}»"
+                en += " · that day and by meaning “${state.birthSem}”"
+            } else {
+                ru += " · снимков этого дня нет · по смыслу «${state.birthSem}»"
+                en += " · none that day · by meaning “${state.birthSem}”"
+            }
         }
         if (state.total == 0) {
-            return t(
-                "День рождения$who · $days · снимков не нашлось",
-                "Birthday of$who · $days · nothing found"
-            )
+            ru += " · ничего не нашлось"
+            en += " · nothing found"
+        } else {
+            ru += " · найдено ${fmtNum(state.total)}"
+            en += " · ${fmtNum(state.total)} found"
         }
-        val extra = if (state.personRest.isNotEmpty()) " · «${state.personRest}»" else ""
-        return t(
-            "День рождения$who · $days$extra · найдено ${fmtNum(state.total)}",
-            "Birthday of$who · $days$extra · ${fmtNum(state.total)} found"
-        )
-    }
-    // Даты рождения в карточке нет, но спрашивали про день рождения:
-    // сервер искал сами праздники по смыслу.
-    if (state.birthSem.isNotEmpty() && state.birthdays.isEmpty()) {
-        val who0 = if (state.person.isNotEmpty()) " " + state.person else ""
-        return t(
-            "День рождения$who0 · даты в карточке нет · ищу по смыслу «${state.birthSem}» · ${fmtNum(state.total)}",
-            "Birthday of$who0 · no date saved · searching by meaning “${state.birthSem}” · ${fmtNum(state.total)} found"
-        )
+        return t(ru, en)
     }
     var label = t("Человек: ${state.person}", "Person: ${state.person}")
     if (state.personMany > 1) {

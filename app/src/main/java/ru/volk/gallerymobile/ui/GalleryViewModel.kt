@@ -53,6 +53,10 @@ data class UiState(
     val birthLoose: String = "",
     /** «День рождения мамы» без снимков этого дня: чем искали праздники. */
     val birthSem: String = "",
+    /** Сколько снимков нашлось ровно в календарный день. */
+    val birthExact: Int = 0,
+    /** Ни даты, ни смысла: показаны все фото человека. */
+    val birthMissed: Boolean = false,
     val personMany: Int = 0,
     /** Описание не нашлось — показаны все фото человека. */
     val narrowMissed: String = "",
@@ -256,6 +260,8 @@ class GalleryViewModel : ViewModel() {
                     birthdays = page.birthdays,
                     birthLoose = page.birthLoose.orEmpty(),
                     birthSem = page.birthSem.orEmpty(),
+                    birthExact = page.birthExact,
+                    birthMissed = page.birthMissed,
                     personMany = page.clusters.size,
                     narrowMissed = page.narrowMissed.orEmpty(),
                     error = if (merged.isEmpty() && state.query.isNotEmpty()) {
