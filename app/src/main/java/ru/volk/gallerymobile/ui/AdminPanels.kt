@@ -906,11 +906,11 @@ private fun FaceCard(
         cluster.name ?: ""
     }
     var text by remember(cluster.id) { mutableStateOf(initial) }
-    var busy by remember { mutableStateOf(false) }
+    // Последнее значение, подтверждённое сервером: по нему и статус, и «грязность».
+    var saved by remember(cluster.id) { mutableStateOf(initial) }
     // Дата рождения живёт на человеке, а не на роли: заполняется здесь же.
     var birthText by remember(cluster.id) { mutableStateOf(birthRu(cluster.birth)) }
     var birthSaved by remember(cluster.id) { mutableStateOf(birthRu(cluster.birth)) }
-    val dirty = text.trim() != initial
 
     Column(
         Modifier
@@ -972,25 +972,26 @@ private fun FaceCard(
                 onMsg(err)
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1f))
-            AdminButton(t("Сохранить", "Save"), dirty && !busy) {
-                busy = true
-                scope.launch {
-                    val (d, err) = repo.faceName(cluster.id, text.trim())
-                    busy = false
-                    if (d == null) {
-                        onMsg(err ?: t("Ошибка", "Error"))
-                    } else {
-                        text = if (d.aliases.isNotEmpty()) d.aliases.joinToString(", ") else (d.name ?: "")
-                        onSaved(d.name ?: "", d.aliases)
-                        onMsg(
-                            if (d.aliases.size > 1) t("Сохранено имён: ${d.aliases.size}", "Saved ${d.aliases.size} names")
-                            else if (!d.name.isNullOrBlank()) t("Имя сохранено: ${d.name}", "Name saved: ${d.name}")
-                            else t("Имя снято", "Name cleared")
-                        )
-                    }
-                }
+        // Кнопки «Сохранить» нет: имя уходит само через 900 мс после правки,
+        // как и остальные настройки. Здесь только честный статус.
+        Text(
+            if (text.trim() != saved.trim()) t("сохраняю…", "saving…")
+            else t("изменения сохраняются сами", "changes save themselves"),
+            color = WebColors.Muted,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(top = 3.dp)
+        )
+        // Автосохранение имени: та же пауза, что у даты и у настроек.
+        LaunchedEffect(text) {
+            if (text.trim() == saved.trim()) return@LaunchedEffect
+            kotlinx.coroutines.delay(900)
+            val (d, err) = repo.faceName(cluster.id, text.trim())
+            if (d == null) {
+                onMsg(err ?: t("Ошибка", "Error"))
+            } else {
+                text = if (d.aliases.isNotEmpty()) d.aliases.joinToString(", ") else (d.name ?: "")
+                saved = text
+                onSaved(d.name ?: "", d.aliases)
             }
         }
     }
