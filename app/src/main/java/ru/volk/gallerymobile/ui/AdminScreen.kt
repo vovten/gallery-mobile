@@ -362,6 +362,26 @@ private fun UserEditor(
     var isAdmin by remember { mutableStateOf(user.isAdmin) }
     var disabled by remember { mutableStateOf(user.disabled) }
     var albumsOnly by remember { mutableStateOf(user.albumsOnly) }
+    // заливка с телефона: галочка + квота в гигабайтах (0 — как у всех)
+    var phoneUpload by remember { mutableStateOf(user.phoneUpload) }
+    var phoneQuotaGb by remember {
+        mutableStateOf(if (user.phoneQuota > 0) (user.phoneQuota / GB).toInt() else 0)
+    }
+    // текст поля квоты отдельно от числа: «» в поле — это 0, а не сброс ввода
+    var quotaText by remember {
+        mutableStateOf(if (user.phoneQuota > 0) (user.phoneQuota / GB).toString() else "0")
+    }
+    var phoneInfo by remember { mutableStateOf("") }
+
+    // Сколько человек уже занял — сразу видно, стоит ли поднимать квоту.
+    LaunchedEffect(user.id, isNew) {
+        if (isNew) { return@LaunchedEffect }
+        val st = repo.adminUploadState(user.id)
+        phoneInfo = if (st == null) "" else
+            t("Занято ", "Used ") + humanSize(st.used) + t(" из ", " of ") +
+                humanSize(st.quota) + t(" · файлов ", " · files ") + st.files +
+                t(" · папка ", " · folder ") + (st.folder ?: "—")
+    }
     var chosenRoots by remember {
         // у админа доступно всё по определению, поэтому всё рисуем отмеченным
         mutableStateOf(if (user.isAdmin) allRoots.toSet() else user.roots.toSet())
@@ -446,7 +466,9 @@ private fun UserEditor(
                     kin = kinRoles.map { KinRole(term = it.value, clusterId = it.key) },
                     firstName = firstName.trim(),
                     lastName = lastName.trim(),
-                    birth = birth.trim()
+                    birth = birth.trim(),
+                    phoneUpload = phoneUpload,
+                    phoneQuota = phoneQuotaGb.toLong() * GB
                 )
             } else {
                 AdminUserRequest(
@@ -462,7 +484,9 @@ private fun UserEditor(
                     kin = kinRoles.map { KinRole(term = it.value, clusterId = it.key) },
                     firstName = firstName.trim(),
                     lastName = lastName.trim(),
-                    birth = birth.trim()
+                    birth = birth.trim(),
+                    phoneUpload = phoneUpload,
+                    phoneQuota = phoneQuotaGb.toLong() * GB
                 )
             }
             val (data, err) = repo.adminUser(req)
@@ -700,6 +724,33 @@ private fun UserEditor(
             !busy && !isAdmin,
             hint = if (isAdmin) t("Администратор видит всё", "Administrators see everything") else null
         ) { albumsOnly = it; dirty = true }
+
+        Spacer(Modifier.height(10.dp))
+        SectionLabel(t("Фото с телефона", "Photos from phone"))
+        // Без галочки ручки /api/upload/* отвечают 403 — раздел в настройках
+        // у человека просто не появится.
+        CheckRow(
+            t("Загружать фото и видео с телефона", "Upload photos and videos from phone"),
+            phoneUpload, !busy
+        ) { phoneUpload = it; dirty = true }
+        if (phoneUpload && !isNew) {
+            OutlinedTextField(
+                value = quotaText,
+                onValueChange = { v ->
+                    val digits = v.filter { it.isDigit() }.take(4)
+                    quotaText = digits
+                    phoneQuotaGb = digits.toIntOrNull() ?: 0
+                    dirty = true
+                },
+                label = { Text(t("Квота, ГБ (0 — как у всех)", "Quota, GB (0 — default)"), fontSize = 11.sp) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 14.sp)
+            )
+            if (phoneInfo.isNotBlank()) {
+                Text(phoneInfo, color = WebColors.Muted, fontSize = 11.sp)
+            }
+        }
 
         Spacer(Modifier.height(10.dp))
         SectionLabel(t("Доступные каталоги", "Visible folders"))
@@ -1293,5 +1344,19 @@ private fun EyeGlyph(open: Boolean, tint: Color, modifier: Modifier = Modifier) 
                 )
             }
         }
+    }
+}
+
+/** Гигабайт в байтах — квота заливки задаётся в гигабайтах. */
+private const val GB = 1024L * 1024 * 1024
+
+/** Размер по-человечески: «1,2 ГБ», «840 МБ» — как в настройках. */
+private fun humanSize(bytes: Long): String {
+    val gb = 1024.0 * 1024 * 1024
+    return when {
+        bytes >= gb -> "%.1f ГБ".format(bytes / gb)
+        bytes >= 1024 * 1024 -> "%d МБ".format(bytes / (1024 * 1024))
+        bytes >= 1024 -> "%d КБ".format(bytes / 1024)
+        else -> "$bytes Б"
     }
 }

@@ -497,19 +497,11 @@ private fun PhoneUploadSection(context: Context) {
         }
     }
 
-    SectionTitle(t("Фото с телефона", "Photos from phone"))
+    // Пока не знаем ответа сервера и если админ не разрешил — блока нет вовсе.
+    // Выключенная функция не должна объяснять, что она выключена: нет её.
+    if (server != true) { return }
 
-    if (server == false) {
-        Text(
-            t(
-                "Администратор не разрешил загрузку с этого телефона.",
-                "Upload from this phone is not allowed by the administrator."
-            ),
-            fontSize = 12.sp,
-            color = WebColors.Muted
-        )
-        return
-    }
+    SectionTitle(t("Фото с телефона", "Photos from phone"))
 
     if (st.running) {
         val total = st.total.coerceAtLeast(1)

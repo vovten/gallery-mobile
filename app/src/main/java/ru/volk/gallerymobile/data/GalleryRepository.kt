@@ -496,6 +496,16 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /** Сколько занято у конкретного человека — для карточки в админке. */
+    suspend fun adminUploadState(userId: Long): UploadState? {
+        if (ensureAuth() != null) { return null }
+        return try {
+            api.adminUploadState(userId)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** Создать/изменить/удалить учётку. Возвращает обновлённый список. */
     suspend fun adminUser(req: AdminUserRequest): Pair<AdminUsersResponse?, String?> {
         ensureAuth()?.let { return null to it }

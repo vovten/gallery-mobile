@@ -456,7 +456,11 @@ data class AdminUser(
     /** Роли родни: «тёща» → Баба Ната. Личные для каждого пользователя. */
     @SerializedName("kin") val kin: List<KinRole> = emptyList(),
     /** Временный пароль ещё не сменён — в списке рисуем метку. */
-    @SerializedName("must_change") val mustChange: Boolean = false
+    @SerializedName("must_change") val mustChange: Boolean = false,
+    /** Разрешена ли заливка фото и видео с телефона. */
+    @SerializedName("phone_upload") val phoneUpload: Boolean = false,
+    /** Квота в байтах; 0 — «как у всех» (20 ГБ на сервере). */
+    @SerializedName("phone_quota") val phoneQuota: Long = 0
 ) {
     /** Дата создания строкой — как в вебе, только без локали браузера. */
     val createdText: String
@@ -624,7 +628,11 @@ data class AdminUserRequest(
     /** Пустой список — снять все исключения; null — не трогать. */
     @SerializedName("deny") val deny: List<String>? = null,
     /** Роли родни: [{term, cluster_id}]. Пустой список — снять все. */
-    @SerializedName("kin") val kin: List<KinRole>? = null
+    @SerializedName("kin") val kin: List<KinRole>? = null,
+    /** Разрешить заливку с телефона; null — не трогать. */
+    @SerializedName("phone_upload") val phoneUpload: Boolean? = null,
+    /** Квота в байтах; 0 — как у всех. */
+    @SerializedName("phone_quota") val phoneQuota: Long? = null
 )
 
 /**

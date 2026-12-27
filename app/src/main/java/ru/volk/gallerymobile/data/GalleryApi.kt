@@ -31,6 +31,10 @@ interface GalleryApi {
     @GET("api/upload/state")
     suspend fun uploadState(): UploadState
 
+    /** То же для админа: сколько занято у конкретного человека. */
+    @GET("api/admin/upload/state")
+    suspend fun adminUploadState(@Query("user_id") userId: Long): UploadState
+
     @POST("api/upload/check")
     suspend fun uploadCheck(@Body body: UploadCheckRequest): UploadCheckReply
 
