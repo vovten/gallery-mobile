@@ -1304,6 +1304,13 @@ private fun personStatus(state: UiState): String {
             ru += " · даты в карточке нет"
             en += " · no date saved"
         }
+        // Смысл праздника ищется только в месяце дня рождения.
+        val monRu = monthNameRu(state.birthMonths.firstOrNull())
+        val monEn = monthNameEn(state.birthMonths.firstOrNull())
+        if (monRu.isNotEmpty()) {
+            ru += " · только $monRu"
+            en += " · only $monEn"
+        }
         if (state.birthLoose.isNotEmpty()) {
             ru += " · фото с ним в этот день нет — показан весь день"
             en += " · no photos with them that day — showing the whole day"
@@ -1314,6 +1321,10 @@ private fun personStatus(state: UiState): String {
             } else {
                 ru += " · снимков этого дня нет · по смыслу «${state.birthSem}»"
                 en += " · none that day · by meaning “${state.birthSem}”"
+            }
+            if (state.birthWide != 0 && monRu.isNotEmpty()) {
+                ru += " · в этом месяце пусто, смотрел все месяцы"
+                en += " · nothing this month, looked at all months"
             }
         }
         if (state.total == 0) {

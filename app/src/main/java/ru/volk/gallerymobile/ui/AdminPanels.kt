@@ -1056,6 +1056,23 @@ internal fun AdminButton(text: String, enabled: Boolean, onClick: () -> Unit) {
  * Ведущие дефисы отрезаем руками: «--05-14».split("-") даёт четыре куска,
  * а не три, — из-за этого дата без года раньше показывалась сырым «--11-11».
  */
+/** Название месяца по «ММ» из ответа сервера («01» → январь). */
+internal fun monthNameRu(mm: String?): String {
+    val n = (mm ?: "").toIntOrNull() ?: return ""
+    return listOf(
+        "январь", "февраль", "март", "апрель", "май", "июнь",
+        "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"
+    ).getOrNull(n - 1).orEmpty()
+}
+
+internal fun monthNameEn(mm: String?): String {
+    val n = (mm ?: "").toIntOrNull() ?: return ""
+    return listOf(
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    ).getOrNull(n - 1).orEmpty()
+}
+
 internal fun birthRu(iso: String?): String {
     if (iso.isNullOrBlank()) return ""
     var s = iso.trim()

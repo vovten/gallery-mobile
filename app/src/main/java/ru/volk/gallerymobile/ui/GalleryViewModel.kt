@@ -55,6 +55,10 @@ data class UiState(
     val birthSem: String = "",
     /** Сколько снимков нашлось ровно в календарный день. */
     val birthExact: Int = 0,
+    /** Месяцы дня рождения (ММ) — смысл праздника ищется только в них. */
+    val birthMonths: List<String> = emptyList(),
+    /** В месяце пусто — смотрели все месяцы. */
+    val birthWide: Int = 0,
     /** Ни даты, ни смысла: показаны все фото человека. */
     val birthMissed: Boolean = false,
     val personMany: Int = 0,
@@ -261,6 +265,8 @@ class GalleryViewModel : ViewModel() {
                     birthLoose = page.birthLoose.orEmpty(),
                     birthSem = page.birthSem.orEmpty(),
                     birthExact = page.birthExact,
+                    birthMonths = page.birthMonths,
+                    birthWide = page.birthWide,
                     birthMissed = page.birthMissed,
                     personMany = page.clusters.size,
                     narrowMissed = page.narrowMissed.orEmpty(),

@@ -144,6 +144,10 @@ data class PhotoPage(
     @SerializedName("birth_sem") val birthSem: String? = null,
     /** Сколько нашлось ровно в календарный день (в объединённом списке). */
     @SerializedName("birth_exact") val birthExact: Int = 0,
+    /** Месяцы дня рождения (ММ): смысл ищем только в них. */
+    @SerializedName("birth_months") val birthMonths: List<String> = emptyList(),
+    /** В месяце пусто — смотрели все месяцы. */
+    @SerializedName("birth_wide") val birthWide: Int = 0,
     @SerializedName("birth_missed") val birthMissed: Boolean = false,
     @SerializedName("clusters") val clusters: List<Long> = emptyList()
 ) {
