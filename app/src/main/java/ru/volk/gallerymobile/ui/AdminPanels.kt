@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -906,6 +907,9 @@ private fun FaceCard(
     }
     var text by remember(cluster.id) { mutableStateOf(initial) }
     var busy by remember { mutableStateOf(false) }
+    // Дата рождения живёт на человеке, а не на роли: заполняется здесь же.
+    var birthText by remember(cluster.id) { mutableStateOf(birthRu(cluster.birth)) }
+    var birthSaved by remember(cluster.id) { mutableStateOf(birthRu(cluster.birth)) }
     val dirty = text.trim() != initial
 
     Column(
@@ -939,14 +943,34 @@ private fun FaceCard(
             label = { Text(t("Имя", "Name"), fontSize = 11.sp) },
             modifier = Modifier.fillMaxWidth()
         )
-        // Подсказка про псевдонимы — только когда их правда несколько.
-        val parts = text.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        if (parts.size > 1) {
-            Text(
-                t("поиск найдёт по любому из ${parts.size} имён", "search finds any of ${parts.size} names"),
-                color = WebColors.Muted,
-                fontSize = 10.sp
-            )
+        OutlinedTextField(
+            value = birthText,
+            onValueChange = { birthText = it.take(10) },
+            singleLine = true,
+            label = { Text(t("День рождения", "Birthday"), fontSize = 10.sp) },
+            placeholder = { Text(t("дд.мм.гггг", "dd.mm.yyyy"), fontSize = 12.sp) },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
+        // Пауза после набора — и на сервер: печатать дату долго, каждый символ ни к чему.
+        LaunchedEffect(birthText) {
+            if (birthText == birthSaved) return@LaunchedEffect
+            kotlinx.coroutines.delay(900)
+            val raw = birthText.trim()
+            val (d, err) = repo.faceBirth(cluster.id, raw)
+            if (d != null) {
+                birthSaved = birthRu(d.birth)
+                birthText = birthSaved
+                onMsg(
+                    if (d.birth.isBlank()) t("Дата рождения стёрта", "Birthday cleared")
+                    else t("Дата рождения сохранена", "Birthday saved")
+                )
+            } else if (err != null) {
+                onMsg(err)
+            }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.weight(1f))
@@ -1020,4 +1044,13 @@ internal fun AdminButton(text: String, enabled: Boolean, onClick: () -> Unit) {
             fontSize = 12.sp
         )
     }
+}
+
+/** «1985-05-14» → «14.05.1985», «--05-14» → «14.05»: год необязателен. */
+internal fun birthRu(iso: String?): String {
+    if (iso.isNullOrBlank()) return ""
+    val p = iso.split("-")
+    if (p.size != 3) return iso
+    val year = if (p[0] == "--") "" else "." + p[0]
+    return p[2] + "." + p[1] + year
 }
