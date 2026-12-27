@@ -600,6 +600,8 @@ private fun UserEditor(
                     Text(
                         f.name ?: "#${f.id}",
                         fontSize = 13.sp,
+                        // в тёмной теме имя не должно сливаться с фоном
+                        color = WebColors.Text,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
