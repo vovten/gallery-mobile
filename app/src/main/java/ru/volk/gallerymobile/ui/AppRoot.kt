@@ -1282,6 +1282,18 @@ private fun personStatus(state: UiState): String {
     // первым. window — фото в окне «дата + неделя»; month — в окне его нет,
     // взяли его фото за месяц рождения; day — снимки этих дней, похожие на
     // праздник; wide — даты в карточке нет.
+    // Термин родни ни за кем не закреплён — говорим прямо, а не показываем
+    // чужие праздники за все годы со всей базы.
+    if (state.kinTerm.isNotEmpty()) {
+        return t(
+            "Не знаю, кто такой «${state.kinTerm}»: этот термин ни за кем не закреплён. " +
+                "Открой «Люди», выбери человека и добавь родственный термин — тогда " +
+                "день рождения найдётся по дате из карточки.",
+            "I don’t know who “${state.kinTerm}” is: the term is not attached to anyone. " +
+                "Open “People”, pick the person and add the kin term — then the birthday " +
+                "is found by the date from the card."
+        )
+    }
     if (state.birthMissed) {
         val who = if (state.person.isNotEmpty()) " " + state.person else ""
         return t(

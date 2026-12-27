@@ -67,6 +67,8 @@ data class UiState(
     val birthFiltered: Boolean = false,
     /** Сколько снимков похожи на «день рождения» по смыслу. */
     val birthSimilar: Int = 0,
+    /** Термин родни, который ни за кем не закреплён («папа»). */
+    val kinTerm: String = "",
     /** Ни даты, ни смысла: показаны все фото человека. */
     val birthMissed: Boolean = false,
     val personMany: Int = 0,
@@ -279,6 +281,7 @@ class GalleryViewModel : ViewModel() {
                     birthScope = page.birthScope.orEmpty(),
                     birthFiltered = page.birthFiltered != 0,
                     birthSimilar = page.birthSimilar,
+                    kinTerm = page.kinTerm.orEmpty(),
                     birthMissed = page.birthMissed,
                     personMany = page.clusters.size,
                     narrowMissed = page.narrowMissed.orEmpty(),
