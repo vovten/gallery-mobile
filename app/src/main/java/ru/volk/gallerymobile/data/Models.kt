@@ -158,6 +158,8 @@ data class PhotoPage(
     @SerializedName("birth_similar") val birthSimilar: Int = 0,
     /** Термин родни, который ни за кем не закреплён («папа»). */
     @SerializedName("kin_term") val kinTerm: String? = null,
+    /** Имя или термин, которого нет в «Людях» («Пети»). */
+    @SerializedName("not_found") val notFound: String? = null,
     @SerializedName("birth_missed") val birthMissed: Boolean = false,
     @SerializedName("clusters") val clusters: List<Long> = emptyList()
 ) {

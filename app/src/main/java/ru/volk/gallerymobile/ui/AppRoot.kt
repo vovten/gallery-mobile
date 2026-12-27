@@ -1282,103 +1282,19 @@ private fun personStatus(state: UiState): String {
     // первым. window — фото в окне «дата + неделя»; month — в окне его нет,
     // взяли его фото за месяц рождения; day — снимки этих дней, похожие на
     // праздник; wide — даты в карточке нет.
-    // Термин родни ни за кем не закреплён — говорим прямо, а не показываем
-    // чужие праздники за все годы со всей базы.
-    if (state.kinTerm.isNotEmpty()) {
-        return t(
-            "Не знаю, кто такой «${state.kinTerm}»: этот термин ни за кем не закреплён. " +
-                "Открой «Люди», выбери человека и добавь родственный термин — тогда " +
-                "день рождения найдётся по дате из карточки.",
-            "I don’t know who “${state.kinTerm}” is: the term is not attached to anyone. " +
-                "Open “People”, pick the person and add the kin term — then the birthday " +
-                "is found by the date from the card."
-        )
+    // Такого человека в «Людях» нет — говорим прямо, без советов.
+    if (state.kinTerm.isNotEmpty() || state.notFound.isNotEmpty()) {
+        val term = state.kinTerm.ifEmpty { state.notFound }
+        return t("Не нашёл такого человека: «$term»", "No such person: “$term”")
     }
-    if (state.birthMissed) {
-        val who = if (state.person.isNotEmpty()) " " + state.person else ""
-        return t(
-            "День рождения$who · ничего не нашлось ни по дате, ни по смыслу — все фото · ${fmtNum(state.total)}",
-            "Birthday of$who · nothing by date or meaning — all photos · ${fmtNum(state.total)}"
-        )
-    }
-    if (state.birthSem.isNotEmpty() || state.birthLoose.isNotEmpty() ||
-        state.birthdays.isNotEmpty()
+    // День рождения: никаких пояснений про алгоритм — только сколько нашлось.
+    if (state.birthMissed || state.birthSem.isNotEmpty() ||
+        state.birthLoose.isNotEmpty() || state.birthdays.isNotEmpty()
     ) {
-        val days = state.birthdays.joinToString(", ") { d ->
-            val p = d.split("-")
-            if (p.size == 2) p[1] + "." + p[0] else d
-        }
-        val who = if (state.person.isNotEmpty()) " " + state.person else ""
-        val sem = state.birthSem.ifEmpty { "день рождения" }
-        val scope = state.birthScope
-        var ru = "День рождения$who"
-        var en = "Birthday of$who"
-        if (days.isNotEmpty()) {
-            ru += " · $days"
-            en += " · $days"
-            // Празднуют не всегда точно в дату: окно — сам день и неделя после.
-            if (state.birthWindow > 0) {
-                ru += " + неделя после"
-                en += " + the week after"
-            }
-        } else {
-            ru += " · даты в карточке нет"
-            en += " · no date saved"
-        }
-        val monRu = monthNameRu(state.birthMonths.firstOrNull())
-        val monEn = monthNameEn(state.birthMonths.firstOrNull())
-        if (monRu.isNotEmpty()) {
-            ru += " · $monRu"
-            en += " · $monEn"
-        }
-        when {
-            state.birthLoose.isNotEmpty() -> {
-                ru += " · фото с ним в этот день нет — показан весь день"
-                en += " · no photos with them that day — showing the whole day"
-            }
-            scope == "window" -> {
-                ru += " · фото в эти дни"
-                en += " · photos in those days"
-                if (state.birthSimilar > 0 && state.birthSimilar < state.total) {
-                    ru += " · похожие на «$sem» сверху"
-                    en += " · “$sem” look-alikes first"
-                }
-            }
-            scope == "month" -> {
-                if (days.isNotEmpty()) {
-                    ru += " · в эти дни его нет"
-                    en += " · none of them those days"
-                }
-                if (state.birthFiltered) {
-                    ru += " · только похожие на «$sem»"
-                    en += " · only “$sem” look-alikes"
-                } else {
-                    ru += " · фото за этот месяц"
-                    en += " · photos from that month"
-                }
-            }
-            scope == "day" -> {
-                ru += " · его нет в эти дни · снимки этих дней, похожие на «$sem»"
-                en += " · not seen those days · those days’ photos that look like “$sem”"
-            }
-            scope == "wide" -> {
-                if (state.birthFiltered) {
-                    ru += " · похожие на «$sem»"
-                    en += " · “$sem” look-alikes"
-                } else {
-                    ru += " · похожие на «$sem» сверху"
-                    en += " · “$sem” look-alikes first"
-                }
-            }
-        }
-        if (state.total == 0) {
-            ru += " · ничего не нашлось"
-            en += " · nothing found"
-        } else {
-            ru += " · найдено ${fmtNum(state.total)}"
-            en += " · ${fmtNum(state.total)} found"
-        }
-        return t(ru, en)
+        return if (state.total > 0) t(
+            "Найдено: ${fmtNum(state.total)}",
+            "${fmtNum(state.total)} found"
+        ) else t("Ничего не найдено", "Nothing found")
     }
     var label = t("Человек: ${state.person}", "Person: ${state.person}")
     if (state.personMany > 1) {
