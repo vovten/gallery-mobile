@@ -60,6 +60,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.pullrefresh.PullRefreshIndicator
+import androidx.compose.material.pullrefresh.pullRefresh
+import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -86,6 +90,7 @@ enum class AdminTab(val label: String) {
  * Почему отдельный экран, а не блок в настройках: это не «настройки вообще»,
  * а управление людьми. Вход — гаечный ключ рядом с шестернёй, виден только админу.
  */
+@OptIn(ExperimentalMaterialApi::class)
 @Composable
 fun AdminScreen(onBack: () -> Unit, onChanged: () -> Unit = {}) {
     val context = LocalContext.current
@@ -166,16 +171,6 @@ fun AdminScreen(onBack: () -> Unit, onChanged: () -> Unit = {}) {
                     color = WebColors.Text,
                     modifier = Modifier.weight(1f)
                 )
-                if (editing == null && tab == AdminTab.USERS) {
-                    Text(
-                        t("Обновить", "Refresh"),
-                        color = WebColors.Accent,
-                        fontSize = 13.sp,
-                        modifier = Modifier
-                            .clickable { scope.launch { reload() } }
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                    )
-                }
             }
 
             message?.let { m ->
@@ -201,34 +196,53 @@ fun AdminScreen(onBack: () -> Unit, onChanged: () -> Unit = {}) {
                 }
             }
 
-            val u = editing
-            if (u == null) {
-                when (tab) {
-                    AdminTab.USERS -> UserList(
-                        users = users,
-                        loading = loading,
-                        error = error,
-                        onPick = { editing = it },
-                        onCreate = { editing = AdminUser(id = -1) },
-                        onRetry = { scope.launch { reload() } }
-                    )
-                    AdminTab.TRASH -> AdminTrashPane(repo = repo) { message = it }
-                    AdminTab.FACES -> AdminFacesPane(repo = repo) { message = it }
-                    AdminTab.OTHER -> AdminSettingsPane(repo = repo) { message = it }
-                }
-            } else {
-                UserEditor(
-                    user = u,
-                    isNew = u.id <= 0,
-                    allRoots = roots,
-                    albums = albums,
-                    repo = repo,
-                    onDone = { text ->
-                        message = text
-                        editing = null
-                        onChanged()
-                        scope.launch { reload() }
+            // Классическое «потянуть вниз»: кнопка в шапке была лишней
+            // и занимала место там, где и так тесно.
+            val pull = rememberPullRefreshState(
+                refreshing = loading,
+                onRefresh = { scope.launch { reload() } }
+            )
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .weight(1f)
+                    .pullRefresh(pull)
+            ) {
+                val u = editing
+                if (u == null) {
+                    when (tab) {
+                        AdminTab.USERS -> UserList(
+                            users = users,
+                            loading = loading,
+                            error = error,
+                            onPick = { editing = it },
+                            onCreate = { editing = AdminUser(id = -1) },
+                            onRetry = { scope.launch { reload() } }
+                        )
+                        AdminTab.TRASH -> AdminTrashPane(repo = repo) { message = it }
+                        AdminTab.FACES -> AdminFacesPane(repo = repo) { message = it }
+                        AdminTab.OTHER -> AdminSettingsPane(repo = repo) { message = it }
                     }
+                } else {
+                    UserEditor(
+                        user = u,
+                        isNew = u.id <= 0,
+                        allRoots = roots,
+                        albums = albums,
+                        repo = repo,
+                        onDone = { text ->
+                            message = text
+                            editing = null
+                            onChanged()
+                            scope.launch { reload() }
+                        }
+                    )
+                }
+                PullRefreshIndicator(
+                    refreshing = loading,
+                    state = pull,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    contentColor = WebColors.Accent
                 )
             }
         }

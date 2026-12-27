@@ -211,7 +211,11 @@ data class VAlbum(
     @SerializedName("cover_id") val coverId: Long? = null,
     @SerializedName("cover") val cover: String? = null,
     /** Кому выдан доступ — сервер отдаёт это поле только админу. */
-    @SerializedName("user_ids") val userIds: List<Long> = emptyList()
+    @SerializedName("user_ids") val userIds: List<Long> = emptyList(),
+    /** Владелец открыл альбом всем — виден в полке у любого пользователя. */
+    @SerializedName("visible_all") val visibleAll: Boolean = false,
+    /** Может ли текущий человек открывать/закрывать альбом (владелец или админ). */
+    @SerializedName("can_share") val canShare: Boolean = false
 ) {
     val displayName: String get() = title?.takeIf { it.isNotBlank() } ?: "Без названия"
 }
@@ -251,6 +255,12 @@ data class AlbumAddResponse(
 
 /** Удалить альбом целиком (файлы остаются на месте). */
 data class AlbumIdRequest(@SerializedName("id") val id: Long)
+
+/** Открыть свой альбом всем или снова закрыть. */
+data class AlbumShareRequest(
+    @SerializedName("id") val id: Long,
+    @SerializedName("on") val on: Boolean
+)
 
 /** Выдать/отозвать доступ к альбому конкретному пользователю (только админ). */
 data class AlbumAccessRequest(

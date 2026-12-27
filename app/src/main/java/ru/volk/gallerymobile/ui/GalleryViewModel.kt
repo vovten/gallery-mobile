@@ -563,6 +563,22 @@ class GalleryViewModel : ViewModel() {
         return err
     }
 
+    /**
+     * Открыть свой альбом всем или снова закрыть. null — успех.
+     * Список перечитываем: у других пользователей он тоже появится/исчезнет.
+     */
+    suspend fun setAlbumShared(albumId: Long, on: Boolean): String? {
+        val r = repo ?: return t("Нет подключения к серверу", "No connection to the server")
+        val err = withContext(Dispatchers.IO) { r.shareVAlbum(albumId, on) }
+        if (err == null) {
+            vAlbums = vAlbums.map {
+                if (it.id == albumId) it.copy(visibleAll = on) else it
+            }
+            loadVAlbums()
+        }
+        return err
+    }
+
     /** Удалить альбом целиком. Файлы остаются на месте. */
     suspend fun deleteAlbum(albumId: Long): String? {
         val r = repo ?: return t("Нет подключения к серверу", "No connection to the server")

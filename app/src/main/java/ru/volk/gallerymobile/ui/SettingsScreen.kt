@@ -612,9 +612,37 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
         }
     }
 
-    // Прячем только когда сервер прямо сказал «нельзя». Пока ответа нет —
-    // показываем: иначе блок исчезает из-под пальца сразу после нажатия.
-    if (server == false) { return }
+    // Три состояния, а не два. Пока сервер не ответил — «проверяю», а не сам
+    // блок: иначе интерфейс выгрузки мигал на полсекунды у тех, кому она
+    // запрещена, и только потом пропадал. Отказ тоже говорим словами, а не
+    // пустой вкладкой.
+    if (server == null) {
+        Text(
+            t("Проверяю доступ к выгрузке…", "Checking upload access…"),
+            color = WebColors.Muted,
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 4.dp)
+        )
+        return
+    }
+    if (server == false) {
+        Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Text(
+                t("Выгрузка фото и видео на сервер недоступна",
+                  "Uploading photos and videos to the server is not available"),
+                color = WebColors.Text,
+                fontSize = 14.sp
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                t("Обратитесь к администратору — он может включить её для вашей учётной записи.",
+                  "Ask the administrator — they can enable it for your account."),
+                color = WebColors.Muted,
+                fontSize = 12.sp
+            )
+        }
+        return
+    }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Checkbox(

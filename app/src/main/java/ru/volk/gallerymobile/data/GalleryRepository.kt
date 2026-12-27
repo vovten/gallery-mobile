@@ -465,6 +465,22 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /** Открыть свой альбом всем или снова закрыть. null — успех, иначе текст. */
+    suspend fun shareVAlbum(albumId: Long, on: Boolean): String? {
+        ensureAuth()?.let { return it }
+        return try {
+            val r = api.shareVAlbum(AlbumShareRequest(albumId, on))
+            if (r.ok) null else (r.error ?: t("Сервер не подтвердил", "The server did not confirm"))
+        } catch (e: HttpException) {
+            albumError(e)
+        } catch (e: IOException) {
+            t("Нет связи с сервером", "No connection to the server")
+        } catch (e: Exception) {
+            t("Не удалось изменить доступ: ", "Could not change access: ") +
+                (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
     /** Выдать/отозвать доступ к альбому. null — успех, иначе текст ошибки. */
     suspend fun setAlbumAccess(albumId: Long, userId: Long, on: Boolean): String? {
         ensureAuth()?.let { return it }

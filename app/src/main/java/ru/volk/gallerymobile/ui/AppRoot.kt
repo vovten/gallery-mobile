@@ -340,6 +340,8 @@ private fun PhotosTab(
     var albumPick by remember { mutableStateOf<List<Long>?>(null) }
     var albumBusy by remember { mutableStateOf(false) }
     var albumToDelete by remember { mutableStateOf<VAlbum?>(null) }
+    /** Настройки своего альбома: открыт всем или снова только для владельца. */
+    var albumSettings by remember { mutableStateOf<VAlbum?>(null) }
 
     fun exitSelection() {
         selecting = false
@@ -673,7 +675,8 @@ private fun PhotosTab(
                             onToggleMonths = { monthsOpen = !monthsOpen },
                             foldersOpen = foldersOpen,
                             onNewAlbum = { albumPick = emptyList() },
-                            onDeleteAlbum = { albumToDelete = it }
+                            onDeleteAlbum = { albumToDelete = it },
+                            onAlbumSettings = { albumSettings = it }
                         )
                     }
 
@@ -824,6 +827,30 @@ private fun PhotosTab(
                     Text(t("Отмена", "Cancel"))
                 }
             }
+        )
+    }
+
+    // Настройки альбома: пока одно — «виден всем». Галочка сохраняется сразу,
+    // кнопки «Сохранить» нет: это свойство, а не форма.
+    val setAlbum = albumSettings
+    if (setAlbum != null) {
+        AlbumSettingsDialog(
+            album = setAlbum,
+            onToggle = { on ->
+                scope.launch {
+                    val err = viewModel.setAlbumShared(setAlbum.id, on)
+                    if (err != null) {
+                        toast(err)
+                    } else {
+                        albumSettings = setAlbum.copy(visibleAll = on)
+                        toast(
+                            if (on) t("Альбом открыт всем", "Album is visible to everyone")
+                            else t("Альбом снова только ваш", "The album is private again")
+                        )
+                    }
+                }
+            },
+            onDismiss = { albumSettings = null }
         )
     }
 }
@@ -1158,7 +1185,8 @@ private fun FilterHeader(
     onToggleMonths: () -> Unit,
     foldersOpen: Boolean,
     onNewAlbum: () -> Unit,
-    onDeleteAlbum: (VAlbum) -> Unit
+    onDeleteAlbum: (VAlbum) -> Unit,
+    onAlbumSettings: (VAlbum) -> Unit
 ) {
     val selectedYear = state.year
     // окно папок по умолчанию в три строки, можно развернуть вдвое — как месяцы
@@ -1179,7 +1207,8 @@ private fun FilterHeader(
                 onPick = { path -> viewModel.setDir(path) },
                 onOpenAlbum = { viewModel.openAlbum(it) },
                 onNewAlbum = onNewAlbum,
-                onDeleteAlbum = onDeleteAlbum
+                onDeleteAlbum = onDeleteAlbum,
+                onAlbumSettings = onAlbumSettings
             )
             Spacer(Modifier.height(8.dp))
         }
@@ -1576,7 +1605,8 @@ private fun FolderPanel(
     onPick: (String) -> Unit,
     onOpenAlbum: (VAlbum) -> Unit,
     onNewAlbum: () -> Unit,
-    onDeleteAlbum: (VAlbum) -> Unit
+    onDeleteAlbum: (VAlbum) -> Unit,
+    onAlbumSettings: (VAlbum) -> Unit
 ) {
     // не вываливаем все папки простынёй: несколько строк и своя прокрутка
     // альбомы сворачиваются отдельно от папок — кнопка справа от «+ Новый».
@@ -1659,6 +1689,7 @@ private fun FolderPanel(
                                 active = a.id == activeAlbum,
                                 onOpen = { onOpenAlbum(a) },
                                 onDelete = { onDeleteAlbum(a) },
+                                onSettings = { onAlbumSettings(a) },
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -1741,6 +1772,7 @@ private fun AlbumItem(
     active: Boolean,
     onOpen: () -> Unit,
     onDelete: () -> Unit,
+    onSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -1770,6 +1802,19 @@ private fun AlbumItem(
             Spacer(Modifier.width(6.dp))
             Text(fmtNum(album.count), color = WebColors.Muted, fontSize = 11.5.sp)
         }
+        // ⚙ — настройки своего альбома. У открытого всем вместо шестерни 👥,
+        // чтобы это было видно прямо в полке, не заходя внутрь.
+        if (album.canShare) {
+            Spacer(Modifier.width(2.dp))
+            Text(
+                if (album.visibleAll) "👥" else "⚙",
+                fontSize = 11.sp,
+                color = if (album.visibleAll) WebColors.Accent else WebColors.Muted,
+                modifier = Modifier
+                    .clickable { onSettings() }
+                    .padding(horizontal = 2.dp)
+            )
+        }
         if (album.canEdit) {
             Spacer(Modifier.width(2.dp))
             Icon(
@@ -1782,6 +1827,62 @@ private fun AlbumItem(
             )
         }
     }
+}
+
+/**
+ * Настройки своего альбома. Сейчас ручка одна — «виден всем»: по умолчанию
+ * альбом личный, и человек сам решает, показать его остальным или нет.
+ * Галочка — само действие, отдельной кнопки «Сохранить» нет.
+ */
+@Composable
+private fun AlbumSettingsDialog(
+    album: VAlbum,
+    onToggle: (Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(album.displayName, fontSize = 16.sp, color = WebColors.Text) },
+        text = {
+            Column {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onToggle(!album.visibleAll) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = album.visibleAll,
+                        onCheckedChange = { onToggle(it) }
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        t("Доступен всем пользователям", "Visible to all users"),
+                        color = WebColors.Text,
+                        fontSize = 14.sp
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    t(
+                        "Пока галочки нет, альбом видите только вы. С галочкой он " +
+                            "появится в полке альбомов у остальных, и они смогут " +
+                            "смотреть файлы. Менять состав по-прежнему сможете только вы.",
+                        "Without the check the album is yours only. With it, everyone " +
+                            "sees the album in their list and can view the files. " +
+                            "Only you can change what is inside."
+                    ),
+                    color = WebColors.Muted,
+                    fontSize = 12.sp
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(t("Готово", "Done")) }
+        }
+    )
 }
 
 private class FolderRow(

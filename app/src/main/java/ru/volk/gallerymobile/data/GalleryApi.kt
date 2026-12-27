@@ -144,6 +144,10 @@ interface GalleryApi {
     @POST("api/valbums/delete")
     suspend fun deleteVAlbum(@Body body: AlbumIdRequest): AlbumAddResponse
 
+    /** Открыть свой альбом всем или снова закрыть (владелец или админ). */
+    @POST("api/valbums/share")
+    suspend fun shareVAlbum(@Body body: AlbumShareRequest): AlbumAddResponse
+
     /** Выдать/отозвать доступ к альбому пользователю (админ). */
     @POST("api/valbums/access")
     suspend fun albumAccess(@Body body: AlbumAccessRequest): AlbumAddResponse
