@@ -1369,17 +1369,24 @@ private fun KindMenu(
         add("" to t("Всё", "All"))
         add("photo" to t("Фото", "Photos"))
         add("video" to t("Видео", "Videos"))
-        // скрытое видит и возвращает только админ; идёт перед избранным
-        if (isAdmin) add("hidden" to t("Скрытые", "Hidden"))
+        // скрытое по умолчанию видит только админ; пункт идёт перед избранным
+        add("hidden" to t("Скрытые", "Hidden"))
         add("fav" to t("Избранное", "Favorites"))
     }
     // Код пункта в настройке: у «Всё» пустая строка, в настройке она зовётся "all".
     fun codeOf(kind: String) = if (kind.isBlank()) "all" else kind
-    // «Скрытые» — не часть настройки: их и так видит только админ
-    val managed = listOf("all", "photo", "video", "fav")
-    // Обычный пользователь видит только разрешённые админом пункты ("Скрытые" —
-    // и так только админ). Если сервер старый и ничего не прислал, allowed полный.
-    val options = if (isAdmin) all else all.filter { codeOf(it.first) in allowed }
+    // «Всё» — старшая галочка: включена = разрешено всё (кроме скрытых), а
+    // поштучные галочки стоят серыми и неактивными.
+    val allOn = allowed.contains("all")
+    fun enabled(code: String) = when (code) {
+        // «Скрытые» — отдельная опт-ин галочка, «всё» её не включает
+        "hidden" -> allowed.contains("hidden")
+        "all" -> true
+        else -> allOn || allowed.contains(code)
+    }
+    // Обычный пользователь видит только разрешённые пункты. Если сервер старый
+    // и ничего не прислал, allowed = ["all"] → разрешено всё.
+    val options = if (isAdmin) all else all.filter { enabled(codeOf(it.first)) }
     Box {
         Icon(
             painterResource(R.drawable.ic_filter),
@@ -1397,7 +1404,7 @@ private fun KindMenu(
             modifier = Modifier.background(WebColors.Panel2)
         ) {
             options.forEach { (code, name) ->
-                val on = codeOf(code) in allowed
+                val on = enabled(codeOf(code))
                 DropdownMenuItem(
                     text = {
                         Text(
@@ -1405,20 +1412,25 @@ private fun KindMenu(
                             fontSize = 14.sp,
                             color = when {
                                 code == current -> WebColors.Accent
-                                isAdmin && codeOf(code) in managed && !on -> WebColors.Muted
+                                isAdmin && !on -> WebColors.Muted
                                 else -> WebColors.Text
                             }
                         )
                     },
                     // У админа справа галочка: отмечает, что видят остальные.
+                    // При включённом «Всё» остальные галочки серые и неактивные.
                     // Само название по-прежнему выбирает фильтр и закрывает меню.
-                    trailingIcon = if (isAdmin && codeOf(code) in managed) {
+                    trailingIcon = if (isAdmin) {
                         {
+                            val isHiddenItem = code == "hidden"
                             Checkbox(
-                                checked = on,
+                                checked = if (isHiddenItem) allowed.contains("hidden")
+                                          else on,
                                 onCheckedChange = { checked ->
                                     onToggle(codeOf(code), checked)
                                 },
+                                // «Всё» блокирует поштучные галочки, но не «Скрытые»
+                                enabled = isHiddenItem || !allOn || code.isBlank(),
                                 modifier = Modifier.size(22.dp)
                             )
                         }

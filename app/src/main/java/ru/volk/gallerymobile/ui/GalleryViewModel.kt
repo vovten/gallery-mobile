@@ -21,6 +21,10 @@ import ru.volk.gallerymobile.data.ShareResponse
 import ru.volk.gallerymobile.data.YearEntry
 import ru.volk.gallerymobile.data.VAlbum
 
+/** Пункты воронки, которые админ включает поштучно ("all" — старшая галочка).
+ *  "hidden" сюда не входит: «всё» скрытые не включает, это отдельная опт-ин галочка. */
+private val FUNNEL_SUB = listOf("photo", "video", "fav")
+
 data class UiState(
     val loading: Boolean = false,
     val loadingMore: Boolean = false,
@@ -85,8 +89,9 @@ class GalleryViewModel : ViewModel() {
     /**
      * Какие пункты воронки показывать обычному пользователю. Админ видит все
      * и может выключать их галочками; список хранится на сервере глобально.
+     * "all" в списке = включено всё: остальные галочки стоят и неактивны.
      */
-    var funnelKinds by mutableStateOf(listOf("all", "photo", "video", "fav"))
+    var funnelKinds by mutableStateOf(listOf("all"))
         private set
 
     private var repo: GalleryRepository? = null
@@ -131,20 +136,42 @@ class GalleryViewModel : ViewModel() {
         }
     }
 
+    /** Разрешён ли пункт обычному пользователю: «включено всё» разрешает всё. */
+    fun funnelAllows(code: String): Boolean =
+        funnelKinds.contains("all") || funnelKinds.contains(code)
+
     /**
      * Включить/выключить пункт воронки для обычных пользователей (только админ).
      * Оптимистично: сначала местное состояние, потом запрос; при ошибке откат.
+     *
+     * «Всё» — старшая галочка: включена = все пункты разрешены, остальные стоят
+     * серыми. Снял её — все пункты остаются включёнными, но поштучно управляемыми.
      */
     fun setFunnelKind(code: String, enabled: Boolean) {
         val r = repo ?: return
         val before = funnelKinds
-        val order = listOf("all", "photo", "video", "fav")
-        val next = if (enabled) {
-            (before + code).distinct().sortedBy { order.indexOf(it).coerceAtLeast(9) }
-        } else {
-            before.filter { it != code }
+        val next = when {
+            code == "hidden" -> {
+                // «Скрытые» — отдельная опт-ин галочка: «всё» их не включает,
+                // поэтому она работает даже при отмеченном «Всё»
+                if (enabled) (before + "hidden").distinct() else before - "hidden"
+            }
+            code == "all" -> {
+                if (enabled) listOf("all") + before.filter { it == "hidden" }
+                else FUNNEL_SUB.toList() + before.filter { it == "hidden" }
+            }
+            // пока включено «всё», поштучные галочки неактивны — не трогаем
+            before.contains("all") -> return
+            else -> {
+                val after = if (enabled) before + code else before - code
+                // последний пункт не выключаем: воронка без единого пункта бессмысленна,
+                // тогда возвращаемся к «всё включено»
+                if (after.isEmpty()) listOf("all") else after.sortedBy {
+                    FUNNEL_SUB.indexOf(it).coerceAtLeast(9)
+                }
+            }
         }
-        if (next.isEmpty()) return // нельзя выключить всё: воронка без единого пункта
+        if (next == before) return
         funnelKinds = next
         viewModelScope.launch {
             val (_, err) = withContext(Dispatchers.IO) {
