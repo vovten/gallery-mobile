@@ -1046,11 +1046,26 @@ internal fun AdminButton(text: String, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** «1985-05-14» → «14.05.1985», «--05-14» → «14.05»: год необязателен. */
+/**
+ * «1985-05-14» → «14.05.1985», «--05-14» → «14.05»: год необязателен.
+ *
+ * Ведущие дефисы отрезаем руками: «--05-14».split("-") даёт четыре куска,
+ * а не три, — из-за этого дата без года раньше показывалась сырым «--11-11».
+ */
 internal fun birthRu(iso: String?): String {
     if (iso.isNullOrBlank()) return ""
-    val p = iso.split("-")
-    if (p.size != 3) return iso
-    val year = if (p[0] == "--") "" else "." + p[0]
-    return p[2] + "." + p[1] + year
+    var s = iso.trim()
+    var year = ""
+    if (s.startsWith("--")) {
+        s = s.substring(2)
+    } else {
+        val m = Regex("^(\\d{4})-").find(s)
+        if (m != null) {
+            year = "." + m.groupValues[1]
+            s = s.substring(5)
+        }
+    }
+    val p = s.split("-")
+    if (p.size != 2) return iso
+    return p[1] + "." + p[0] + year
 }
