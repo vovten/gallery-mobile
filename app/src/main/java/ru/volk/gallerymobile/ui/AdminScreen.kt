@@ -1,6 +1,7 @@
 package ru.volk.gallerymobile.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -46,6 +47,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -529,7 +534,9 @@ private fun UserEditor(
             label = {
                 Text(
                     if (isNew) t("Пароль", "Password")
-                    else t("Новый пароль (пусто — не менять)", "New password (blank — keep)")
+                    else t("Новый пароль (пусто — не менять)", "New password (blank — keep)"),
+                    fontSize = 11.sp,
+                    color = WebColors.Muted
                 )
             },
             singleLine = true,
@@ -541,14 +548,16 @@ private fun UserEditor(
                 imeAction = ImeAction.Done
             ),
             trailingIcon = {
-                Text(
-                    if (passVisible) t("скрыть", "hide") else t("показать", "show"),
-                    color = WebColors.Muted,
-                    fontSize = 11.sp,
-                    modifier = Modifier
-                        .clickable { passVisible = !passVisible }
-                        .padding(6.dp)
-                )
+                // Глазик как в вебе (lucide): закрытый — веко с ресничками,
+                // открытый — контур глаза со зрачком. Текстовая надпись лезла в вёрстку.
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clickable { passVisible = !passVisible },
+                    contentAlignment = Alignment.Center
+                ) {
+                    EyeGlyph(open = passVisible, tint = WebColors.Muted, modifier = Modifier.size(20.dp))
+                }
             },
             modifier = Modifier.fillMaxWidth()
         )
@@ -1090,4 +1099,43 @@ fun WrenchIcon(tint: Color, modifier: Modifier = Modifier) {
         tint = tint,
         modifier = modifier
     )
+}
+
+/**
+ * Глазик «показать пароль». Геометрия повторяет веб-версию (lucide):
+ * закрытый — веко с четырьмя ресничками, открытый — контур глаза со зрачком.
+ * Нарисован на Canvas, потому что material-icons-extended в сборку не тянем.
+ */
+@Composable
+private fun EyeGlyph(open: Boolean, tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val s = size.minDimension / 24f
+        val w = 1.9f * s
+        fun pt(x: Float, y: Float) = Offset(x * s, y * s)
+        val st = Stroke(width = w, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        if (open) {
+            val eye = Path().apply {
+                moveTo(2.2f * s, 12f * s)
+                cubicTo(6.4f * s, 6.4f * s, 17.6f * s, 6.4f * s, 21.8f * s, 12f * s)
+                cubicTo(17.6f * s, 17.6f * s, 6.4f * s, 17.6f * s, 2.2f * s, 12f * s)
+                close()
+            }
+            drawPath(eye, tint, style = st)
+            drawCircle(tint, radius = 3f * s, center = pt(12f, 12f), style = st)
+        } else {
+            val lid = Path().apply {
+                moveTo(2f * s, 8.2f * s)
+                cubicTo(6f * s, 18.4f * s, 18f * s, 18.4f * s, 22f * s, 8.2f * s)
+            }
+            drawPath(lid, tint, style = st)
+            val from = arrayOf(4f to 15.2f, 20f to 15.2f, 9f to 18f, 15f to 18f)
+            val to = arrayOf(5.7f to 13f, 18.3f to 13f, 9.7f to 14.8f, 14.3f to 14.8f)
+            for (i in from.indices) {
+                drawLine(
+                    tint, pt(from[i].first, from[i].second), pt(to[i].first, to[i].second),
+                    strokeWidth = w, cap = StrokeCap.Round
+                )
+            }
+        }
+    }
 }
