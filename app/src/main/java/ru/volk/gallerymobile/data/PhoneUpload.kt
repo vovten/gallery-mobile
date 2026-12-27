@@ -297,6 +297,7 @@ object PhoneUpload {
     /** Причина сбоя одной строкой: код HTTP или текст исключения. */
     private fun reason(e: Exception?): String = when {
         e == null -> t("нет ответа", "no answer")
+        e is UploadFail -> "HTTP ${e.code}" + if (e.body.isBlank()) "" else ": " + e.body.take(200)
         e is retrofit2.HttpException -> "HTTP ${e.code()}"
         e.message.isNullOrBlank() -> e.javaClass.simpleName
         else -> e.message!!
@@ -492,12 +493,25 @@ object PhoneUpload {
                     // раньше один пропавший DNS записывал в «плохие» тридцать
                     // снимков подряд, и они больше никогда не пробовались.
                     if (isNetwork(e)) throw NetworkGone(describe(e))
+                    // Связь рвётся на кусках — файл тут не виноват: пауза и
+                    // повтор позже, иначе один плохой Wi-Fi день записывал
+                    // в «плохие» всё, что не успело уехать.
+                    if (e is BrokenLink) throw NetworkGone(describe(e))
                     _status.value = _status.value.copy(failed = _status.value.failed + 1)
                     val key = describe(e)
                     why[key] = (why[key] ?: 0) + 1
-                    // Запоминаем: этот файл телефон не отдаёт. Если файл
-                    // изменится, ключ будет другой и мы попробуем снова.
-                    bad.add(badKey(item))
+                    // В «плохие» пишем только настоящие дефекты файла: нет
+                    // доступа, файл короче заявленного, сервер не принял
+                    // формат или размер. Всё остальное — повторим в следующий раз.
+                    val code = when {
+                        e is retrofit2.HttpException -> e.code()
+                        e is UploadFail -> e.code
+                        else -> 0
+                    }
+                    val defect = e is SecurityException ||
+                        e is java.io.FileNotFoundException || e is FileBroken ||
+                        code == 413 || code == 415
+                    if (defect) bad.add(badKey(item))
                     errs = (errs + (item.path.trimEnd('/') + "/" + item.name + " — " + key))
                         .takeLast(30)
                     _status.value = _status.value.copy(errors = errs)
@@ -542,6 +556,9 @@ object PhoneUpload {
 
     /** Причина сбоя одной строкой, без стектрейса. */
     private fun describe(e: Exception): String {
+        if (e is UploadFail) {
+            return "HTTP ${e.code}" + if (e.body.isBlank()) "" else " " + e.body.take(160)
+        }
         if (e is retrofit2.HttpException) {
             val body = try {
                 e.response()?.errorBody()?.string()?.take(160) ?: ""
@@ -585,8 +602,10 @@ object PhoneUpload {
                 // Недоделанную сессию закрываем сразу: иначе она висит в базе
                 // и занимает место кусками.
                 try { api.uploadAbort(UploadDoneRequest(id)) } catch (ignored: Exception) {}
-                // Сеть пропала — повторять бессмысленно, наверх: там пауза.
-                if (isNetwork(e)) throw e
+                // Сеть пропала или сервер отказал по существу (права, квота,
+                // формат) — повторять с нуля бессмысленно, наверх: там пауза
+                // или понятная причина на экране. Повторяем только «побился».
+                if (isNetwork(e) || (e is UploadFail && e.code != 400)) throw e
                 last = e
                 delay(700L)
             }
@@ -594,59 +613,141 @@ object PhoneUpload {
         throw last ?: IOException("не удалось загрузить файл")
     }
 
-    /** Куски одного файла: поток открыт один раз, читаем подряд с начала. */
+    /**
+     * Куски одного файла с догрузкой с места обрыва.
+     *
+     * Сервер при недопринятом куске отрезает хвост и отдаёт в теле ответа
+     * честное `received` — это и есть точка, с которой можно продолжать.
+     * Поэтому обрыв связи стоит не целого файла, а одного короткого куска:
+     * переоткрываем поток, мотаем до `received` и едем дальше.
+     */
     private suspend fun sendParts(
         api: GalleryApi,
         cr: ContentResolver,
         item: Item,
         id: String
     ): Long {
-        val ins = cr.openInputStream(item.uri)
-            ?: throw IOException("нет доступа к файлу")
-        ins.use { stream ->
-            var position = 0L
-            val buf = ByteArray(PART)
-            while (position < item.size) {
-                if (!alive()) {
-                    api.uploadAbort(UploadDoneRequest(id))
-                    throw IOException("остановлено")
+        var position = 0L
+        var stalls = 0
+        val buf = ByteArray(PART)
+        while (position < item.size) {
+            val ins = cr.openInputStream(item.uri)
+                ?: throw java.io.FileNotFoundException("нет доступа к файлу")
+            var reopen = false
+            ins.use { stream ->
+                skipTo(stream, position)
+                while (position < item.size && !reopen) {
+                    if (!alive()) throw IOException("остановлено")
+                    val want = min(PART.toLong(), item.size - position).toInt()
+                    var read = 0
+                    while (read < want) {
+                        val n = stream.read(buf, read, want - read)
+                        if (n <= 0) break
+                        read += n
+                    }
+                    // Файл короче, чем сказала галерея: это уже про файл,
+                    // а не про связь — повторять бессмысленно.
+                    if (read == 0) throw FileBroken("файл короче, чем показала галерея")
+                    // Сравниваем с размером буфера, а не с «сколько хотели»:
+                    // у файла меньше куска read == want, и раньше в тело уезжал
+                    // весь буфер — сервер отвечал «кусок вылезает за размер».
+                    val bytes = if (read == buf.size) buf else buf.copyOf(read)
+                    try {
+                        val reply = api.uploadPart(id, position, bytes.toRequestBody(CT))
+                        if (reply.received !in position..(position + read)) {
+                            throw BrokenLink("сервер сбил смещение")
+                        }
+                        position = reply.received
+                        stalls = 0
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        // Ответ сервера читаем один раз и сразу в текст: иначе
+                        // на экране останется голый «HTTP 400» без причины.
+                        val got: Long?
+                        if (e is retrofit2.HttpException) {
+                            val body = bodyOfOnce(e)
+                            got = receivedIn(body)
+                            // Сервер отказал по существу (права, квота, размер
+                            // куска) — догружать нечего, показываем причину.
+                            if (got == null) throw UploadFail(e.code(), body)
+                        } else {
+                            got = null
+                        }
+                        // Связь порвалась на куске. Сервер сказал, сколько у него
+                        // лежит — продолжаем оттуда, а не с нуля.
+                        val next = if (got != null && got in position..(position + read)) got else position
+                        if (next == position) stalls++ else stalls = 0
+                        if (isNetwork(e) && stalls > 2) throw e
+                        if (stalls > 25) throw BrokenLink("связь рвётся на каждом куске")
+                        position = next
+                        reopen = true
+                        delay(400L)
+                    }
+                    _status.value = _status.value.copy(
+                        currentPart = position,
+                        currentSize = item.size
+                    )
                 }
-                val want = min(PART.toLong(), item.size - position).toInt()
-                var read = 0
-                while (read < want) {
-                    val n = stream.read(buf, read, want - read)
-                    if (n <= 0) break
-                    read += n
-                }
-                if (read == 0) throw IOException("файл не читается")
-                // Сравниваем с размером буфера, а не с «сколько хотели»: у файла
-                // меньше куска read == want, и раньше в тело уезжал весь
-                // восьмимегабайтный буфер — сервер отвечал «кусок вылезает
-                // за размер файла» на любом файле меньше 8 МБ.
-                val bytes = if (read == buf.size) buf else buf.copyOf(read)
-                // Ошибка куска — сразу наверх: файл начнётся заново. Любая
-                // попытка «доклеить с чужого смещения» кончалась порчей файла.
-                val reply = api.uploadPart(id, position, bytes.toRequestBody(CT))
-                if (reply.received != position + read) {
-                    throw IOException("сервер принял ${reply.received} из ${position + read}")
-                }
-                position = reply.received
-                _status.value = _status.value.copy(
-                    currentPart = position,
-                    currentSize = item.size
-                )
             }
         }
         val done = api.uploadDone(UploadDoneRequest(id))
         return done.used
     }
 
+    /** Перемотать поток на смещение: файл открывается заново после обрыва. */
+    private fun skipTo(stream: java.io.InputStream, offset: Long) {
+        if (offset <= 0L) return
+        if (stream is java.io.FileInputStream) {
+            try {
+                stream.channel.position(offset)
+                return
+            } catch (ignored: Exception) {
+                // Не вышло через канал — домотаем чтением.
+            }
+        }
+        val junk = ByteArray(1 shl 16)
+        var pos = 0L
+        while (pos < offset) {
+            val n = stream.read(junk, 0, min(junk.size.toLong(), offset - pos).toInt())
+            if (n <= 0) throw FileBroken("файл короче, чем показала галерея")
+            pos += n
+        }
+    }
+
+    /** Тело ответа читается один раз — дальше несём его текстом. */
+    private class UploadFail(val code: Int, val body: String) :
+        IOException("HTTP $code" + if (body.isBlank()) "" else " " + body.take(200))
+
+    private fun bodyOfOnce(e: retrofit2.HttpException): String = try {
+        e.response()?.errorBody()?.string() ?: ""
+    } catch (x: Exception) {
+        ""
+    }
+
+    /** Сколько байт сервер уже принял — из тела ответа 400/409. */
+    private fun receivedIn(body: String): Long? {
+        if (body.isBlank()) return null
+        return try {
+            com.google.gson.JsonParser.parseString(body).asJsonObject
+                .get("received")?.asLong
+        } catch (x: Exception) {
+            null
+        }
+    }
+
     /** Связь пропала: файл тут не виноват, надо просто подождать сеть. */
     private class NetworkGone(val why: String) : IOException(why)
 
-    /** Ошибка сети, а не файла: DNS, обрыв, таймаут соединения. */
+    /** Файл сам виноват: короче заявленного или недоступен. */
+    private class FileBroken(why: String) : IOException(why)
+
+    /** Связь рвётся так, что и догрузка не помогает — пауза, а не порча файла. */
+    private class BrokenLink(why: String) : IOException(why)
+
+    /** Ошибка, которая лечится ожиданием сети, а не судьбой файла. */
     private fun isNetwork(e: Throwable?): Boolean {
-        var c = e
+        var c: Throwable? = e
         var depth = 0
         while (c != null && depth < 6) {
             if (c is java.net.UnknownHostException ||
