@@ -8,17 +8,18 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.google.gson.JsonParser
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
@@ -44,6 +45,7 @@ object PhoneUpload {
     private const val PART = 4 * 1024 * 1024
     private const val CHECK_BATCH = 200
     private const val MAX_TRIES = 3
+    private const val WORK = "phone-upload"
     private val CT = "application/octet-stream".toMediaType()
 
     /** Где не ищем: чужие мессенджеры и скриншоты — это не «фото с телефона». */
@@ -76,20 +78,43 @@ object PhoneUpload {
         val path: String
     )
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var job: Job? = null
+    private var running = false
     private val _status = MutableStateFlow(Status())
     val status: StateFlow<Status> = _status
 
-    fun isRunning(): Boolean = job?.isActive == true
+    fun isRunning(): Boolean = running
 
     /** Мы ещё нужны? Остановка должна прекращать работу на любом шаге. */
     private suspend fun alive(): Boolean = currentCoroutineContext().isActive
 
-    fun stop() {
-        job?.cancel()
-        job = null
-        _status.value = _status.value.copy(running = false, message = t("Остановлено", "Stopped"))
+    /**
+     * Поставить заливку в очередь WorkManager.
+     *
+     * Именно WorkManager, а не корутина экрана: человек блокирует телефон и
+     * убирает его в карман, а файлов сотни. Задача переживёт и сворачивание,
+     * и перезапуск процесса; повторное нажатие не запускает вторую копию.
+     */
+    fun start(context: Context, days: Int = 90) {
+        val app = context.applicationContext
+        PhoneUploadWorker.ensureChannel(app)
+        val req = OneTimeWorkRequestBuilder<PhoneUploadWorker>()
+            .setInputData(workDataOf(PhoneUploadWorker.KEY_DAYS to days))
+            // Только безлимитная сеть: фото с телефона не должны съедать трафик.
+            .setConstraints(
+                Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()
+            )
+            .build()
+        WorkManager.getInstance(app)
+            .enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, req)
+    }
+
+    /** Остановить: и задачу в очереди, и текущую работу. */
+    fun cancel(context: Context) {
+        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(WORK)
+        _status.value = _status.value.copy(
+            running = false, current = "",
+            message = t("Остановлено", "Stopped")
+        )
     }
 
     /** Сколько занято и разрешено ли — для экрана настроек. */
@@ -105,22 +130,26 @@ object PhoneUpload {
      * Поехали. [days] — глубина архива: первый запуск берёт 3 месяца,
      * «всё» — 3650 (дальше просто вся лента, старее десяти лет не бывает).
      */
-    fun start(context: Context, days: Int = 90) {
-        if (job?.isActive == true) return
-        val app = context.applicationContext
-        job = scope.launch {
-            _status.value = Status(running = true, message = t("Смотрю, что есть", "Scanning"))
-            try {
-                run(app, days)
-            } catch (e: Exception) {
-                _status.value = _status.value.copy(
-                    running = false,
-                    message = e.message ?: t("Не получилось", "Failed")
-                )
-                return@launch
-            }
-            _status.value = _status.value.copy(running = false)
+    /**
+     * Сама работа. Вызывается из [PhoneUploadWorker]; отдельно от очереди —
+     * чтобы её можно было прогнать в тесте, не поднимая WorkManager.
+     */
+    suspend fun execute(context: Context, days: Int) {
+        if (running) return
+        running = true
+        _status.value = Status(running = true, message = t("Смотрю, что есть", "Scanning"))
+        try {
+            run(context, days)
+        } catch (e: Exception) {
+            _status.value = _status.value.copy(
+                running = false,
+                message = e.message ?: t("Не получилось", "Failed")
+            )
+            running = false
+            return
         }
+        running = false
+        _status.value = _status.value.copy(running = false)
     }
 
     private suspend fun run(context: Context, days: Int) {
@@ -317,6 +346,26 @@ object PhoneUpload {
         val sb = StringBuilder(d.size * 2)
         for (b in d) sb.append("%02x".format(b.toInt() and 0xff))
         return sb.toString()
+    }
+
+    /**
+     * Сколько снимков и видео уедет: (фото, видео). Только счётчик, без имён —
+     * для окна «нашёл N фото и M видео» этого достаточно и это быстро.
+     */
+    fun countMedia(context: Context, days: Int): Pair<Int, Int> {
+        val since = (System.currentTimeMillis() - days * 86400_000L) / 1000
+        val sel = MediaStore.MediaColumns.DATE_ADDED + " >= ? AND " +
+            MediaStore.MediaColumns.SIZE + " > 0"
+        fun count(base: Uri): Int = try {
+            context.contentResolver.query(
+                base, arrayOf(MediaStore.MediaColumns._ID), sel,
+                arrayOf(since.toString()), null
+            )?.use { it.count } ?: 0
+        } catch (e: Exception) {
+            0
+        }
+        return count(MediaStore.Images.Media.EXTERNAL_CONTENT_URI) to
+            count(MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
     }
 
     private fun scan(context: Context, days: Int): List<Item> {

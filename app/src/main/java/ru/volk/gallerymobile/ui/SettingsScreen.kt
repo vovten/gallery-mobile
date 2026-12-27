@@ -524,7 +524,10 @@ private fun PhoneUploadSection(context: Context) {
             fontSize = 12.sp,
             color = WebColors.Muted
         )
-        OutlinedButton(onClick = { PhoneUpload.stop() }, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = { PhoneUpload.cancel(context) },
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Text(t("Остановить", "Stop"))
         }
     } else {

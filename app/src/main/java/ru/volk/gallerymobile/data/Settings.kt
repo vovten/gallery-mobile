@@ -17,6 +17,7 @@ object Settings {
     private const val KEY_SEARCH_DELAY = "search_delay_ms"
     private const val KEY_THEME = "theme_mode"
     private const val KEY_LANG = "lang"
+    private const val KEY_PHONE_PROMPT = "phone_prompt_done"
 
     // Умолчаний нет намеренно: чужой сервер в чужом приложении — это либо
     // мёртвый адрес, либо чужие данные. Пока не настроено — говорим об этом.
@@ -132,6 +133,19 @@ object Settings {
 
     /** Приведённый к канону адрес — для сравнения «изменилось ли» без правки текста в поле. */
     fun normalizedBaseUrl(raw: String): String = normalize(raw)
+
+    /**
+     * Спрашивали ли уже про заливку фото с телефона.
+     *
+     * Спрашиваем один раз: дальше человек сам заходит в настройки, если передумал.
+     * Навязчивое окно при каждом запуске — худшее, что можно сделать с личными фото.
+     */
+    fun phonePrompted(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PHONE_PROMPT, false)
+
+    fun setPhonePrompted(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PHONE_PROMPT, value).apply()
+    }
 }
 
 /** Токен сессии. Живёт в памяти, при рестарте логинимся заново. */
