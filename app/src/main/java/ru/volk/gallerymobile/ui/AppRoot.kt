@@ -515,7 +515,9 @@ private fun PhotosTab(
                 KindMenu(
                     current = state.kind,
                     isAdmin = viewModel.isAdmin,
-                    onPick = { viewModel.setKind(it) }
+                    allowed = viewModel.funnelKinds,
+                    onPick = { viewModel.setKind(it) },
+                    onToggle = { code, on -> viewModel.setFunnelKind(code, on) }
                 )
                 Spacer(Modifier.width(14.dp))
                 SortMenu(
@@ -523,7 +525,13 @@ private fun PhotosTab(
                     onPick = { viewModel.setSort(it) }
                 )
                 Spacer(Modifier.width(14.dp))
-                FoldersToggle(open = foldersOpen, onClick = onToggleFolders)
+                FoldersToggle(
+                    open = foldersOpen,
+                    // синий и когда панель раскрыта, и когда включён фильтр
+                    // папки/альбома — иначе не видно, что смотришь не всё
+                    active = state.dir.isNotBlank() || state.album != null,
+                    onClick = onToggleFolders
+                )
                 Spacer(Modifier.weight(1f))
                 // гаечный ключ — только админу: список учёток и доступов.
                 // Сам значок мельче шестерёнки, зато площадка под палец — больше.
@@ -884,7 +892,7 @@ private fun AlbumPickerDialog(
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text(t("Название нового", "New album title")) },
+                    label = { Text(t("Название альбома", "Album title")) },
                     singleLine = true,
                     enabled = !busy,
                     isError = dup != null,
@@ -1343,9 +1351,15 @@ private fun CrumbSep(s: String) {
  * иконка в тулбаре + выпадающее меню. Акцентная, когда выбран не «Всё».
  */
 @Composable
-private fun KindMenu(current: String, isAdmin: Boolean, onPick: (String) -> Unit) {
+private fun KindMenu(
+    current: String,
+    isAdmin: Boolean,
+    allowed: List<String>,
+    onPick: (String) -> Unit,
+    onToggle: (String, Boolean) -> Unit
+) {
     var open by remember { mutableStateOf(false) }
-    val options = buildList {
+    val all = buildList {
         add("" to t("Всё", "All"))
         add("photo" to t("Фото", "Photos"))
         add("video" to t("Видео", "Videos"))
@@ -1353,6 +1367,13 @@ private fun KindMenu(current: String, isAdmin: Boolean, onPick: (String) -> Unit
         if (isAdmin) add("hidden" to t("Скрытые", "Hidden"))
         add("fav" to t("Избранное", "Favorites"))
     }
+    // Код пункта в настройке: у «Всё» пустая строка, в настройке она зовётся "all".
+    fun codeOf(kind: String) = if (kind.isBlank()) "all" else kind
+    // «Скрытые» — не часть настройки: их и так видит только админ
+    val managed = listOf("all", "photo", "video", "fav")
+    // Обычный пользователь видит только разрешённые админом пункты ("Скрытые" —
+    // и так только админ). Если сервер старый и ничего не прислал, allowed полный.
+    val options = if (isAdmin) all else all.filter { codeOf(it.first) in allowed }
     Box {
         Icon(
             painterResource(R.drawable.ic_filter),
@@ -1370,17 +1391,36 @@ private fun KindMenu(current: String, isAdmin: Boolean, onPick: (String) -> Unit
             modifier = Modifier.background(WebColors.Panel2)
         ) {
             options.forEach { (code, name) ->
+                val on = codeOf(code) in allowed
                 DropdownMenuItem(
                     text = {
                         Text(
                             name,
                             fontSize = 14.sp,
-                            color = if (code == current) WebColors.Accent else WebColors.Text
+                            color = when {
+                                code == current -> WebColors.Accent
+                                isAdmin && codeOf(code) in managed && !on -> WebColors.Muted
+                                else -> WebColors.Text
+                            }
                         )
                     },
+                    // У админа справа галочка: отмечает, что видят остальные.
+                    // Само название по-прежнему выбирает фильтр и закрывает меню.
+                    trailingIcon = if (isAdmin && codeOf(code) in managed) {
+                        {
+                            Checkbox(
+                                checked = on,
+                                onCheckedChange = { checked ->
+                                    onToggle(codeOf(code), checked)
+                                },
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    } else null,
                     onClick = {
                         open = false
-                        onPick(code)
+                        // выключенный пункт обычному пользователю недоступен
+                        if (isAdmin || on) onPick(code)
                     }
                 )
             }
@@ -1429,13 +1469,13 @@ private fun SortMenu(current: String, onPick: (String) -> Unit) {
     }
 }
 
-/** Кнопка 📁 в тулбаре — как `.foldersBtn`: раскрыто — акцентная, стрелка вниз. */
+/** Кнопка 📁 в тулбаре — как `.foldersBtn`: раскрыто или включён фильтр — акцентная. */
 @Composable
-private fun FoldersToggle(open: Boolean, onClick: () -> Unit) {
+private fun FoldersToggle(open: Boolean, active: Boolean, onClick: () -> Unit) {
     Icon(
         painterResource(R.drawable.ic_folder),
         contentDescription = t("Альбомы", "Albums"),
-        tint = if (open) WebColors.Accent else WebColors.Muted,
+        tint = if (open || active) WebColors.Accent else WebColors.Muted,
         modifier = Modifier
             .size(22.dp)
             .clickable { onClick() }

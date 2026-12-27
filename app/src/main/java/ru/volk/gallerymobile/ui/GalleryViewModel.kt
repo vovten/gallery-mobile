@@ -9,10 +9,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ru.volk.gallerymobile.data.AdminSettingsRequest
 import ru.volk.gallerymobile.data.Album
 import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Folder
 import ru.volk.gallerymobile.data.GalleryRepository
+import ru.volk.gallerymobile.data.LoginResponse
 import ru.volk.gallerymobile.data.MonthEntry
 import ru.volk.gallerymobile.data.Photo
 import ru.volk.gallerymobile.data.ShareResponse
@@ -80,6 +82,13 @@ class GalleryViewModel : ViewModel() {
     var isAdmin by mutableStateOf(false)
         private set
 
+    /**
+     * Какие пункты воронки показывать обычному пользователю. Админ видит все
+     * и может выключать их галочками; список хранится на сервере глобально.
+     */
+    var funnelKinds by mutableStateOf(listOf("all", "photo", "video", "fav"))
+        private set
+
     private var repo: GalleryRepository? = null
     private var pendingReset: Boolean? = null
 
@@ -109,15 +118,39 @@ class GalleryViewModel : ViewModel() {
             // 5xx раньше насовсем гасили гаечный ключ до перезапуска приложения —
             // человек оставался без админки и не понимал почему. Теперь три
             // попытки с паузой, и только явный ответ сервера меняет флаг.
-            var admin: Boolean? = null
+            var info: LoginResponse? = null
             var attempt = 0
-            while (admin == null && attempt < 3) {
+            while (info == null && attempt < 3) {
                 if (attempt > 0) delay(1500L * attempt)
-                admin = withContext(Dispatchers.IO) { r.isAdmin() }
+                info = withContext(Dispatchers.IO) { r.meInfo() }
                 attempt++
             }
-            if (admin != null) isAdmin = admin
-            // null — спросить не удалось: оставляем как было, сами ничего не гасим
+            if (info == null) return@launch // спросить не удалось: оставляем как было
+            info.user?.isAdmin?.let { isAdmin = it }
+            info.funnelKinds?.takeIf { it.isNotEmpty() }?.let { funnelKinds = it }
+        }
+    }
+
+    /**
+     * Включить/выключить пункт воронки для обычных пользователей (только админ).
+     * Оптимистично: сначала местное состояние, потом запрос; при ошибке откат.
+     */
+    fun setFunnelKind(code: String, enabled: Boolean) {
+        val r = repo ?: return
+        val before = funnelKinds
+        val order = listOf("all", "photo", "video", "fav")
+        val next = if (enabled) {
+            (before + code).distinct().sortedBy { order.indexOf(it).coerceAtLeast(9) }
+        } else {
+            before.filter { it != code }
+        }
+        if (next.isEmpty()) return // нельзя выключить всё: воронка без единого пункта
+        funnelKinds = next
+        viewModelScope.launch {
+            val (_, err) = withContext(Dispatchers.IO) {
+                r.saveSettings(AdminSettingsRequest(funnelKinds = next))
+            }
+            if (err != null) funnelKinds = before
         }
     }
 

@@ -260,7 +260,10 @@ data class LoginResponse(
     @SerializedName("token") val token: String? = null,
     @SerializedName("expires_in") val expiresIn: Long = 0,
     @SerializedName("roots") val roots: List<String> = emptyList(),
-    @SerializedName("can_scan") val canScan: Boolean = false
+    @SerializedName("can_scan") val canScan: Boolean = false,
+    // Какие пункты воронки разрешены обычным пользователям ("all", "photo",
+    // "video", "fav"). null — сервер старый и не знает про настройку.
+    @SerializedName("funnel_kinds") val funnelKinds: List<String>? = null
 )
 
 data class LoginRequest(
@@ -415,7 +418,8 @@ data class DocsFlagged(
 data class AdminSettingsRequest(
     @SerializedName("search_delay_ms") val searchDelayMs: Int? = null,
     @SerializedName("hide_documents") val hideDocuments: Boolean? = null,
-    @SerializedName("doc_threshold") val docThreshold: Double? = null
+    @SerializedName("doc_threshold") val docThreshold: Double? = null,
+    @SerializedName("funnel_kinds") val funnelKinds: List<String>? = null
 )
 
 /**

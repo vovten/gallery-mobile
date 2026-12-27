@@ -627,10 +627,16 @@ class GalleryRepository(private val context: Context) {
      * null — узнать не удалось (нет связи): тогда кнопку удаления не показываем,
      * чтобы обычный человек не упирался в 403.
      */
-    suspend fun isAdmin(): Boolean? {
+    suspend fun isAdmin(): Boolean? = meInfo()?.user?.isAdmin
+
+    /**
+     * Ответ /api/me целиком: из него берём и админа, и разрешённые пункты воронки.
+     * null — сервер недоступен или сессия истекла (сбрасываем авторизацию).
+     */
+    suspend fun meInfo(): LoginResponse? {
         if (ensureAuth() != null) return null
         return try {
-            api.me().user?.isAdmin
+            api.me()
         } catch (e: HttpException) {
             if (e.code() == 401) dropAuth()
             null
