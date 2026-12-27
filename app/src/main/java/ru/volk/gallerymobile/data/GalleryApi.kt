@@ -3,6 +3,7 @@ package ru.volk.gallerymobile.data
 import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.Header
+import retrofit2.http.Headers
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
@@ -45,7 +46,14 @@ interface GalleryApi {
     @POST("api/upload/begin")
     suspend fun uploadBegin(@Body body: UploadBeginRequest): UploadBeginReply
 
-    /** Кусок файла сырым телом; смещение — в заголовке X-Offset. */
+    /**
+     * Кусок файла сырым телом; смещение — в заголовке X-Offset.
+     *
+     * `Connection: close` намеренно: на домашнем Wi-Fi длинные тела иногда
+     * обрывались на середине, а переиспользованное соединение после такого
+     * обрыва портит следующий кусок. Новое соединение на кусок — дешевле.
+     */
+    @Headers("Connection: close")
     @POST("api/upload/part")
     suspend fun uploadPart(
         @Header("X-Upload-Id") id: String,

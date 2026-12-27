@@ -317,6 +317,14 @@ fun SettingsScreen(
                     fontSize = 24.sp,
                     color = MaterialTheme.colorScheme.onBackground
                 )
+                Spacer(Modifier.weight(1f))
+                // Коротко и в углу: при разговоре видно сборку, а место на экране
+                // не тратится на отдельную строку внизу.
+                Text(
+                    "v" + appVersion(context),
+                    fontSize = 11.sp,
+                    color = WebColors.Muted
+                )
             }
 
             SegmentedRow(
@@ -449,15 +457,7 @@ fun SettingsScreen(
                 steps = 36
             )
 
-            Spacer(Modifier.height(24.dp))
-
-            // ---------- версия: чтобы при разговоре было видно, какая сборка стоит
-            Text(
-                t("Версия приложения ", "App version ") + appVersion(context),
-                fontSize = 12.sp,
-                color = WebColors.Muted,
-                modifier = Modifier.padding(bottom = 8.dp)
-            )
+            Spacer(Modifier.height(8.dp))
             } else {
                 PhoneUploadSection(context, onUploadEnabled)
             }
@@ -599,9 +599,16 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
         if (s != null && s.enabled == false && Settings.phoneSyncOn(context)) {
             PhoneUpload.disable(context)
             syncOn = false
-        } else if (s?.enabled == true && Settings.phoneSyncOn(context)) {
-            // приложение переустановили/задачи потерялись — расписание вернём
+        } else if (Settings.phoneSyncOn(context)) {
+            // Галочка стоит — выгрузка идёт сама. Раньше здесь только возвращалось
+            // расписание (раз в 6 часов), и сразу после установки в блоке была
+            // тишина, пока человек не снимет и не поставит галочку обратно.
             PhoneUpload.schedule(context)
+            if (Settings.phoneDirs(context).isNotEmpty() &&
+                !PhoneUpload.status.value.running
+            ) {
+                PhoneUpload.start(context)
+            }
         }
     }
 
@@ -729,7 +736,7 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
     if (st.errors.isNotEmpty()) {
         Spacer(Modifier.height(4.dp))
         Text(
-            t("Не вышло (%d):", "Failed (%d):").format(st.errors.size),
+            t("Ошибки (%d):", "Errors (%d):").format(st.errors.size),
             fontSize = 12.sp, color = WebColors.Bad
         )
         st.errors.takeLast(8).forEach { line ->

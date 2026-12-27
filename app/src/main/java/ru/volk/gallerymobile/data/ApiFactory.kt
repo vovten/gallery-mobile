@@ -1,11 +1,13 @@
 package ru.volk.gallerymobile.data
 
 import android.content.Context
+import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import java.net.InetAddress
 import java.util.concurrent.TimeUnit
 
 /**
@@ -15,6 +17,39 @@ import java.util.concurrent.TimeUnit
  * Картинки (/img/...) авторизуются через ?token=, его добавляем в [absolute].
  */
 object ApiFactory {
+
+    /**
+     * Резолвер, который не сдаётся с первого раза.
+     *
+     * У Вовы по Wi-Fi связь нормальная, но `photo.vovten.ru` периодически
+     * «не находится по имени»: домашний DNS отвечает не всегда, а OkHttp
+     * после одной неудачи валит весь запрос. Здесь три попытки с паузой
+     * и запоминание последнего удачного адреса — имя резолвится один раз,
+     * а дальше работает даже при молчащем DNS.
+     */
+    private object StickyDns : Dns {
+        private val known = HashMap<String, List<InetAddress>>()
+
+        override fun lookup(hostname: String): List<InetAddress> {
+            var last: java.net.UnknownHostException? = null
+            for (attempt in 0 until 3) {
+                try {
+                    val list = Dns.SYSTEM.lookup(hostname)
+                    if (list.isNotEmpty()) {
+                        synchronized(known) { known[hostname] = list }
+                        return list
+                    }
+                } catch (e: java.net.UnknownHostException) {
+                    last = e
+                }
+                if (attempt < 2) {
+                    try { Thread.sleep(300L * (attempt + 1)) } catch (ignored: InterruptedException) {}
+                }
+            }
+            synchronized(known) { known[hostname] }?.let { return it }
+            throw last ?: java.net.UnknownHostException(hostname)
+        }
+    }
 
     @Volatile private var cachedBase: String? = null
     @Volatile private var cachedApi: GalleryApi? = null
@@ -31,7 +66,9 @@ object ApiFactory {
             val again = cachedApi
             if (again != null && cachedBase == base) return again
             val client = OkHttpClient.Builder()
-                .connectTimeout(8, TimeUnit.SECONDS)
+                .dns(StickyDns)
+                .retryOnConnectionFailure(true)
+                .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(120, TimeUnit.SECONDS)
                 // Запись куска — это мегабайты по Wi-Fi телефона. Дефолтные
                 // 10 секунд рвали заливку на полуслове: сервер получал 1–2 МБ,
