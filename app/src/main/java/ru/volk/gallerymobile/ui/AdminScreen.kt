@@ -52,6 +52,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -348,6 +349,7 @@ private fun UserEditor(
     var disabled by remember { mutableStateOf(user.disabled) }
     var albumsOnly by remember { mutableStateOf(user.albumsOnly) }
     var chosenRoots by remember { mutableStateOf(user.roots.toSet()) }
+    var chosenDeny by remember { mutableStateOf(user.deny.toSet()) }
     var chosenAlbums by remember { mutableStateOf(albums.filter { user.id in it.userIds }.map { it.id }.toSet()) }
 
     var busy by remember { mutableStateOf(false) }
@@ -374,7 +376,8 @@ private fun UserEditor(
                     password = password,
                     isAdmin = isAdmin,
                     albumsOnly = if (isAdmin) false else albumsOnly,
-                    roots = topRoots(chosenRoots)
+                    roots = topRoots(chosenRoots),
+                    deny = topDeny(chosenRoots, chosenDeny)
                 )
             } else {
                 AdminUserRequest(
@@ -384,7 +387,8 @@ private fun UserEditor(
                     isAdmin = isAdmin,
                     disabled = disabled,
                     albumsOnly = if (isAdmin) false else albumsOnly,
-                    roots = topRoots(chosenRoots)
+                    roots = topRoots(chosenRoots),
+                    deny = topDeny(chosenRoots, chosenDeny)
                 )
             }
             val (data, err) = repo.adminUser(req)
@@ -505,8 +509,10 @@ private fun UserEditor(
         SectionLabel(t("Доступные каталоги", "Visible folders"))
         Text(
             t(
-                "Можно отметить отдельные папки; выбранная папка открывает и все её подпапки.",
-                "Individual folders can be ticked; a ticked folder includes all its subfolders."
+                "Можно отметить отдельные папки; выбранная папка открывает и все её подпапки. " +
+                    "Подпапку внутри отмеченной можно снять галочкой — она станет исключением.",
+                "Individual folders can be ticked; a ticked folder includes all its subfolders. " +
+                    "A subfolder inside a ticked one can be unticked — it becomes an exception."
             ),
             color = WebColors.Muted,
             fontSize = 11.sp
@@ -518,8 +524,9 @@ private fun UserEditor(
                 repo = repo,
                 allRoots = allRoots,
                 initial = chosenRoots,
+                initialDeny = chosenDeny,
                 enabled = !busy
-            ) { chosenRoots = it }
+            ) { r, d -> chosenRoots = r; chosenDeny = d }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -636,6 +643,26 @@ private fun coveredBy(path: String, checked: Set<String>): String? {
     return null
 }
 
+/** Ближайшее вычеркивание (сам путь или предок) — или null. */
+private fun deniedBy(path: String, deny: Set<String>): String? {
+    if (path in deny) return path
+    var i = path.lastIndexOf('/')
+    while (i > 0) {
+        val p = path.substring(0, i)
+        if (p in deny) return p
+        i = p.lastIndexOf('/')
+    }
+    return null
+}
+
+/** Вычеркивания — только верхние и только внутри выданного корня. */
+private fun topDeny(roots: Set<String>, deny: Set<String>): List<String> {
+    val tops = topRoots(roots)
+    return deny.filter { p ->
+        tops.any { p.startsWith("$it/") } && deny.none { q -> q != p && p.startsWith("$q/") }
+    }.sorted()
+}
+
 /**
  * Дерево каталогов с галочками — как в веб-админке (`/api/admin/tree`).
  * Подпапки грузятся по требованию, при раскрытии: дерево бывает большим,
@@ -646,11 +673,13 @@ private fun RootsTree(
     repo: GalleryRepository,
     allRoots: List<String>,
     initial: Set<String>,
+    initialDeny: Set<String>,
     enabled: Boolean,
-    onChange: (Set<String>) -> Unit
+    onChange: (Set<String>, Set<String>) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var checked by remember { mutableStateOf(initial) }
+    var deny by remember { mutableStateOf(initialDeny) }
     var expanded by remember { mutableStateOf<Set<String>>(emptySet()) }
     var children by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
 
@@ -667,10 +696,27 @@ private fun RootsTree(
         }
     }
 
+    /**
+     * Отметка родителя распространяется на подпапки, но подпапки остаются
+     * живыми галочками: любую можно вычеркнуть поштучно.
+     */
     fun toggleCheck(path: String, on: Boolean) {
-        val next = if (on) checked + path else checked - path
-        checked = next
-        onChange(next)
+        var c = checked
+        var d = deny
+        if (on) {
+            // включаем: снимаем вычеркивание с себя и со всех потомков
+            d = d.filterNot { it == path || it.startsWith("$path/") }.toSet()
+            if (coveredBy(path, c) == null) c = c + path
+        } else if (path in c) {
+            // была своя отметка — снимаем её (потомки станут недоступны)
+            c = c - path
+        } else if (coveredBy(path, c) != null) {
+            // включено родителем — вычёркиваем именно эту папку
+            d = d + path
+        }
+        checked = c
+        deny = d
+        onChange(c, d)
     }
 
     Column(Modifier.fillMaxWidth()) {
@@ -681,18 +727,22 @@ private fun RootsTree(
             ToolChip(t("✓ Всё", "✓ All"), enabled) {
                 val all = allRoots.toSet()
                 checked = all
-                onChange(all)
+                deny = emptySet()
+                onChange(all, emptySet())
             }
             Spacer(Modifier.width(6.dp))
             ToolChip(t("✕ Ничего", "✕ None"), enabled) {
                 checked = emptySet()
-                onChange(emptySet())
+                deny = emptySet()
+                onChange(emptySet(), emptySet())
             }
             Spacer(Modifier.weight(1f))
             val n = topRoots(checked).size
+            val ex = deny.size
             Text(
                 when {
                     n == 0 -> t("доступа нет", "no access")
+                    ex > 0 -> t("выбрано: $n · исключено: $ex", "selected: $n · excluded: $ex")
                     else -> t("выбрано: $n", "selected: $n")
                 },
                 color = WebColors.Muted,
@@ -705,6 +755,7 @@ private fun RootsTree(
                 path = root,
                 level = 0,
                 checked = checked,
+                deny = deny,
                 expanded = expanded,
                 children = children,
                 enabled = enabled,
@@ -721,6 +772,7 @@ private fun RootNode(
     path: String,
     level: Int,
     checked: Set<String>,
+    deny: Set<String>,
     expanded: Set<String>,
     children: Map<String, List<String>>,
     enabled: Boolean,
@@ -728,15 +780,16 @@ private fun RootNode(
     onToggleCheck: (String, Boolean) -> Unit
 ) {
     val isOpen = path in expanded
-    val covered = coveredBy(path, checked)
-    val isChecked = path in checked || covered != null
+    val cov = coveredBy(path, checked)
+    val den = deniedBy(path, deny)
+    val isChecked = (path in checked || cov != null) && den == null
 
     Row(
         Modifier
             .fillMaxWidth()
             .padding(start = (level * 14).dp)
             .clip(RoundedCornerShape(7.dp))
-            .clickable(enabled = enabled && covered == null) { onToggleCheck(path, !isChecked) },
+            .clickable(enabled = enabled) { onToggleCheck(path, !isChecked) },
         verticalAlignment = Alignment.CenterVertically
     ) {
         // треугольник крупнее и с площадкой 36dp: в мелкий было трудно попасть пальцем
@@ -756,14 +809,16 @@ private fun RootNode(
         Checkbox(
             checked = isChecked,
             onCheckedChange = { onToggleCheck(path, it) },
-            enabled = enabled && covered == null
+            enabled = enabled
         )
         Column(Modifier.weight(1f)) {
             Text(
                 rootTitle(path),
                 fontSize = 13.sp,
+                textDecoration = if (den != null) TextDecoration.LineThrough else null,
                 color = when {
-                    covered != null -> WebColors.Muted
+                    den != null -> WebColors.Bad
+                    cov != null -> WebColors.Muted
                     else -> WebColors.Text
                 }
             )
@@ -788,6 +843,7 @@ private fun RootNode(
                     path = child,
                     level = level + 1,
                     checked = checked,
+                    deny = deny,
                     expanded = expanded,
                     children = children,
                     enabled = enabled,

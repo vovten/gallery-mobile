@@ -372,7 +372,9 @@ data class AdminUser(
     @SerializedName("created_at") val createdAt: Double = 0.0,
     @SerializedName("search_mode") val searchMode: String = "auto",
     @SerializedName("albums_only") val albumsOnly: Boolean = false,
-    @SerializedName("roots") val roots: List<String> = emptyList()
+    @SerializedName("roots") val roots: List<String> = emptyList(),
+    /** Вычеркнутые подпапки внутри выданных корней. */
+    @SerializedName("deny") val deny: List<String> = emptyList()
 ) {
     /** Дата создания строкой — как в вебе, только без локали браузера. */
     val createdText: String
@@ -523,5 +525,7 @@ data class AdminUserRequest(
     @SerializedName("is_admin") val isAdmin: Boolean? = null,
     @SerializedName("disabled") val disabled: Boolean? = null,
     @SerializedName("albums_only") val albumsOnly: Boolean? = null,
-    @SerializedName("roots") val roots: List<String>? = null
+    @SerializedName("roots") val roots: List<String>? = null,
+    /** Пустой список — снять все исключения; null — не трогать. */
+    @SerializedName("deny") val deny: List<String>? = null
 )
