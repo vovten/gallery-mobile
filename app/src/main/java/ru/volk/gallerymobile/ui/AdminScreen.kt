@@ -372,6 +372,8 @@ private fun UserEditor(
     }
     var kinFaces by remember { mutableStateOf<List<FaceCluster>>(emptyList()) }
     var fullName by remember { mutableStateOf(user.fullName) }
+    // Две вкладки карточки: 0 — общие настройки, 1 — роли родни.
+    var uTab by remember(user.id) { mutableStateOf(0) }
     var kinFilter by remember { mutableStateOf("") }
     var chosenAlbums by remember {
         // админ видит все альбомы — значит, и галочки у всех
@@ -544,6 +546,22 @@ private fun UserEditor(
             Spacer(Modifier.height(8.dp))
         }
 
+        // Вкладки: общие настройки учётки и отдельно — родные и близкие.
+        // Всё про сопоставление людей и ролей живёт во второй, чтобы не
+        // смешиваться с паролем и доступами.
+        if (!isNew) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AdminChip(t("Общие", "General"), uTab == 0) { uTab = 0 }
+                AdminChip(t("Родные и близкие", "Family and friends"), uTab == 1) { uTab = 1 }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+
+        if (uTab == 0 || isNew) {
+
         // Логин — это для входа, а тут человеческое имя: «Владимир».
         // Пусто — в списке останется только логин.
         OutlinedTextField(
@@ -650,7 +668,30 @@ private fun UserEditor(
         }
 
         Spacer(Modifier.height(10.dp))
-        SectionLabel(t("Родные и друзья", "Family and friends"))
+        SectionLabel(t("Доступные альбомы", "Visible albums"))
+        if (albums.isEmpty()) {
+            Text(
+                t(
+                    "Альбомов нет — создайте их в галерее",
+                    "No albums — create them in the gallery"
+                ),
+                color = WebColors.Muted,
+                fontSize = 12.sp
+            )
+        } else {
+            albums.forEach { a ->
+                CheckRow(
+                    a.displayName + if (a.count > 0) " · ${a.count}" else "",
+                    a.id in chosenAlbums,
+                    !busy && !isAdmin
+                ) { on ->
+                    chosenAlbums = if (on) chosenAlbums + a.id else chosenAlbums - a.id
+                    dirty = true
+                }
+            }
+        }
+        } else {
+        // Заголовок не нужен: вкладка сверху уже называет раздел.
         Text(
             t(
                 "Слева человек, справа — кто он вам. Пишите так, как говорите: " +
@@ -725,29 +766,6 @@ private fun UserEditor(
                 }
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-        SectionLabel(t("Доступные альбомы", "Visible albums"))
-        if (albums.isEmpty()) {
-            Text(
-                t(
-                    "Альбомов нет — создайте их в галерее",
-                    "No albums — create them in the gallery"
-                ),
-                color = WebColors.Muted,
-                fontSize = 12.sp
-            )
-        } else {
-            albums.forEach { a ->
-                CheckRow(
-                    a.displayName + if (a.count > 0) " · ${a.count}" else "",
-                    a.id in chosenAlbums,
-                    !busy && !isAdmin
-                ) { on ->
-                    chosenAlbums = if (on) chosenAlbums + a.id else chosenAlbums - a.id
-                    dirty = true
-                }
-            }
         }
 
         error?.let { e ->
