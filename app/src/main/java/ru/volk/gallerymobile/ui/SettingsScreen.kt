@@ -34,6 +34,9 @@ import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
@@ -43,6 +46,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
@@ -462,31 +466,37 @@ private fun PhoneUploadSection(context: Context) {
     var server by remember { mutableStateOf<Boolean?>(null) }
     var used by remember { mutableStateOf(0L) }
     var quota by remember { mutableStateOf(0L) }
-    var pendingDays by remember { mutableStateOf(0) }
+    // Галочка — единственный выключатель: включил, и телефон потихоньку
+    // отдаёт свои снимки; выключил — всё останавливается.
+    var syncOn by remember { mutableStateOf(Settings.phoneSyncOn(context)) }
+    var wantEnable by remember { mutableStateOf(false) }
     var launcherError by remember { mutableStateOf("") }
+    var showInfo by remember { mutableStateOf(false) }
 
     val perms = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { granted ->
-        if (granted.values.any { it } && pendingDays > 0) {
-            PhoneUpload.start(context, pendingDays)
+        if (granted.values.any { it } && wantEnable) {
+            PhoneUpload.enable(context)
+            syncOn = true
+        } else if (wantEnable) {
+            launcherError = t("Без доступа к фото выгрузка невозможна",
+                              "Upload needs access to your photos")
         }
-        pendingDays = 0
+        wantEnable = false
     }
 
-    LaunchedEffect(Unit) {
-        val s = PhoneUpload.refreshState(context)
-        server = s?.enabled
-        used = s?.used ?: 0
-        quota = s?.quota ?: 0
-    }
-
-    fun startWith(days: Int) {
-        // Любая беда с запуском — на экран, а не в «приложение закрылось»:
-        // телефон у владельца, стектрейс я прочитаю только если он уедет на сервер.
+    fun toggle(on: Boolean) {
+        // Любая беда с запуском — на экран, а не в «приложение закрылось».
         try {
+            if (!on) {
+                PhoneUpload.disable(context)
+                syncOn = false
+                return
+            }
             val list = if (Build.VERSION.SDK_INT >= 33) {
-                arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
+                arrayOf(Manifest.permission.READ_MEDIA_IMAGES,
+                        Manifest.permission.READ_MEDIA_VIDEO)
             } else {
                 arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
             }
@@ -495,9 +505,10 @@ private fun PhoneUploadSection(context: Context) {
                     android.content.pm.PackageManager.PERMISSION_GRANTED
             }
             if (missing.isEmpty()) {
-                PhoneUpload.start(context, days)
+                PhoneUpload.enable(context)
+                syncOn = true
             } else {
-                pendingDays = days
+                wantEnable = true
                 perms.launch(missing.toTypedArray())
             }
         } catch (e: Exception) {
@@ -506,17 +517,47 @@ private fun PhoneUploadSection(context: Context) {
         }
     }
 
+    LaunchedEffect(Unit) {
+        val s = PhoneUpload.refreshState(context)
+        server = s?.enabled
+        used = s?.used ?: 0
+        quota = s?.quota ?: 0
+        // Админ перестал разрешать — гасим и нашу галочку, иначе она врёт.
+        if (s?.enabled != true && Settings.phoneSyncOn(context)) {
+            PhoneUpload.disable(context)
+            syncOn = false
+        } else if (s?.enabled == true && Settings.phoneSyncOn(context)) {
+            // приложение переустановили/задачи потерялись — расписание вернём
+            PhoneUpload.schedule(context)
+        }
+    }
+
     // Пока не знаем ответа сервера и если админ не разрешил — блока нет вовсе.
-    // Выключенная функция не должна объяснять, что она выключена: нет её.
     if (server != true) { return }
 
     SectionTitle(t("Фото с телефона", "Photos from phone"))
 
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(
+            checked = syncOn,
+            onCheckedChange = { toggle(it) },
+            colors = CheckboxDefaults.colors(checkedColor = WebColors.Accent)
+        )
+        Text(
+            t("Выгружать фото и видео на сервер", "Upload photos and videos to the server"),
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f)
+        )
+        // Подробности — по значку, чтобы не заваливать экран текстом.
+        TextButton(onClick = { showInfo = true }) {
+            Text("ⓘ", fontSize = 18.sp, color = WebColors.Muted)
+        }
+    }
+
     if (st.running) {
         val total = st.total.coerceAtLeast(1)
-        val part = (st.done.toFloat() / total).coerceIn(0f, 1f)
         LinearProgressIndicator(
-            progress = part,
+            progress = (st.done.toFloat() / total).coerceIn(0f, 1f),
             modifier = Modifier.fillMaxWidth().height(6.dp),
             color = WebColors.Accent
         )
@@ -525,12 +566,12 @@ private fun PhoneUploadSection(context: Context) {
             fontSize = 12.sp,
             color = WebColors.Muted
         )
-        OutlinedButton(
-            onClick = { PhoneUpload.cancel(context) },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(t("Остановить", "Stop"))
-        }
+        Text(
+            t("Можно свернуть приложение — выгрузка продолжится в фоне.",
+              "You can minimise the app — uploading continues in the background."),
+            fontSize = 11.sp,
+            color = WebColors.Muted
+        )
     } else {
         Text(
             t(
@@ -543,35 +584,50 @@ private fun PhoneUploadSection(context: Context) {
         if (st.message.isNotBlank()) {
             Text(st.message, fontSize = 12.sp, color = WebColors.Muted)
         }
-        // Диагностика запуска: обычно пусто, появляется только когда что-то упало.
         if (launcherError.isNotBlank()) {
-            Text(
-                t("Не удалось начать: ", "Could not start: ") + launcherError,
-                fontSize = 11.sp,
-                color = WebColors.Accent
-            )
+            Text(launcherError, fontSize = 11.sp, color = WebColors.Accent)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = { startWith(90) },
-                modifier = Modifier.weight(1f)
-            ) { Text(t("За 3 месяца", "Last 3 months"), fontSize = 13.sp) }
-            OutlinedButton(
-                onClick = { startWith(3650) },
-                modifier = Modifier.weight(1f)
-            ) { Text(t("Всё", "Everything"), fontSize = 13.sp) }
-        }
-        // Что именно уедет на сервер — говорим заранее: это личные снимки,
-        // и «загрузить всё» не должно быть сюрпризом.
-        Text(
-            t(
-                "Уходят снимки и видео из галереи телефона: без мессенджеров и скриншотов. " +
-                    "С телефона ничего не удаляется.",
-                "Photos and videos from the phone gallery are uploaded: " +
-                    "no messengers, no screenshots. Nothing is deleted from the phone."
-            ),
-            fontSize = 12.sp,
-            color = WebColors.Muted
+    }
+
+    if (showInfo) {
+        AlertDialog(
+            onDismissRequest = { showInfo = false },
+            title = { Text(t("Фото с телефона", "Photos from phone")) },
+            text = {
+                Column {
+                    Text(
+                        t(
+                            "Пока галочка включена, приложение потихоньку копирует " +
+                                "фото и видео с этого телефона на сервер — в фоне, " +
+                                "небольшими порциями, только по Wi-Fi и когда " +
+                                "аккумулятор не на нуле.",
+                            "While the box is ticked, the app quietly copies photos and " +
+                                "videos from this phone to the server — in the background, " +
+                                "in small batches, Wi-Fi only and when the battery is not low."
+                        ),
+                        fontSize = 13.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        t(
+                            "• На телефоне ничего не удаляется — снимки только копируются.\n" +
+                                "• Как только файл доехал, он появляется в галерее и находится " +
+                                "поиском, в том числе смысловым.\n" +
+                                "• Мессенджеры, скриншоты и «Загрузки» не выгружаются.\n" +
+                                "• Вам доступно %1\$s. Нужно больше — попросите администратора.",
+                            "• Nothing is deleted from the phone — files are only copied.\n" +
+                                "• Once a file arrives it shows up in the gallery and in search, " +
+                                "including semantic search.\n" +
+                                "• Messengers, screenshots and Downloads are not uploaded.\n" +
+                                "• You have %1\$s available. Need more — ask the administrator."
+                        ).format(humanSize(quota)),
+                        fontSize = 13.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showInfo = false }) { Text(t("Понятно", "Got it")) }
+            }
         )
     }
 }

@@ -18,6 +18,7 @@ object Settings {
     private const val KEY_THEME = "theme_mode"
     private const val KEY_LANG = "lang"
     private const val KEY_PHONE_PROMPT = "phone_prompt_done"
+    private const val KEY_PHONE_SYNC = "phone_sync_on"
 
     // Умолчаний нет намеренно: чужой сервер в чужом приложении — это либо
     // мёртвый адрес, либо чужие данные. Пока не настроено — говорим об этом.
@@ -145,6 +146,17 @@ object Settings {
 
     fun setPhonePrompted(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_PHONE_PROMPT, value).apply()
+    }
+
+    /**
+     * Выгрузка с телефона включена самим человеком. По умолчанию — выключено:
+     * чужие снимки не должны уезжать на сервер без явного согласия.
+     */
+    fun phoneSyncOn(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PHONE_SYNC, false)
+
+    fun setPhoneSyncOn(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_PHONE_SYNC, value).apply()
     }
 }
 

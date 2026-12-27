@@ -101,7 +101,6 @@ import ru.volk.gallerymobile.data.Folder
 import ru.volk.gallerymobile.data.MonthEntry
 import ru.volk.gallerymobile.data.Photo
 import ru.volk.gallerymobile.data.CrashLog
-import ru.volk.gallerymobile.data.PhoneUpload
 import ru.volk.gallerymobile.data.Settings
 import ru.volk.gallerymobile.data.VAlbum
 import ru.volk.gallerymobile.data.ShareResponse
@@ -155,29 +154,11 @@ fun AppRoot(viewModel: GalleryViewModel) {
         }
     }
 
-    // ---- первый запуск: предложить залить фото с телефона (один раз на всю жизнь)
-    var uploadPrompt by remember { mutableStateOf(false) }
-    var uploadPhotos by remember { mutableStateOf(0) }
-    var uploadVideos by remember { mutableStateOf(0) }
     // Прошлый краш — на сервер: устройство у Вовы, стектрейс нужен здесь.
+    // Автопредложения залить фото больше нет: выгрузка включается только
+    // галочкой в настройках, осознанно.
     LaunchedEffect(Unit) {
         if (Settings.hasAddress(context)) { CrashLog.flush(context) }
-    }
-
-    LaunchedEffect(Unit) {
-        if (Settings.phonePrompted(context)) return@LaunchedEffect
-        if (!Settings.hasAddress(context)) return@LaunchedEffect
-        val st = PhoneUpload.refreshState(context) ?: return@LaunchedEffect
-        if (!st.enabled) return@LaunchedEffect
-        val (ph, vi) = PhoneUpload.countMedia(context, 90)
-        if (ph + vi == 0) {
-            // нечего предлагать — не задаём вопрос, но и не спрашиваем больше
-            Settings.setPhonePrompted(context, true)
-            return@LaunchedEffect
-        }
-        uploadPhotos = ph
-        uploadVideos = vi
-        uploadPrompt = true
     }
 
     // пауза после конца ввода — величина из настроек (по умолчанию 1.5 с)
@@ -256,51 +237,6 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 },
                 onDelayChanged = {
                     searchDelay = Settings.searchDelayMs(context)
-                }
-            )
-        }
-
-        // ---- окно первого запуска: предложить заливку с телефона
-        if (uploadPrompt) {
-            val what = when {
-                uploadPhotos > 0 && uploadVideos > 0 ->
-                    t("$uploadPhotos фото и $uploadVideos видео", "$uploadPhotos photos and $uploadVideos videos")
-                uploadVideos > 0 -> t("$uploadVideos видео", "$uploadVideos videos")
-                else -> t("$uploadPhotos фото", "$uploadPhotos photos")
-            }
-            AlertDialog(
-                onDismissRequest = {
-                    uploadPrompt = false
-                    Settings.setPhonePrompted(context, true)
-                },
-                title = { Text(t("Фото с телефона", "Photos from phone")) },
-                text = {
-                    Text(
-                        t(
-                            "Нашёл за последние 3 месяца: $what. Загрузить их на сервер?",
-                            "Found in the last 3 months: $what. Upload them to the server?"
-                        )
-                    )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        uploadPrompt = false
-                        Settings.setPhonePrompted(context, true)
-                        PhoneUpload.start(context, 90)
-                    }) { Text(t("Загрузить", "Upload")) }
-                },
-                dismissButton = {
-                    Row {
-                        TextButton(onClick = {
-                            uploadPrompt = false
-                            Settings.setPhonePrompted(context, true)
-                            PhoneUpload.start(context, 3650)
-                        }) { Text(t("Всё", "Everything")) }
-                        TextButton(onClick = {
-                            uploadPrompt = false
-                            Settings.setPhonePrompted(context, true)
-                        }) { Text(t("Не сейчас", "Not now")) }
-                    }
                 }
             )
         }

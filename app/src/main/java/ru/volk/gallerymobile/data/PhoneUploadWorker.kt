@@ -54,6 +54,11 @@ class PhoneUploadWorker(
                 ticker.cancel()
                 tickerJob.cancel()
             }
+            // За один заход берём ограниченную пачку. Если осталось — вернёмся
+            // через десять минут, а не будем держать процесс часами.
+            if (PhoneUpload.hasMore && Settings.phoneSyncOn(applicationContext)) {
+                PhoneUpload.start(applicationContext, PhoneUpload.ALL_DAYS, delayMinutes = 10)
+            }
             Result.success()
         } catch (e: CancellationException) {
             throw e

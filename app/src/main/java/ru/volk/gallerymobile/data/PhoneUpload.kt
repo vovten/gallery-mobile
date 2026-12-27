@@ -10,9 +10,11 @@ import android.os.Build
 import android.provider.MediaStore
 import androidx.work.Configuration
 import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.google.gson.JsonParser
@@ -27,6 +29,7 @@ import retrofit2.HttpException
 import ru.volk.gallerymobile.ui.t
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import kotlin.math.min
 
 /**
@@ -47,6 +50,13 @@ object PhoneUpload {
     private const val CHECK_BATCH = 200
     private const val MAX_TRIES = 3
     private const val WORK = "phone-upload"
+    private const val WORK_PERIODIC = "phone-upload-periodic"
+
+    /** Сколько файлов начинаем за один заход: телефон не должен греться часами. */
+    private const val PER_RUN = 400
+
+    /** «Всё, что есть на телефоне» — десять лет с запасом. */
+    const val ALL_DAYS = 3650
     private val CT = "application/octet-stream".toMediaType()
 
     /** Где не ищем: чужие мессенджеры и скриншоты — это не «фото с телефона». */
@@ -95,16 +105,20 @@ object PhoneUpload {
      * убирает его в карман, а файлов сотни. Задача переживёт и сворачивание,
      * и перезапуск процесса; повторное нажатие не запускает вторую копию.
      */
-    fun start(context: Context, days: Int = 90) {
+    fun start(context: Context, days: Int = ALL_DAYS, delayMinutes: Long = 0) {
         val app = context.applicationContext
         PhoneUploadWorker.ensureChannel(app)
-        val req = OneTimeWorkRequestBuilder<PhoneUploadWorker>()
+        val builder = OneTimeWorkRequestBuilder<PhoneUploadWorker>()
             .setInputData(workDataOf(PhoneUploadWorker.KEY_DAYS to days))
             // Только безлимитная сеть: фото с телефона не должны съедать трафик.
             .setConstraints(
                 Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()
             )
-            .build()
+        val req = (if (delayMinutes > 0) {
+            builder.setInitialDelay(delayMinutes, TimeUnit.MINUTES)
+        } else {
+            builder
+        }).build()
         // WorkManager на некоторых прошивках падает прямо здесь (нет инициализации,
         // запрет фоновой работы). Ронять из-за этого экран нельзя — пишем в статус.
         try {
@@ -133,6 +147,56 @@ object PhoneUpload {
         } catch (e: IllegalStateException) {
             runCatching { WorkManager.initialize(app, Configuration.Builder().build()) }
             WorkManager.getInstance(app)
+        }
+    }
+
+    /** Осталось что выгружать — воркер поставит следующий заход сам. */
+    @Volatile
+    var hasMore: Boolean = false
+        private set
+
+    /**
+     * Включить выгрузку: с этого момента и до выключения телефон потихоньку
+     * отдаёт серверу свои фото и видео. Периодическая задача раз в 6 часов
+     * подхватывает новые снимки, первый заход стартует сразу.
+     */
+    fun enable(context: Context) {
+        val app = context.applicationContext
+        Settings.setPhoneSyncOn(app, true)
+        schedule(app)
+        start(app, ALL_DAYS)
+    }
+
+    /** Выключить: снять и текущую работу, и периодическую проверку. */
+    fun disable(context: Context) {
+        val app = context.applicationContext
+        Settings.setPhoneSyncOn(app, false)
+        try {
+            workManager(app).cancelUniqueWork(WORK_PERIODIC)
+        } catch (e: Exception) {
+            // отменить не вышло — не беда, периодическая задача сама увидит флаг
+        }
+        cancel(app)
+    }
+
+    /** Периодическая проверка новых снимков: по Wi-Fi и при живом аккумуляторе. */
+    fun schedule(context: Context) {
+        val app = context.applicationContext
+        PhoneUploadWorker.ensureChannel(app)
+        val req = PeriodicWorkRequestBuilder<PhoneUploadWorker>(6, TimeUnit.HOURS)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.UNMETERED)
+                    .setRequiresBatteryNotLow(true)
+                    .build()
+            )
+            .build()
+        try {
+            workManager(app).enqueueUniquePeriodicWork(
+                WORK_PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, req
+            )
+        } catch (e: Exception) {
+            CrashLog.save(app, Thread.currentThread(), e)
         }
     }
 
@@ -185,6 +249,11 @@ object PhoneUpload {
     }
 
     private suspend fun run(context: Context, days: Int) {
+        if (!Settings.phoneSyncOn(context)) {
+            // Человек выключил галочку, а задача уже была в очереди — тихо выходим.
+            _status.value = _status.value.copy(running = false)
+            return
+        }
         val api = ApiFactory.api(context)
         val st = try {
             api.uploadState()
@@ -249,6 +318,8 @@ object PhoneUpload {
         _status.value = _status.value.copy(known = known.size)
 
         var bytesDone = 0L
+        var started = 0
+        hasMore = false
         for ((item, hash) in hashed) {
             if (!alive()) return
             if (known.contains(hash)) {
@@ -260,6 +331,12 @@ object PhoneUpload {
                 )
                 continue
             }
+            if (started >= PER_RUN) {
+                // Остальное — следующим заходом: телефон не должен греться.
+                hasMore = true
+                break
+            }
+            started++
             _status.value = _status.value.copy(current = item.name)
             try {
                 val sent = sendOne(api, cr, item, hash)
@@ -278,10 +355,10 @@ object PhoneUpload {
         _status.value = s.copy(
             running = false,
             current = "",
-            message = if (s.failed > 0) {
-                t("Готово, не вышло %d", "Done, %d failed").format(s.failed)
-            } else {
-                t("Всё загружено", "Everything uploaded")
+            message = when {
+                s.failed > 0 -> t("Готово, не вышло %d", "Done, %d failed").format(s.failed)
+                hasMore -> t("Продолжу позже", "Will continue later")
+                else -> t("Всё с телефона уже на сервере", "Everything is on the server")
             }
         )
     }
