@@ -44,6 +44,13 @@ data class UiState(
     val album: Long? = null,
     val albumTitle: String = "",
     val truncated: Boolean = false,
+    /** Как сервер понял запрос: имя человека и остаток описания. */
+    val person: String = "",
+    val personRest: String = "",
+    val personKind: String = "",
+    val personMany: Int = 0,
+    /** Описание не нашлось — показаны все фото человека. */
+    val narrowMissed: String = "",
     val error: String? = null
 ) {
     val hasMore: Boolean
@@ -216,6 +223,11 @@ class GalleryViewModel : ViewModel() {
                     photos = merged,
                     total = page.total,
                     truncated = page.truncated,
+                    person = page.person.orEmpty(),
+                    personRest = page.rest.orEmpty(),
+                    personKind = page.personKind.orEmpty(),
+                    personMany = page.clusters.size,
+                    narrowMissed = page.narrowMissed.orEmpty(),
                     error = if (merged.isEmpty() && state.query.isNotEmpty()) {
                         val where = when {
                             state.month != null -> t(

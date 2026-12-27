@@ -1256,6 +1256,8 @@ private fun FilterHeader(
 private fun gridStatusText(state: UiState): String? = when {
     // текст ошибки уже показывается в самой сетке — второй раз не дублируем
     state.error != null -> null
+    // сервер понял запрос как человека (возможно, плюс описание)
+    state.person.isNotEmpty() -> personStatus(state)
     state.query.isNotEmpty() -> t(
         "найдено ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}",
         "${fmtNum(state.total)} found · ${fmtNum(state.photos.size)} shown"
@@ -1265,6 +1267,25 @@ private fun gridStatusText(state: UiState): String? = when {
         "${fmtNum(state.total)} found · ${fmtNum(state.photos.size)} shown"
     )
     else -> null
+}
+
+/**
+ * Как понят запрос: «Человек: тёща · «шашлыки» · 54». Отдельно от обычного
+ * «найдено / показано» — человек и описание внутри его фото ищутся по-другому.
+ */
+private fun personStatus(state: UiState): String {
+    var label = t("Человек: ${state.person}", "Person: ${state.person}")
+    if (state.personMany > 1) {
+        label += t(" · имён совпало: ${state.personMany}", " · ${state.personMany} names matched")
+    }
+    if (state.personRest.isNotEmpty()) label += " · «${state.personRest}»"
+    if (state.narrowMissed.isNotEmpty()) {
+        return label + t(
+            " · по «${state.narrowMissed}» не нашлось, показываю все",
+            " · nothing for “${state.narrowMissed}”, showing all"
+        )
+    }
+    return label + " · " + fmtNum(state.total)
 }
 
 /**

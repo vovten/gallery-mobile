@@ -53,13 +53,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import ru.volk.gallerymobile.R
 import ru.volk.gallerymobile.data.AdminUser
 import ru.volk.gallerymobile.data.AdminUserRequest
+import ru.volk.gallerymobile.data.FaceCluster
 import ru.volk.gallerymobile.data.GalleryRepository
+import ru.volk.gallerymobile.data.KinRole
 import ru.volk.gallerymobile.data.VAlbum
 
 /** Вкладки админского раздела — как кнопки «Мусор» / «Люди» в вебе. */
@@ -350,11 +353,26 @@ private fun UserEditor(
     var albumsOnly by remember { mutableStateOf(user.albumsOnly) }
     var chosenRoots by remember { mutableStateOf(user.roots.toSet()) }
     var chosenDeny by remember { mutableStateOf(user.deny.toSet()) }
+    // роли родни: cluster_id → слово («тёща», «папа»). Ключ — человек, так
+    // заполнять проще: список имён уже есть, надо только вписать слово
+    var kinRoles by remember {
+        mutableStateOf(user.kin.associate { it.clusterId to it.term })
+    }
+    var kinFaces by remember { mutableStateOf<List<FaceCluster>>(emptyList()) }
+    var kinFilter by remember { mutableStateOf("") }
     var chosenAlbums by remember { mutableStateOf(albums.filter { user.id in it.userIds }.map { it.id }.toSet()) }
 
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+
+    // Именованные люди — один раз на экран: их несколько десятков.
+    LaunchedEffect(Unit) {
+        val (data, _) = repo.adminFaces(
+            minSize = 1, unnamedOnly = false, offset = 0, limit = 2000
+        )
+        kinFaces = (data?.clusters ?: emptyList()).filter { !it.name.isNullOrBlank() }
+    }
 
     fun save() {
         if (busy) return
@@ -377,7 +395,8 @@ private fun UserEditor(
                     isAdmin = isAdmin,
                     albumsOnly = if (isAdmin) false else albumsOnly,
                     roots = topRoots(chosenRoots),
-                    deny = topDeny(chosenRoots, chosenDeny)
+                    deny = topDeny(chosenRoots, chosenDeny),
+                    kin = kinRoles.map { KinRole(term = it.value, clusterId = it.key) }
                 )
             } else {
                 AdminUserRequest(
@@ -388,7 +407,8 @@ private fun UserEditor(
                     disabled = disabled,
                     albumsOnly = if (isAdmin) false else albumsOnly,
                     roots = topRoots(chosenRoots),
-                    deny = topDeny(chosenRoots, chosenDeny)
+                    deny = topDeny(chosenRoots, chosenDeny),
+                    kin = kinRoles.map { KinRole(term = it.value, clusterId = it.key) }
                 )
             }
             val (data, err) = repo.adminUser(req)
@@ -527,6 +547,78 @@ private fun UserEditor(
                 initialDeny = chosenDeny,
                 enabled = !busy
             ) { r, d -> chosenRoots = r; chosenDeny = d }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        SectionLabel(t("Родня", "Family roles"))
+        Text(
+            t(
+                "Слева человек, справа — кто он вам. Пишите так, как говорите: " +
+                    "папа, мама, тёща, тесть. Список личный: у каждого пользователя свой. " +
+                    "В поиске работают падежи — «шашлыки с тёщей», «фото мамы».",
+                "On the left a person, on the right who they are to you. Write it the way " +
+                    "you say it: dad, mum, mother-in-law. The list is per user. " +
+                    "Search understands cases: “barbecue with mother-in-law”."
+            ),
+            color = WebColors.Muted,
+            fontSize = 11.sp
+        )
+        if (kinFaces.isEmpty()) {
+            Text(
+                t("Именованных людей нет", "No named people yet"),
+                color = WebColors.Muted,
+                fontSize = 12.sp
+            )
+        } else {
+            OutlinedTextField(
+                value = kinFilter,
+                onValueChange = { kinFilter = it },
+                label = { Text(t("Найти человека", "Find a person")) },
+                singleLine = true,
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            )
+            val needle = kinFilter.trim().lowercase()
+            val shown = kinFaces.filter { f ->
+                val nm = (f.name ?: "").lowercase()
+                needle.isEmpty() || nm.contains(needle) || kinRoles[f.id] != null
+            }
+            Text(
+                t(
+                    "заполнено: ${kinRoles.size}",
+                    "filled: ${kinRoles.size}"
+                ),
+                color = WebColors.Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+            )
+            shown.forEach { f ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        f.name ?: "#${f.id}",
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedTextField(
+                        value = kinRoles[f.id] ?: "",
+                        onValueChange = { v ->
+                            val s = v.trim()
+                            kinRoles = if (s.isEmpty()) kinRoles - f.id
+                            else kinRoles + (f.id to s)
+                        },
+                        placeholder = { Text(t("папа, тёща…", "dad, in-law…"), fontSize = 12.sp) },
+                        singleLine = true,
+                        enabled = !busy,
+                        modifier = Modifier.width(160.dp)
+                    )
+                }
+            }
         }
 
         Spacer(Modifier.height(10.dp))

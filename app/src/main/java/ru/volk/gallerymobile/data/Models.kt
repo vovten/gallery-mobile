@@ -130,7 +130,13 @@ data class PhotoPage(
     @SerializedName("limit") val limit: Int = 0,
     @SerializedName("offset") val offset: Int = 0,
     @SerializedName("mode") val mode: String? = null,
-    @SerializedName("truncated") val truncated: Boolean = false
+    @SerializedName("truncated") val truncated: Boolean = false,
+    /** Как сервер понял запрос: имя человека, остаток описания и пр. */
+    @SerializedName("person") val person: String? = null,
+    @SerializedName("person_kind") val personKind: String? = null,
+    @SerializedName("rest") val rest: String? = null,
+    @SerializedName("narrow_missed") val narrowMissed: String? = null,
+    @SerializedName("clusters") val clusters: List<Long> = emptyList()
 ) {
     val list: List<Photo> get() = if (items.isNotEmpty()) items else photos
 }
@@ -398,7 +404,9 @@ data class AdminUser(
     @SerializedName("albums_only") val albumsOnly: Boolean = false,
     @SerializedName("roots") val roots: List<String> = emptyList(),
     /** Вычеркнутые подпапки внутри выданных корней. */
-    @SerializedName("deny") val deny: List<String> = emptyList()
+    @SerializedName("deny") val deny: List<String> = emptyList(),
+    /** Роли родни: «тёща» → Баба Ната. Личные для каждого пользователя. */
+    @SerializedName("kin") val kin: List<KinRole> = emptyList()
 ) {
     /** Дата создания строкой — как в вебе, только без локали браузера. */
     val createdText: String
@@ -551,5 +559,18 @@ data class AdminUserRequest(
     @SerializedName("albums_only") val albumsOnly: Boolean? = null,
     @SerializedName("roots") val roots: List<String>? = null,
     /** Пустой список — снять все исключения; null — не трогать. */
-    @SerializedName("deny") val deny: List<String>? = null
+    @SerializedName("deny") val deny: List<String>? = null,
+    /** Роли родни: [{term, cluster_id}]. Пустой список — снять все. */
+    @SerializedName("kin") val kin: List<KinRole>? = null
+)
+
+/**
+ * Роль родни: слово пользователя и человек, к которому оно относится.
+ * У Вовы «тёща» — Баба Ната, у Ксюши «мама» — тоже Баба Ната, а «мама» Вовы — Галя.
+ */
+data class KinRole(
+    @SerializedName("term") val term: String = "",
+    @SerializedName("cluster_id") val clusterId: Long = 0,
+    /** Приходит только от сервера — для подписи в списке. */
+    @SerializedName("name") val name: String? = null
 )
