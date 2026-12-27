@@ -37,11 +37,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -126,24 +128,28 @@ fun SettingsScreen(
     // иначе человек правит пароль, а внизу висит вердикт от предыдущей попытки.
     val sig = "$base|${user.trim()}|$pass"
     var resultSig by remember { mutableStateOf<String?>(null) }
+    // отпечаток данных, по которым сервер уже отказал по логину/паролю:
+    // повторно автоматически не проверяем — иначе сами себе устраиваем бан
+    var failAuthSig by remember { mutableStateOf<String?>(null) }
 
-    suspend fun doCheck() {
+    suspend fun doCheck(): String {
         // Пароль может быть пустым по-настоящему (гостевой вход) — его не требуем.
         // А без адреса и логина проверять нечего.
         // Тексты — короткие, без «в настройках»: человек уже на этом экране.
         if (base.isBlank()) {
             link = LinkState.Fail(repo.msgBadAddress(inSettings = true))
-            return
+            return "bad"
         }
         if (user.isBlank()) {
             link = LinkState.Fail(repo.msgCheckCreds(inSettings = true))
-            return
+            return "bad"
         }
         link = LinkState.Checking
         resultSig = null
         val res = repo.testConnection(base, user.trim(), pass)
         link = if (res.startsWith("OK")) LinkState.Ok else LinkState.Fail(res)
         resultSig = sig
+        return res
     }
 
     suspend fun check() {
@@ -156,12 +162,40 @@ fun SettingsScreen(
         }
     }
 
+    // Отказ именно по логину/паролю (или из-за блокировки после нескольких
+    // попыток). Такой результат нельзя записывать в настройки: приложение
+    // начнёт ходить по всем запросам с заведомо неверной парой и добьёт
+    // блокировку. Сетевую ошибку сохранять можно — данные могут быть верные.
+    fun isAuthFail(res: String): Boolean =
+        res == repo.msgCheckCreds(inSettings = true) || res == repo.msgTooManyAttempts()
+
+    // Единый путь «проверить и, если пустило, сохранить». Вызывается и из
+    // паузы в наборе, и по «Готово» на клавиатуре.
+    suspend fun verifyAndSave() {
+        if (checking) return
+        checking = true
+        try {
+            val res = doCheck()
+            if (res.startsWith("OK")) {
+                failAuthSig = null
+                Settings.save(context, base, user, pass)
+                savedBase = Settings.baseUrl(context)
+                savedUser = Settings.username(context)
+                savedPass = Settings.password(context)
+                onCredsChanged()
+            } else if (isAuthFail(res)) {
+                // Запомнили: по этой паре больше автоматически не стучимся
+                failAuthSig = sig
+            }
+        } finally {
+            checking = false
+        }
+    }
+
     // Одна проверка на «устоявшийся» ввод.
     //
-    // Фокус сам по себе ненадёжен: человек может набрать пароль и остаться
-    // в поле, а без проверки он решит, что приложение сломалось. Поэтому
-    // ждём тишины в наборе. «Готово» на клавиатуре снимает фокус и ускоряет
-    // дело до 300 мс — но и без него проверка случится через 3 секунды.
+    // Пока в поле кто-то печатает — в том числе стирает буквы — ни одного
+    // запроса. Через 2 секунды тишины — ровно одна попытка входа.
     LaunchedEffect(typing, base, user, pass) {
         // Сравниваем в нормализованном виде, а не сырой текст поля: адрес
         // "gallery.local:8091" и "http://gallery.local:8091/" — одно и то же,
@@ -170,19 +204,37 @@ fun SettingsScreen(
         // Текст в поле при этом не трогаем — иначе курсор прыгал бы под руками.
         val changed = Settings.normalizedBaseUrl(base) != savedBase || user.trim() != savedUser || pass != savedPass
         if (!changed) return@LaunchedEffect
-        delay(if (typing) 1500 else 300)
+        delay(2000)
 
-        // Сохраняем всегда, даже пустое: стёртое поле — это тоже решение,
-        // и оно должно пережить закрытие экрана. Раньше пустое значение
-        // блокировало запись, а поле при следующем входе возвращало умолчание —
-        // выглядело как «не сохраняется».
-        Settings.save(context, base, user, pass)
+        // По этим же данным уже был отказ по логину — второй раз не стучимся:
+        // каждый лишний вход приближает минутную блокировку.
+        if (failAuthSig == sig) {
+            link = LinkState.Fail(repo.msgCheckCreds(inSettings = true))
+            resultSig = sig
+            return@LaunchedEffect
+        }
 
-        savedBase = Settings.baseUrl(context)
-        savedUser = Settings.username(context)
-        savedPass = Settings.password(context)
-        onCredsChanged()
-        check()
+        // Сначала проверяем, потом сохраняем. Раньше было наоборот, и
+        // полустёртый пароль успевал уехать в настройки: все запросы шли
+        // с неверной парой и сервер закрывал доступ на минуту.
+        verifyAndSave()
+    }
+
+    // Уход с экрана. Если данные правились, но проверить их не успели
+    // (или сервер был недоступен) — сохраняем, иначе правка потеряется.
+    // Единственное исключение — заведомо неверная пара: её не пишем,
+    // чтобы не сломать рабочий вход.
+    val curBase by rememberUpdatedState(base)
+    val curUser by rememberUpdatedState(user)
+    val curPass by rememberUpdatedState(pass)
+    DisposableEffect(Unit) {
+        onDispose {
+            val changed = Settings.normalizedBaseUrl(curBase) != savedBase ||
+                curUser.trim() != savedUser || curPass != savedPass
+            if (changed && failAuthSig != "$curBase|${curUser.trim()}|$curPass") {
+                Settings.save(context, curBase, curUser, curPass)
+            }
+        }
     }
 
     // Первый заход: связь показываем сразу, но без записи в лог — просто «кто там»
@@ -287,8 +339,10 @@ fun SettingsScreen(
                 ),
                 keyboardActions = KeyboardActions(
                     onDone = {
-                        // «Готово» = закончил: убираем клавиатуру и проверяем сразу
+                        // «Готово» = закончил: убираем клавиатуру и проверяем сразу,
+                        // не дожидаясь двух секунд тишины
                         focus.clearFocus()
+                        scope.launch { verifyAndSave() }
                     }
                 ),
                 modifier = Modifier
