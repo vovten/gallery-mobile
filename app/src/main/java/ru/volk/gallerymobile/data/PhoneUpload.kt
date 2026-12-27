@@ -557,7 +557,11 @@ object PhoneUpload {
                     read += n
                 }
                 if (read == 0) throw IOException("файл не читается")
-                val bytes = if (read == want) buf else buf.copyOf(read)
+                // Сравниваем с размером буфера, а не с «сколько хотели»: у файла
+                // меньше куска read == want, и раньше в тело уезжал весь
+                // восьмимегабайтный буфер — сервер отвечал «кусок вылезает
+                // за размер файла» на любом файле меньше 8 МБ.
+                val bytes = if (read == buf.size) buf else buf.copyOf(read)
                 try {
                     val reply = api.uploadPart(id, position, bytes.toRequestBody(CT))
                     // Сервер мог принять меньше, чем послали (обрыв) — он говорит,
