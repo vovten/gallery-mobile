@@ -381,6 +381,9 @@ object PhoneUpload {
                 )
                 try {
                     hashed.add(item to sha256(cr, item.uri))
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    // Остановили — это не сбой файла, и в ошибки он попадать не должен.
+                    throw e
                 } catch (e: Exception) {
                     _status.value = _status.value.copy(failed = _status.value.failed + 1)
                     val key = describe(e)
@@ -429,6 +432,9 @@ object PhoneUpload {
                         bytesDone = bytesDone,
                         used = if (sent > 0) sent else _status.value.used
                     )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    // Остановили — это не сбой файла, и в ошибки он попадать не должен.
+                    throw e
                 } catch (e: Exception) {
                     _status.value = _status.value.copy(failed = _status.value.failed + 1)
                     val key = describe(e)
@@ -576,7 +582,8 @@ object PhoneUpload {
                         currentSize = item.size
                     )
                 } catch (e: HttpException) {
-                    val got = conflictOffset(e)
+                    val body = bodyOf(e)
+                    val got = receivedIn(body)
                     if (e.code() == 409 && got != null && got != position) {
                         // Переспросить сервер: он знает, сколько у него на самом деле.
                         seekTo(stream, got)
@@ -584,7 +591,7 @@ object PhoneUpload {
                         offset = got
                         continue
                     }
-                    if (++tries > MAX_TRIES) throw e
+                    if (++tries > MAX_TRIES) throw UploadFail(e.code(), body)
                     delay(1000L * tries)
                     // Сеть упала на этом куске — прочитанное надо повторить
                     // с того места, где сервер остановился.
@@ -641,32 +648,21 @@ object PhoneUpload {
         0L
     }
 
-    private fun conflictOffset(e: HttpException): Long? = try {
-        val body = e.response()?.errorBody()?.string()
-        if (body.isNullOrBlank()) null
+    /** Тело ответа читается один раз — дальше несём его текстом. */
+    private class UploadFail(val code: Int, val body: String) :
+        IOException("HTTP $code" + if (body.isBlank()) "" else " " + body.take(200))
+
+    private fun bodyOf(e: HttpException): String = try {
+        e.response()?.errorBody()?.string() ?: ""
+    } catch (x: Exception) {
+        ""
+    }
+
+    private fun receivedIn(body: String): Long? = try {
+        if (body.isBlank()) null
         else JsonParser.parseString(body).asJsonObject.get("received")?.asLong
     } catch (ignored: Exception) {
         null
-    }
-
-    private fun readPart(cr: ContentResolver, uri: Uri, offset: Long, len: Int): ByteArray {
-        val ins = cr.openInputStream(uri) ?: return ByteArray(0)
-        ins.use {
-            var skipped = 0L
-            while (skipped < offset) {
-                val s = it.skip(offset - skipped)
-                if (s <= 0) break
-                skipped += s
-            }
-            val buf = ByteArray(len)
-            var read = 0
-            while (read < len) {
-                val n = it.read(buf, read, len - read)
-                if (n <= 0) break
-                read += n
-            }
-            return if (read == len) buf else buf.copyOf(read)
-        }
     }
 
     private fun sha256(cr: ContentResolver, uri: Uri): String {

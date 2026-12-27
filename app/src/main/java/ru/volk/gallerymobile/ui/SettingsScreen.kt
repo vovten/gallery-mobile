@@ -693,12 +693,6 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
         if (st.folder.isNotBlank()) {
             Text(t("Куда: ", "To: ") + st.folder, fontSize = 11.sp, color = WebColors.Muted)
         }
-        Text(
-            t("Можно свернуть приложение — выгрузка продолжится в фоне.",
-              "You can minimise the app — uploading continues in the background."),
-            fontSize = 11.sp,
-            color = WebColors.Muted
-        )
     } else {
         Text(
             t(
