@@ -274,6 +274,37 @@ class GalleryRepository(private val context: Context) {
     }
 
     /**
+     * Правка даты съёмки (только админ). date — «ГГГГ-ММ-ДДTЧЧ:ММ» в часах телефона,
+     * reset = true — вернуть дату из файла (EXIF). Файл при этом не меняется.
+     */
+    suspend fun setPhotoDate(id: Long, date: String?, reset: Boolean): DateEdit {
+        ensureAuth()?.let { return DateEdit(error = it) }
+        // смещение часового пояса в минутах (Омск = +360); сервер хранит
+        // время так, чтобы при этом же смещении показать ровно введённое
+        val tz = (java.util.TimeZone.getDefault()
+            .getOffset(System.currentTimeMillis()) / 60000)
+        return try {
+            val r = api.photoDate(DateRequest(id, date, tz, if (reset) true else null))
+            if (r.ok) DateEdit(r.ts, r.date, null)
+            else DateEdit(error = r.error
+                ?: t("Сервер не подтвердил правку", "The server did not confirm the change"))
+        } catch (e: HttpException) {
+            val body = serverErrorText(e)
+            DateEdit(error = when (e.code()) {
+                401 -> {
+                    dropAuth()
+                    t("Сессия истекла — войдите заново", "The session expired — sign in again")
+                }
+                403 -> body ?: t("Менять дату может только админ", "Only the admin can change the date")
+                404 -> t("Фото не найдено", "Photo not found")
+                else -> body ?: msgServerError(e.code())
+            })
+        } catch (e: Exception) {
+            DateEdit(error = t("Нет связи с сервером", "No connection to the server"))
+        }
+    }
+
+    /**
      * Пакетно скрыть или вернуть выделенные файлы. null — успех.
      * Если сервер ещё не знает пакетного метода (404/405), проходим по одному:
      * так приложение работает и со старой галереей.

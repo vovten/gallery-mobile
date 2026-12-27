@@ -182,6 +182,13 @@ interface GalleryApi {
     @POST("api/admin/photo/hide")
     suspend fun hidePhoto(@Body body: HideRequest): HideResponse
 
+    /**
+     * Правка даты съёмки — только админ. Файл не меняется: правится запись
+     * в базе, и следующий скан её уже не перезапишет.
+     */
+    @POST("api/admin/photo/date")
+    suspend fun photoDate(@Body body: DateRequest): DateResponse
+
     /** Фото альбома. id — путь папки, Retrofit закодирует сам. */
     @GET("api/albums/{id}/photos")
     suspend fun albumPhotos(

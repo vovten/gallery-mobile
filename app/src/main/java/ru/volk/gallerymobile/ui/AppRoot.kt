@@ -246,6 +246,7 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 onDelete = { p -> viewModel.delete(p) },
                 onToggleFav = { p -> viewModel.toggleFavorite(p) },
                 onToggleHidden = { p -> viewModel.toggleHidden(p) },
+                onSetDate = { p, date, reset -> viewModel.editDate(p, date, reset) },
                 onOpenFolder = { path ->
                     // «покажи папку» — уходим из просмотра на главный экран с фильтром
                     viewModel.openFolderFromViewer(path)

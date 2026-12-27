@@ -33,11 +33,13 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -109,7 +111,12 @@ fun ViewerScreen(
     /** Тап по строке каталога: показать этот каталог в ленте (главный экран). */
     onOpenFolder: (String) -> Unit = {},
     /** Тап по дате: перенести ленту на этот год и месяц файла. */
-    onOpenDate: (Int, Int) -> Unit = { _, _ -> }
+    onOpenDate: (Int, Int) -> Unit = { _, _ -> },
+    /**
+     * Правка даты вручную (только админ): (фото, «ГГГГ-ММ-ДДTЧЧ:ММ» или null, reset).
+     * null — успех, иначе текст ошибки для диалога.
+     */
+    onSetDate: suspend (Photo, String?, Boolean) -> String? = { _, _, _ -> null }
 ) {
     // если список почему-то пуст — всё равно показываем само фото, а не закрываемся
     val list = photos.ifEmpty { listOf(start) }
@@ -123,6 +130,12 @@ fun ViewerScreen(
     var confirmTarget by remember { mutableStateOf<Photo?>(null) }
     var deleteBusy by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
+
+    // правка даты: диалог с полем «ГГГГ-ММ-ДД ЧЧ:ММ» (только админ)
+    var dateTarget by remember { mutableStateOf<Photo?>(null) }
+    var dateText by remember { mutableStateOf("") }
+    var dateBusy by remember { mutableStateOf(false) }
+    var dateError by remember { mutableStateOf<String?>(null) }
 
     BackHandler { onClose() }
 
@@ -369,6 +382,25 @@ fun ViewerScreen(
                                 }
                             }
                         }
+                        // Карандаш — только админу и отдельным тапом: иначе он
+                        // открывал бы переход по дате вместо правки.
+                        if (canDelete && current.dateLong != null) {
+                            Spacer(Modifier.width(10.dp))
+                            Icon(
+                                Icons.Filled.Edit,
+                                contentDescription = t("Изменить дату", "Edit date"),
+                                tint = Color.White.copy(alpha = 0.75f),
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .pointerInput(current.id) {
+                                        detectTapGestures(onTap = {
+                                            dateText = dateInputOf(current.ts)
+                                            dateError = null
+                                            dateTarget = current
+                                        })
+                                    }
+                            )
+                        }
                         if (meta.isNotEmpty()) {
                             Text(
                                 (if (current.dateLong != null) " · " else "") +
@@ -388,6 +420,123 @@ fun ViewerScreen(
                     )
                 }
             }
+        }
+
+        // ---------- правка даты съёмки (только админ)
+        val datePhoto = dateTarget
+        if (datePhoto != null) {
+            AlertDialog(
+                onDismissRequest = { if (!dateBusy) { dateTarget = null; dateError = null } },
+                containerColor = Color(0xFF1C1C1E),
+                title = {
+                    Text(
+                        t("Дата съёмки", "Capture date"),
+                        color = Color.White, fontSize = 18.sp
+                    )
+                },
+                text = {
+                    Column {
+                        Text(
+                            datePhoto.displayTitle,
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 14.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = dateText,
+                            onValueChange = { dateText = it },
+                            singleLine = true,
+                            enabled = !dateBusy,
+                            label = {
+                                Text(t("Дата и время", "Date and time"), fontSize = 13.sp)
+                            },
+                            placeholder = {
+                                Text("2024-12-24 19:03", fontSize = 14.sp)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            t(
+                                "Файл не меняется — правится запись в базе, и скан её не перезапишет.",
+                                "The file is untouched — only the database record changes, and rescanning keeps it."
+                            ),
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 12.sp
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            t("Вернуть дату из файла", "Restore the file's date"),
+                            color = Color(0xFF6FA8FF),
+                            fontSize = 13.sp,
+                            modifier = Modifier.clickable(enabled = !dateBusy) {
+                                dateBusy = true
+                                dateError = null
+                                scope.launch {
+                                    val err = onSetDate(datePhoto, null, true)
+                                    dateBusy = false
+                                    if (err == null) {
+                                        dateTarget = null
+                                        Toast.makeText(
+                                            context,
+                                            t("Дата взята из файла", "Date restored from the file"),
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    } else {
+                                        dateError = err
+                                    }
+                                }
+                            }
+                        )
+                        dateError?.let {
+                            Spacer(Modifier.height(8.dp))
+                            Text(it, color = Color(0xFFFF7B72), fontSize = 13.sp)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !dateBusy,
+                        onClick = {
+                            val clean = normalizeDateInput(dateText)
+                            if (clean == null) {
+                                dateError = t(
+                                    "Нужны дата и время: ГГГГ-ММ-ДД ЧЧ:ММ",
+                                    "Date and time required: YYYY-MM-DD HH:MM"
+                                )
+                                return@TextButton
+                            }
+                            dateBusy = true
+                            dateError = null
+                            scope.launch {
+                                val err = onSetDate(datePhoto, clean, false)
+                                dateBusy = false
+                                if (err == null) {
+                                    dateTarget = null
+                                    Toast.makeText(
+                                        context,
+                                        t("Дата сохранена", "Date saved"),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                } else {
+                                    dateError = err
+                                }
+                            }
+                        }
+                    ) {
+                        Text(if (dateBusy) t("Сохраняем…", "Saving…")
+                        else t("Сохранить", "Save"))
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        enabled = !dateBusy,
+                        onClick = { dateTarget = null; dateError = null }
+                    ) { Text(t("Отмена", "Cancel")) }
+                }
+            )
         }
 
         // ---------- подтверждение удаления (только админ)
@@ -1050,4 +1199,43 @@ internal fun HiddenEyeIcon(
             drawCircle(Color.White, radius = w * 0.12f, center = Offset(w * 0.5f, h * 0.5f))
         }
     }
+}
+
+/**
+ * Unix-время -> строка для поля правки даты: «2024-12-24 19:03» по часам телефона.
+ * Показываем то же, что человек видит в подписи под фото, — иначе он правил бы вслепую.
+ */
+private fun dateInputOf(ts: Double?): String {
+    if (ts == null) return ""
+    val f = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+    f.timeZone = java.util.TimeZone.getDefault()
+    return f.format(java.util.Date((ts * 1000).toLong()))
+}
+
+/**
+ * Разбор введённой даты. Принимаем привычные варианты: «2024-12-24 19:03»,
+ * «2024-12-24T19:03», «24.12.2024 19:03»; секунды необязательны.
+ * Возвращает «ГГГГ-ММ-ДДTЧЧ:ММ» либо null, если разобрать не удалось.
+ */
+private fun normalizeDateInput(text: String): String? {
+    val v = text.trim()
+    if (v.isEmpty()) return null
+    val patterns = listOf(
+        "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss",
+        "dd.MM.yyyy HH:mm", "dd.MM.yyyy HH:mm:ss"
+    )
+    for (p in patterns) {
+        try {
+            val f = java.text.SimpleDateFormat(p, java.util.Locale.US)
+            f.isLenient = false
+            val d = f.parse(v) ?: continue
+            if (d == null) continue
+            val out = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm", java.util.Locale.US)
+            return out.format(d)
+        } catch (e: java.text.ParseException) {
+            // пробуем следующий шаблон
+        }
+    }
+    return null
 }

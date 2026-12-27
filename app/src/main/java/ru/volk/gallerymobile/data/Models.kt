@@ -303,6 +303,30 @@ data class HideRequest(
     @SerializedName("on") val on: Boolean
 )
 
+/** Правка даты съёмки: date — «ГГГГ-ММ-ДДTЧЧ:ММ» в часах клиента; reset — вернуть как в файле. */
+data class DateRequest(
+    @SerializedName("id") val id: Long,
+    @SerializedName("date") val date: String? = null,
+    @SerializedName("tz") val tz: Int? = null,
+    @SerializedName("reset") val reset: Boolean? = null
+)
+
+data class DateResponse(
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("ts") val ts: Double? = null,
+    @SerializedName("date") val date: String? = null,
+    @SerializedName("fixed") val fixed: Boolean = false,
+    @SerializedName("error") val error: String? = null
+)
+
+/** Результат правки даты: новые значения либо текст ошибки. */
+data class DateEdit(
+    val ts: Double? = null,
+    val date: String? = null,
+    val error: String? = null
+)
+
 /** Пакетно: {"ids": [...], "on": true|false} — выделение в сетке. */
 data class ManyRequest(
     @SerializedName("ids") val ids: List<Long>,

@@ -600,6 +600,27 @@ class GalleryViewModel : ViewModel() {
     }
 
     /**
+     * Правка даты съёмки (только админ). date — «ГГГГ-ММ-ДДTЧЧ:ММ» по часам телефона,
+     * reset = true — вернуть дату из файла. null — успех, иначе текст ошибки.
+     * После успеха обновляем и ts, и готовую ISO-строку: из неё рисуется подпись,
+     * год и месяц для перехода по дате.
+     */
+    suspend fun editDate(photo: Photo, date: String?, reset: Boolean = false): String? {
+        val r = repo ?: return t("Нет подключения к серверу", "No connection to the server")
+        val res = withContext(Dispatchers.IO) { r.setPhotoDate(photo.id, date, reset) }
+        if (res.error == null) markDate(photo.id, res.ts, res.date)
+        return res.error
+    }
+
+    /** Проставить новую дату во всех местах, где лежит этот файл. */
+    private fun markDate(id: Long, ts: Double?, date: String?) {
+        if (ts == null && date == null) return
+        state = state.copy(photos = state.photos.map {
+            if (it.id == id) it.copy(ts = ts ?: it.ts, date = date ?: it.date) else it
+        })
+    }
+
+    /**
      * Пакетно скрыть или вернуть выделенные. null — успех, иначе текст ошибки.
      * Флаги ставим сразу: панель действий закрывается мгновенно, а не через
      * несколько секунд, пока NAS обновляет строки.
