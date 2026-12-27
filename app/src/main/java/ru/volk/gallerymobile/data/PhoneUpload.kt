@@ -8,6 +8,7 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
+import androidx.work.Configuration
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -107,8 +108,7 @@ object PhoneUpload {
         // WorkManager на некоторых прошивках падает прямо здесь (нет инициализации,
         // запрет фоновой работы). Ронять из-за этого экран нельзя — пишем в статус.
         try {
-            WorkManager.getInstance(app)
-                .enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, req)
+            workManager(app).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, req)
         } catch (e: Exception) {
             CrashLog.save(app, Thread.currentThread(), e)
             _status.value = _status.value.copy(
@@ -119,10 +119,27 @@ object PhoneUpload {
         }
     }
 
+    /**
+     * WorkManager, инициализированный при необходимости.
+     *
+     * Обычно он поднимается сам через androidx.startup, но на части прошивок
+     * инициализатор не срабатывает, и `getInstance` бросает IllegalStateException.
+     * Тогда поднимаем вручную тем же способом, что и штатный инициализатор.
+     */
+    private fun workManager(context: Context): WorkManager {
+        val app = context.applicationContext
+        return try {
+            WorkManager.getInstance(app)
+        } catch (e: IllegalStateException) {
+            runCatching { WorkManager.initialize(app, Configuration.Builder().build()) }
+            WorkManager.getInstance(app)
+        }
+    }
+
     /** Остановить: и задачу в очереди, и текущую работу. */
     fun cancel(context: Context) {
         try {
-            WorkManager.getInstance(context.applicationContext).cancelUniqueWork(WORK)
+            workManager(context.applicationContext).cancelUniqueWork(WORK)
         } catch (e: Exception) {
             // отменить не вышло — всё равно показываем «остановлено»
         }
