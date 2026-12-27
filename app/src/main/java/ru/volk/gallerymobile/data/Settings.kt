@@ -22,6 +22,7 @@ object Settings {
     private const val KEY_PHONE_BAD = "phone_bad_files"
     private const val KEY_PHONE_BAD_VER = "phone_bad_ver"
     private const val KEY_PHONE_DIRS = "phone_dirs"
+    private const val KEY_PHONE_OWNER = "phone_owner"
 
     // Умолчаний нет намеренно: чужой сервер в чужом приложении — это либо
     // мёртвый адрес, либо чужие данные. Пока не настроено — говорим об этом.
@@ -100,6 +101,9 @@ object Settings {
             .remove(KEY_TOKEN_EXP)
             .apply()
         TokenStore.clear()
+        // Сменили логин — это уже другой человек: выгрузка прежнего гасится,
+        // иначе файлы полетели бы в каталог нового пользователя.
+        PhoneUpload.onAccountChanged(context)
     }
 
     /** Токен живёт 30 дней — на телефоне нет смысла логиниться при каждом запуске. */
@@ -168,6 +172,17 @@ object Settings {
      */
     fun phoneDirs(context: Context): Set<String> =
         (prefs(context).getStringSet(KEY_PHONE_DIRS, emptySet()) ?: emptySet()).toSet()
+
+    /**
+     * Кто включил выгрузку. Телефон один, а пользователей на сервере несколько:
+     * без этой пометки смена аккаунта увозила файлы в чужой каталог.
+     */
+    fun phoneOwner(context: Context): String =
+        prefs(context).getString(KEY_PHONE_OWNER, "") ?: ""
+
+    fun setPhoneOwner(context: Context, value: String) {
+        prefs(context).edit().putString(KEY_PHONE_OWNER, value.trim()).apply()
+    }
 
     fun setPhoneDirs(context: Context, dirs: Set<String>) {
         prefs(context).edit().putStringSet(KEY_PHONE_DIRS, dirs).apply()

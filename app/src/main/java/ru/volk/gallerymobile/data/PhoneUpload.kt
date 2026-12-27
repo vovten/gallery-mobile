@@ -114,6 +114,42 @@ object PhoneUpload {
 
     fun isRunning(): Boolean = running
 
+    /**
+     * Вошли другим пользователем, а выгрузка была включена прошлым.
+     *
+     * Раньше задача продолжала работать и складывала снимки телефона в папку
+     * того, кто вошёл: чужие фото в чужом каталоге. Теперь выгрузка гаснет
+     * вместе с галочкой, а включить её может только новый пользователь сам.
+     */
+    fun onAccountChanged(context: Context) {
+        val app = context.applicationContext
+        val owner = Settings.phoneOwner(app)
+        if (owner.isBlank()) return
+        if (owner == Settings.username(app)) return
+        disable(app)
+        _status.value = _status.value.copy(
+            running = false, current = "", problem = false,
+            message = t("Выгрузка выключена: вошли другим пользователем",
+                        "Upload switched off: another user signed in")
+        )
+    }
+
+    /** Хозяин выгрузки не совпадает с текущим пользователем? */
+    private fun ownerChanged(context: Context): Boolean {
+        val owner = Settings.phoneOwner(context)
+        return owner.isNotBlank() && owner != Settings.username(context)
+    }
+
+    /** Погасить выгрузку из-за смены пользователя. */
+    private fun stopForOwner(context: Context) {
+        _status.value = _status.value.copy(
+            running = false, current = "", problem = false,
+            message = t("Выгрузка выключена: вошли другим пользователем",
+                        "Upload switched off: another user signed in")
+        )
+        disable(context)
+    }
+
     /** Мы ещё нужны? Остановка должна прекращать работу на любом шаге. */
     private suspend fun alive(): Boolean = currentCoroutineContext().isActive
 
@@ -182,6 +218,9 @@ object PhoneUpload {
     fun enable(context: Context) {
         val app = context.applicationContext
         Settings.setPhoneSyncOn(app, true)
+        // Запоминаем, чья это выгрузка: сменили аккаунт — выгрузка гаснет,
+        // а не уезжает в каталог другого человека.
+        Settings.setPhoneOwner(app, Settings.username(app))
         schedule(app)
         start(app, ALL_DAYS)
     }
@@ -190,6 +229,7 @@ object PhoneUpload {
     fun disable(context: Context) {
         val app = context.applicationContext
         Settings.setPhoneSyncOn(app, false)
+        Settings.setPhoneOwner(app, "")
         try {
             workManager(app).cancelUniqueWork(WORK_PERIODIC)
         } catch (e: Exception) {
@@ -262,6 +302,11 @@ object PhoneUpload {
         _status.value = Status(running = true, message = t("Смотрю, что есть", "Scanning"))
         try {
             run(context, days)
+        } catch (e: OwnerChanged) {
+            // Пользователь сменился посреди работы — гасим выгрузку целиком.
+            running = false
+            stopForOwner(context)
+            return
         } catch (e: NetworkGone) {
             // Сеть вернётся — вернёмся и мы. Файлы не помечены, начнём с них же.
             val dns = e.why.contains("resolve", true) ||
@@ -310,6 +355,12 @@ object PhoneUpload {
         if (!Settings.phoneSyncOn(context)) {
             // Человек выключил галочку, а задача уже была в очереди — тихо выходим.
             _status.value = _status.value.copy(running = false)
+            return
+        }
+        // Выгрузка принадлежит тому, кто её включил. Если аккаунт сменился —
+        // ни один файл не должен уехать в чужой каталог.
+        if (ownerChanged(context)) {
+            stopForOwner(context)
             return
         }
         // В фоне процесс мог подняться заново — токена в памяти нет.
@@ -409,6 +460,7 @@ object PhoneUpload {
             val hashed = ArrayList<Pair<Item, String>>(batch.size)
             for (item in batch) {
                 if (!alive()) return
+                if (ownerChanged(context)) throw OwnerChanged()
                 index++
                 _status.value = _status.value.copy(
                     current = item.name,
@@ -438,6 +490,7 @@ object PhoneUpload {
             _status.value = _status.value.copy(known = known.size)
             for ((item, hash) in hashed) {
                 if (!alive()) return
+                if (ownerChanged(context)) throw OwnerChanged()
                 if (known.contains(hash)) {
                     bytesDone += item.size
                     _status.value = _status.value.copy(
@@ -465,7 +518,7 @@ object PhoneUpload {
                     var attempt = 0
                     while (true) {
                         try {
-                            sent = sendOne(api, cr, item, hash)
+                            sent = sendOne(api, cr, item, hash, context)
                             break
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
@@ -488,6 +541,9 @@ object PhoneUpload {
                         bytesDone = bytesDone,
                         used = if (sent > 0) sent else _status.value.used
                     )
+                } catch (e: OwnerChanged) {
+                    // Сменился пользователь — выгрузку гасим, файл не виноват.
+                    throw e
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     // Остановили — это не сбой файла, и в ошибки он попадать не должен.
                     throw e
@@ -579,7 +635,8 @@ object PhoneUpload {
         api: GalleryApi,
         cr: ContentResolver,
         item: Item,
-        hash: String
+        hash: String,
+        context: Context
     ): Long {
         var last: Exception? = null
         // Файл, порвавшийся на середине, начинаем заново с нуля, а не подклеиваем
@@ -597,7 +654,7 @@ object PhoneUpload {
             if (begin.exists) return 0
             val id = begin.id ?: throw IOException("сервер не дал номер загрузки")
             try {
-                return sendParts(api, cr, item, id)
+                return sendParts(api, cr, item, id, context)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 try { api.uploadAbort(UploadDoneRequest(id)) } catch (ignored: Exception) {}
                 throw e
@@ -608,6 +665,7 @@ object PhoneUpload {
                 // Сеть пропала или сервер отказал по существу (права, квота,
                 // формат) — повторять с нуля бессмысленно, наверх: там пауза
                 // или понятная причина на экране. Повторяем только «побился».
+                if (e is OwnerChanged) throw e
                 if (isNetwork(e) || (e is UploadFail && e.code != 400)) throw e
                 last = e
                 delay(700L)
@@ -628,7 +686,8 @@ object PhoneUpload {
         api: GalleryApi,
         cr: ContentResolver,
         item: Item,
-        id: String
+        id: String,
+        context: Context
     ): Long {
         var position = 0L
         var stalls = 0
@@ -641,6 +700,7 @@ object PhoneUpload {
                 skipTo(stream, position)
                 while (position < item.size && !reopen) {
                     if (!alive()) throw IOException("остановлено")
+                    if (ownerChanged(context)) throw OwnerChanged()
                     val want = min(PART.toLong(), item.size - position).toInt()
                     var read = 0
                     while (read < want) {
@@ -744,6 +804,9 @@ object PhoneUpload {
 
     /** Файл сам виноват: короче заявленного или недоступен. */
     private class FileBroken(why: String) : IOException(why)
+
+    /** Вошли другим пользователем: выгрузка должна погаснуть, а не сменить каталог. */
+    private class OwnerChanged : IOException("вошли другим пользователем")
 
     /** Связь рвётся так, что и догрузка не помогает — пауза, а не порча файла. */
     private class BrokenLink(why: String) : IOException(why)
