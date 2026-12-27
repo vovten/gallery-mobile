@@ -633,7 +633,7 @@ private fun UserEditor(
         }
 
         Spacer(Modifier.height(10.dp))
-        SectionLabel(t("Родня", "Family roles"))
+        SectionLabel(t("Родные и друзья", "Family and friends"))
         Text(
             t(
                 "Слева человек, справа — кто он вам. Пишите так, как говорите: " +
