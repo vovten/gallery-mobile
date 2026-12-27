@@ -364,7 +364,11 @@ private fun UserEditor(
     // роли родни: cluster_id → слово («тёща», «папа»). Ключ — человек, так
     // заполнять проще: список имён уже есть, надо только вписать слово
     var kinRoles by remember {
-        mutableStateOf(user.kin.associate { it.clusterId to it.term })
+        // у одного человека может быть несколько ролей («брат, друг») — склеиваем
+        mutableStateOf(
+            user.kin.groupBy { it.clusterId }
+                .mapValues { (_, v) -> v.joinToString(", ") { it.term } }
+        )
     }
     var kinFaces by remember { mutableStateOf<List<FaceCluster>>(emptyList()) }
     var kinFilter by remember { mutableStateOf("") }
@@ -694,7 +698,7 @@ private fun UserEditor(
                             else kinRoles + (f.id to s)
                             dirty = true
                         },
-                        placeholder = { Text(t("папа, тёща…", "dad, in-law…"), fontSize = 12.sp) },
+                        placeholder = { Text(t("папа, тёща, друг…", "dad, in-law, friend…"), fontSize = 12.sp) },
                         singleLine = true,
                         enabled = !busy,
                         modifier = Modifier.width(160.dp)
