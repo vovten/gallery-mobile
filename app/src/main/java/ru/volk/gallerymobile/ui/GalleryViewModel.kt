@@ -265,6 +265,10 @@ class GalleryViewModel : ViewModel() {
                 } else {
                     (state.photos + page.items).distinctBy { it.id }
                 }
+                // Полоса годов считается отдельным запросом. После выгрузки
+                // с телефона она оставалась старой: счётчик «найдено» рос,
+                // а в фильтре по датам висели прежние числа.
+                if (reset) reloadFacets()
                 state = state.copy(
                     loading = false,
                     photos = merged,

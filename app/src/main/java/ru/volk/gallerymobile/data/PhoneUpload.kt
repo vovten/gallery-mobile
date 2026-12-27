@@ -256,6 +256,24 @@ object PhoneUpload {
         _status.value = Status(running = true, message = t("Смотрю, что есть", "Scanning"))
         try {
             run(context, days)
+        } catch (e: NetworkGone) {
+            // Сеть вернётся — вернёмся и мы. Файлы не помечены, начнём с них же.
+            _status.value = _status.value.copy(
+                running = false, problem = true,
+                message = t(
+                    "Нет связи с сервером: %s. Продолжу, когда сеть вернётся",
+                    "No connection to the server: %s. Will continue when it returns"
+                ).format(e.why)
+            )
+            running = false
+            try {
+                ApiFactory.api(context).clientLog(
+                    ClientLogRequest("phone upload: сеть пропала — " + e.why)
+                )
+            } catch (ignored: Exception) {
+            }
+            if (Settings.phoneSyncOn(context)) start(context, days, delayMinutes = 3)
+            return
         } catch (e: Exception) {
             _status.value = _status.value.copy(
                 running = false,
@@ -436,6 +454,10 @@ object PhoneUpload {
                     // Остановили — это не сбой файла, и в ошибки он попадать не должен.
                     throw e
                 } catch (e: Exception) {
+                    // Нет сети — не помечаем файл нечитаемым и не считаем сбоем:
+                    // раньше один пропавший DNS записывал в «плохие» тридцать
+                    // снимков подряд, и они больше никогда не пробовались.
+                    if (isNetwork(e)) throw NetworkGone(describe(e))
                     _status.value = _status.value.copy(failed = _status.value.failed + 1)
                     val key = describe(e)
                     why[key] = (why[key] ?: 0) + 1
@@ -650,6 +672,25 @@ object PhoneUpload {
         if (stream is java.io.FileInputStream) stream.channel.position() else 0L
     } catch (e: Exception) {
         0L
+    }
+
+    /** Связь пропала: файл тут не виноват, надо просто подождать сеть. */
+    private class NetworkGone(val why: String) : IOException(why)
+
+    /** Ошибка сети, а не файла: DNS, обрыв, таймаут соединения. */
+    private fun isNetwork(e: Throwable?): Boolean {
+        var c = e
+        var depth = 0
+        while (c != null && depth < 6) {
+            if (c is java.net.UnknownHostException ||
+                c is java.net.ConnectException ||
+                c is java.net.NoRouteToHostException ||
+                c is java.net.SocketTimeoutException
+            ) return true
+            c = c.cause
+            depth++
+        }
+        return false
     }
 
     /** Тело ответа читается один раз — дальше несём его текстом. */
