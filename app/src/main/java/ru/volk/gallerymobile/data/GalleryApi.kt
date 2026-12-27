@@ -151,6 +151,10 @@ interface GalleryApi {
     @POST("api/admin/faces/name")
     suspend fun faceName(@Body body: FaceNameRequest): FaceNameResponse
 
+    /** Слить несколько кластеров лиц в один (как несколько фото в галерее). */
+    @POST("api/admin/faces/merge")
+    suspend fun facesMerge(@Body body: FaceMergeRequest): FaceMergeResponse
+
     /** Публичная ссылка на фото (живёт ~30 дней, работает без входа). */
     @POST("api/share")
     suspend fun share(@Body body: ShareRequest): ShareResponse

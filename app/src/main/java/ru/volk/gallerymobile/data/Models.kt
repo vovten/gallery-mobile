@@ -497,6 +497,16 @@ data class FaceNameResponse(
     val aliases: List<String> = emptyList()
 )
 
+/** Слияние кластеров: ids — что сливаем, target — кто останется (можно не задавать). */
+data class FaceMergeRequest(val ids: List<Long>, val target: Long? = null)
+
+data class FaceMergeResponse(
+    val id: Long = 0,
+    val size: Int = 0,
+    val name: String? = null,
+    val merged: Int = 0
+)
+
 /**
  * Один запрос на все действия с учётками: create / update / delete / logout_all.
  * Пустые (null) поля Gson не отправляет — сервер меняет только присланное.

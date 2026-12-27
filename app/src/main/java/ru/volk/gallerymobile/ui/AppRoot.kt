@@ -1093,7 +1093,7 @@ private fun BulkAction(
 
 /** Кружок выбора на плитке: пустой — не выбрано, залитый с ✓ — выбрано. */
 @Composable
-private fun SelectCircle(checked: Boolean, modifier: Modifier = Modifier) {
+internal fun SelectCircle(checked: Boolean, modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(22.dp)

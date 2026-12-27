@@ -3,6 +3,8 @@ package ru.volk.gallerymobile.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -562,6 +564,11 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var key by remember { mutableStateOf(0) }
+    // Выбор кластеров — тем же жестом, что и выбор фото на главном экране:
+    // долгое нажатие включает режим, дальше тап ставит/снимает галочки.
+    var selecting by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var merging by remember { mutableStateOf(false) }
 
     suspend fun load(reset: Boolean) {
         loading = true
@@ -584,6 +591,14 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     }
 
     LaunchedEffect(key) { load(true) }
+
+    // после слияния выбранные кластеры исчезли — гасим режим выбора
+    LaunchedEffect(key) {
+        if (key > 0) {
+            selecting = false
+            selected = emptySet()
+        }
+    }
 
     // Пауза после ввода: иначе на каждую букву летит запрос
     LaunchedEffect(nameQuery) {
@@ -653,12 +668,30 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             contentPadding = PaddingValues(8.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
         ) {
             items(clusters, key = { it.id }) { c ->
+                if (selecting) {
+                    FacePickCard(
+                        cluster = c,
+                        cover = ApiFactory.absolute(context, "/api/face/cover/" + c.id)!!,
+                        checked = c.id in selected,
+                        onClick = {
+                            selected = if (c.id in selected) selected - c.id
+                            else selected + c.id
+                        }
+                    )
+                    return@items
+                }
                 FaceCard(
                     cluster = c,
                     cover = ApiFactory.absolute(context, "/api/face/cover/" + c.id)!!,
+                    onStartSelect = {
+                        selecting = true
+                        selected = setOf(c.id)
+                    },
                     onSaved = { name, aliases ->
                         clusters = clusters.map {
                             if (it.id == c.id) it.copy(name = name, aliases = aliases) else it
@@ -706,16 +739,124 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             }
         }
     }
+
+    // ---------- панель «объединить» внизу, как панель выбора на главном экране
+    if (selecting) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(WebColors.Panel2)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+                Text(
+                    t("выбрано: ${selected.size}", "selected: ${selected.size}"),
+                    color = WebColors.Text,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.width(6.dp))
+                AdminButton(t("Все", "All"), !merging) {
+                    selected = if (clusters.isNotEmpty() && selected.size == clusters.size) {
+                        emptySet()
+                    } else {
+                        clusters.map { it.id }.toSet()
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                AdminButton(
+                    t("Объединить", "Merge"),
+                    selected.size >= 2 && !merging
+                ) {
+                    merging = true
+                    scope.launch {
+                        val (d, err) = repo.facesMerge(selected.toList())
+                        merging = false
+                        if (d == null) {
+                            onMsg(err ?: t("Ошибка", "Error"))
+                        } else {
+                            onMsg(
+                                t(
+                                    "Объединено: ${d.merged}, теперь фото: ${d.size}",
+                                    "Merged: ${d.merged}, photos now: ${d.size}"
+                                )
+                            )
+                            selecting = false
+                            selected = emptySet()
+                            key++
+                        }
+                    }
+                }
+                Spacer(Modifier.width(6.dp))
+                AdminButton(t("Отмена", "Cancel"), !merging) {
+                    selecting = false
+                    selected = emptySet()
+                }
+        }
+    }
 }
 
-/** Карточка кластера: обложка, счётчик фото, поле имени. */
+/** Карточка в режиме выбора: только обложка, счётчик и кружок. */
+@Composable
+private fun FacePickCard(
+    cluster: FaceCluster,
+    cover: String,
+    checked: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(WebColors.Panel)
+            .border(
+                1.dp,
+                if (checked) WebColors.Accent else WebColors.Line,
+                RoundedCornerShape(8.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(5.dp)
+    ) {
+        Column {
+            Box {
+                AsyncImage(
+                    model = cover,
+                    contentDescription = cluster.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clip(RoundedCornerShape(6.dp))
+                )
+                SelectCircle(
+                    checked = checked,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                )
+            }
+            Text(
+                t("${cluster.count} фото", "${cluster.count} photos"),
+                color = WebColors.Muted,
+                fontSize = 10.sp,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+            Text(
+                cluster.name?.takeIf { it.isNotBlank() } ?: t("без имени", "unnamed"),
+                color = if (cluster.name.isNullOrBlank()) WebColors.Muted else WebColors.Text,
+                fontSize = 11.sp,
+                maxLines = 1
+            )
+        }
+    }
+}
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FaceCard(
     cluster: FaceCluster,
     cover: String,
     repo: GalleryRepository,
     onSaved: (String, List<String>) -> Unit,
-    onMsg: (String) -> Unit
+    onMsg: (String) -> Unit,
+    onStartSelect: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val initial = if (cluster.aliases.isNotEmpty()) {
@@ -742,6 +883,8 @@ private fun FaceCard(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(6.dp))
+                // долгое нажатие на обложку — начать выбор (как у фото)
+                .combinedClickable(onClick = {}, onLongClick = onStartSelect)
         )
         Text(
             t("${cluster.count} фото", "${cluster.count} photos"),

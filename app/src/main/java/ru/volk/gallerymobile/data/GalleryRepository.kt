@@ -570,6 +570,16 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /** Слить кластеры лиц в один: все лица и имена переходят в один человек. */
+    suspend fun facesMerge(ids: List<Long>): Pair<FaceMergeResponse?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            api.facesMerge(FaceMergeRequest(ids)) to null
+        } catch (e: Exception) {
+            null to adminFailure(e, t("Не удалось объединить: ", "Could not merge: "))
+        }
+    }
+
     /** Общая часть ошибок админских запросов: 401/403/400 и текст сервера. */
     private fun adminFailure(e: Exception, prefix: String): String = when (e) {
         is HttpException -> adminError(e)
