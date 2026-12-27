@@ -352,6 +352,9 @@ object PhoneUpload {
         var bytesDone = 0L
         var started = 0
         hasMore = false
+        // Почему не вышло — по причинам, а не одним числом: без этого
+        // «не вышло 47» лечится только гаданием.
+        val why = LinkedHashMap<String, Int>()
         for ((item, hash) in hashed) {
             if (!alive()) return
             if (known.contains(hash)) {
@@ -381,18 +384,51 @@ object PhoneUpload {
                 )
             } catch (e: Exception) {
                 _status.value = _status.value.copy(failed = _status.value.failed + 1)
+                val key = describe(e)
+                why[key] = (why[key] ?: 0) + 1
             }
         }
         val s = _status.value
+        val top = why.entries.sortedByDescending { it.value }.take(3)
+            .joinToString("; ") { (r, n) -> "$n × $r" }
         _status.value = s.copy(
             running = false,
             current = "",
+            problem = s.failed > 0,
             message = when {
-                s.failed > 0 -> t("Готово, не вышло %d", "Done, %d failed").format(s.failed)
+                s.failed > 0 -> t("Не вышло %d: %s", "%d failed: %s").format(s.failed, top)
                 hasMore -> t("Продолжу позже", "Will continue later")
                 else -> t("Всё с телефона уже на сервере", "Everything is on the server")
             }
         )
+        if (why.isNotEmpty()) {
+            // Отчёт на сервер: устройство у человека, лог нужен здесь.
+            val text = buildString {
+                append("phone upload: failed ").append(s.failed)
+                append(", done ").append(s.done)
+                append(", total ").append(s.total).append('\n')
+                for ((r, n) in why) append(n).append(" × ").append(r).append('\n')
+            }
+            try {
+                ApiFactory.api(context).clientLog(ClientLogRequest(text))
+            } catch (e: Exception) {
+                CrashLog.save(context, Thread.currentThread(), e)
+            }
+        }
+    }
+
+    /** Причина сбоя одной строкой, без стектрейса. */
+    private fun describe(e: Exception): String {
+        if (e is retrofit2.HttpException) {
+            val body = try {
+                e.response()?.errorBody()?.string()?.take(160) ?: ""
+            } catch (x: Exception) {
+                ""
+            }
+            return "HTTP ${e.code()}" + if (body.isBlank()) "" else " " + body
+        }
+        val m = e.message ?: ""
+        return if (m.isBlank()) e.javaClass.simpleName else m.take(160)
     }
 
     /** Один файл: begin → куски → done. Возвращает «занято» с сервера (0 — не знаю). */
