@@ -107,7 +107,9 @@ fun ViewerScreen(
     /** Глазик: скрыть файл от всех или вернуть. null — успех, иначе текст ошибки. */
     onToggleHidden: suspend (Photo) -> String? = { null },
     /** Тап по строке каталога: показать этот каталог в ленте (главный экран). */
-    onOpenFolder: (String) -> Unit = {}
+    onOpenFolder: (String) -> Unit = {},
+    /** Тап по дате: перенести ленту на этот год и месяц файла. */
+    onOpenDate: (Int, Int) -> Unit = { _, _ -> }
 ) {
     // если список почему-то пуст — всё равно показываем само фото, а не закрываемся
     val list = photos.ifEmpty { listOf(start) }
@@ -318,19 +320,64 @@ fun ViewerScreen(
                     }
                 }
 
+                // Дата — такая же ссылка, как строка каталога ниже: тап переносит
+                // ленту на этот год и месяц. Год/месяц берём из ISO-даты файла:
+                // "2026-11-29T20:20:40+00:00" → (2026, 11).
+                val dateYm = remember(current.id) {
+                    val parts = (current.date ?: "").substringBefore('T').split('-')
+                    if (parts.size == 3) {
+                        val y = parts[0].toIntOrNull()
+                        val m = parts[1].toIntOrNull()
+                        if (y != null && m != null && m in 1..12) y to m else null
+                    } else {
+                        null
+                    }
+                }
                 val meta = buildList {
-                    current.dateLong?.let { add(it) }
                     current.durationText?.let { add(it) }
                     current.pixels?.let { add(it) }
                     current.sizeText?.let { add(it) }
                 }
-                if (meta.isNotEmpty()) {
+                if (current.dateLong != null || meta.isNotEmpty()) {
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        meta.joinToString(" · "),
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 13.sp
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        current.dateLong?.let { label ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(enabled = dateYm != null) {
+                                        dateYm?.let { (y, m) -> onOpenDate(y, m) }
+                                    }
+                                    .padding(vertical = 3.dp, horizontal = 2.dp)
+                            ) {
+                                Text(
+                                    label,
+                                    color = Color.White.copy(
+                                        alpha = if (dateYm != null) 0.85f else 0.72f
+                                    ),
+                                    fontSize = 13.sp
+                                )
+                                if (dateYm != null) {
+                                    // шеврон — та же подсказка кликабельности, что у каталога
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        "›",
+                                        color = Color.White.copy(alpha = 0.55f),
+                                        fontSize = 15.sp
+                                    )
+                                }
+                            }
+                        }
+                        if (meta.isNotEmpty()) {
+                            Text(
+                                (if (current.dateLong != null) " · " else "") +
+                                    meta.joinToString(" · "),
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
                 }
                 current.score?.takeIf { it > 0 }?.let {
                     Spacer(Modifier.height(4.dp))

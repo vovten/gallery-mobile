@@ -251,6 +251,12 @@ fun AppRoot(viewModel: GalleryViewModel) {
                     viewModel.openFolderFromViewer(path)
                     viewing = null
                 },
+                onOpenDate = { year, month ->
+                    // «покажи этот день» — лента переезжает на год и месяц файла
+                    viewModel.openDateFromViewer(year, month)
+                    viewing = null
+                    tab = Tab.PHOTOS
+                },
                 onDeleted = { p ->
                     // открытым остаётся сосед: следующее фото, а если удалили
                     // последнее — предыдущее. Список пуст → закрываем просмотр.

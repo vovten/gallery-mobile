@@ -343,6 +343,24 @@ class GalleryViewModel : ViewModel() {
         refresh(reset = true)
     }
 
+    /**
+     * Из просмотра файла: перенести ленту на его дату (год + месяц).
+     *
+     * Сбрасываем всё остальное — как при заходе в каталог из просмотра:
+     * поиск, воронку, папку и альбом. Иначе легко попасть в пустоту: в этом
+     * месяце нет роликов, а воронка осталась на «Видео».
+     */
+    fun openDateFromViewer(year: Int, month: Int) {
+        if (month !in 1..12) return
+        state = state.copy(
+            dir = "", album = null, albumTitle = "",
+            query = "", kind = "",
+            year = year, month = month
+        )
+        reloadFacets()
+        refresh(reset = true)
+    }
+
     /** Подняться на уровень выше. */
     fun goUp() {
         val idx = state.dir.lastIndexOf('/')
