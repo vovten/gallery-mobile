@@ -10,6 +10,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -194,6 +195,8 @@ fun ViewerScreen(
             ) {
                 // строка названия: справа от него — админские кнопки, на одном уровне
                 Row(verticalAlignment = Alignment.Top) {
+                    // Долгое нажатие на название = копировать имя файла в буфер.
+                    // Показываем короткий тост: иначе непонятно, сработало ли вообще.
                     Text(
                         current.displayTitle,
                         color = Color.White,
@@ -201,7 +204,26 @@ fun ViewerScreen(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .combinedClickable(
+                                onClick = {},
+                                onLongClick = {
+                                    val cm = context.getSystemService(
+                                        android.content.Context.CLIPBOARD_SERVICE
+                                    ) as android.content.ClipboardManager
+                                    cm.setPrimaryClip(
+                                        android.content.ClipData.newPlainText(
+                                            "gallery-file", current.displayTitle
+                                        )
+                                    )
+                                    Toast.makeText(
+                                        context,
+                                        t("Скопировано в буфер", "Copied to clipboard"),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            )
                     )
                     if (canDelete) {
                         Spacer(Modifier.width(12.dp))

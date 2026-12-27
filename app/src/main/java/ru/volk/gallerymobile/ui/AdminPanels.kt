@@ -593,13 +593,21 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
 
     LaunchedEffect(key) { load(true) }
 
-    // после слияния выбранные кластеры исчезли — гасим режим выбора
-    LaunchedEffect(key) {
-        if (key > 0) {
-            selecting = false
-            selected = emptySet()
+    // Мин. фото и «Без имени» применяются сами, с той же паузой, что и набор имени:
+    // отдельная кнопка «Применить» больше не нужна. Первый запуск — не в счёт.
+    var filtersReady by remember { mutableStateOf(false) }
+    LaunchedEffect(minSize, unnamedOnly) {
+        if (!filtersReady) {
+            filtersReady = true
+            return@LaunchedEffect
         }
+        kotlinx.coroutines.delay(350)
+        key++
     }
+
+    // после слияния выбранные кластеры исчезли — гасим режим выбора
+    // (делается прямо в обработчике, здесь не нужно: иначе любой перезапрос
+    // по фильтру сбрасывал бы выбор)
 
     // Пауза после ввода: иначе на каждую букву летит запрос
     LaunchedEffect(nameQuery) {
@@ -656,7 +664,31 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 modifier = Modifier.clickable { unnamedOnly = !unnamedOnly }
             )
             Spacer(Modifier.weight(1f))
-            AdminButton(t("Применить", "Apply"), true) { key++ }
+            // Кнопка объединения живёт здесь всегда: серая, пока выбрано меньше двух,
+            // активная — когда есть что сливать. Выбор включается долгим нажатием.
+            AdminButton(
+                t("Объединить", "Merge"),
+                selected.size >= 2 && !merging
+            ) {
+                merging = true
+                scope.launch {
+                    val (d, err) = repo.facesMerge(selected.toList())
+                    merging = false
+                    if (d == null) {
+                        onMsg(err ?: t("Ошибка", "Error"))
+                    } else {
+                        onMsg(
+                            t(
+                                "Объединено: ${d.merged}, теперь фото: ${d.size}",
+                                "Merged: ${d.merged}, photos now: ${d.size}"
+                            )
+                        )
+                        selecting = false
+                        selected = emptySet()
+                        key++
+                    }
+                }
+            }
         }
 
         error?.let {

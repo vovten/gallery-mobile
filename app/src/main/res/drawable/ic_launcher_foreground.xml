@@ -126,14 +126,31 @@
     <path
         android:fillColor="#4C2E19"
         android:pathData="M69.80,62.57 C72.54,62.57 74.75,64.77 74.75,67.51 C74.75,70.26 72.54,72.46 69.80,72.46 C67.06,72.46 64.85,70.26 64.85,67.51 C64.85,64.77 67.06,62.57 69.80,62.57 Z" />
-    <!-- абстрактный человечек на зелёном кадре, слева от подсолнуха:
-         круглая голова + купол плеч, без лица и деталей -->
+    <!-- человечек-палочки на зелёном кадре, слева от подсолнуха:
+         круглая голова, тело, ручки и ножки — тонкими штрихами -->
     <path
-        android:fillAlpha="0.95"
-        android:fillColor="#FFFFFF"
-        android:pathData="M41.00,59.90 C42.77,59.90 44.20,61.33 44.20,63.10 C44.20,64.87 42.77,66.30 41.00,66.30 C39.23,66.30 37.80,64.87 37.80,63.10 C37.80,61.33 39.23,59.90 41.00,59.90 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M41.00,58.90 C42.44,58.90 43.60,60.06 43.60,61.50 C43.60,62.94 42.44,64.10 41.00,64.10 C39.56,64.10 38.40,62.94 38.40,61.50 C38.40,60.06 39.56,58.90 41.00,58.90 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.20"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
     <path
-        android:fillAlpha="0.95"
-        android:fillColor="#FFFFFF"
-        android:pathData="M31.6,79.2 C31.6,72.9 34.5,68.6 41.0,68.6 C47.5,68.6 50.4,72.9 50.4,79.2 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M41.00,64.10 V72.60"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.20"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M41.00,66.40 L35.20,69.60 M41.00,66.40 L46.80,69.60"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.20"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M41.00,72.60 L35.90,78.30 M41.00,72.60 L46.10,78.30"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.20"
+        android:strokeLineCap="round" />
 </vector>
