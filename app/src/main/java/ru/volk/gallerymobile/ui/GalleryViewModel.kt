@@ -59,6 +59,8 @@ data class UiState(
     val birthMonths: List<String> = emptyList(),
     /** В месяце пусто — смотрели все месяцы. */
     val birthWide: Int = 0,
+    /** Сколько дней после даты считаем праздником (обычно неделя). */
+    val birthWindow: Int = 0,
     /** Ни даты, ни смысла: показаны все фото человека. */
     val birthMissed: Boolean = false,
     val personMany: Int = 0,
@@ -267,6 +269,7 @@ class GalleryViewModel : ViewModel() {
                     birthExact = page.birthExact,
                     birthMonths = page.birthMonths,
                     birthWide = page.birthWide,
+                    birthWindow = page.birthWindow,
                     birthMissed = page.birthMissed,
                     personMany = page.clusters.size,
                     narrowMissed = page.narrowMissed.orEmpty(),

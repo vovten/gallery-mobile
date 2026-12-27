@@ -1300,6 +1300,11 @@ private fun personStatus(state: UiState): String {
         if (days.isNotEmpty()) {
             ru += " · $days"
             en += " · $days"
+            // Празднуют не всегда точно в дату: окно — сам день и неделя после.
+            if (state.birthWindow > 0) {
+                ru += " + неделя после"
+                en += " + the week after"
+            }
         } else {
             ru += " · даты в карточке нет"
             en += " · no date saved"
@@ -1316,11 +1321,11 @@ private fun personStatus(state: UiState): String {
             en += " · no photos with them that day — showing the whole day"
         } else if (state.birthSem.isNotEmpty()) {
             if (state.birthExact > 0) {
-                ru += " · снимки этого дня и по смыслу «${state.birthSem}»"
-                en += " · that day and by meaning “${state.birthSem}”"
+                ru += " · снимки этих дней и по смыслу «${state.birthSem}»"
+                en += " · those days and by meaning “${state.birthSem}”"
             } else {
-                ru += " · снимков этого дня нет · по смыслу «${state.birthSem}»"
-                en += " · none that day · by meaning “${state.birthSem}”"
+                ru += " · в эти дни снимков нет · по смыслу «${state.birthSem}»"
+                en += " · none those days · by meaning “${state.birthSem}”"
             }
             if (state.birthWide != 0 && monRu.isNotEmpty()) {
                 ru += " · в этом месяце пусто, смотрел все месяцы"

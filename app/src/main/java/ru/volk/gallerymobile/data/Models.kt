@@ -148,6 +148,8 @@ data class PhotoPage(
     @SerializedName("birth_months") val birthMonths: List<String> = emptyList(),
     /** В месяце пусто — смотрели все месяцы. */
     @SerializedName("birth_wide") val birthWide: Int = 0,
+    /** Дней после даты, которые тоже считаем праздником (обычно 7). */
+    @SerializedName("birth_window") val birthWindow: Int = 0,
     @SerializedName("birth_missed") val birthMissed: Boolean = false,
     @SerializedName("clusters") val clusters: List<Long> = emptyList()
 ) {
