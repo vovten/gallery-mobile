@@ -593,7 +593,10 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
         quota = s?.quota ?: 0
         if (hasPerms()) loadFolders()
         // Админ перестал разрешать — гасим и нашу галочку, иначе она врёт.
-        if (s?.enabled != true && Settings.phoneSyncOn(context)) {
+        // Но только когда сервер это прямо сказал: `s == null` значит «не
+        // спросили» (сеть/сессия), и гасить из-за этого нельзя — иначе после
+        // установки галочка сама снималась и выгрузка стояла.
+        if (s != null && s.enabled == false && Settings.phoneSyncOn(context)) {
             PhoneUpload.disable(context)
             syncOn = false
         } else if (s?.enabled == true && Settings.phoneSyncOn(context)) {

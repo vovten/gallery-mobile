@@ -261,9 +261,14 @@ object PhoneUpload {
             run(context, days)
         } catch (e: NetworkGone) {
             // Сеть вернётся — вернёмся и мы. Файлы не помечены, начнём с них же.
+            val dns = e.why.contains("resolve", true) ||
+                e.why.contains("host", true)
             _status.value = _status.value.copy(
                 running = false, problem = true,
-                message = t(
+                message = if (dns) t(
+                    "Сервер не находится по имени (DNS): %s. Проверю снова через 3 минуты",
+                    "Cannot resolve the server name (DNS): %s. Will retry in 3 minutes"
+                ).format(e.why) else t(
                     "Нет связи с сервером: %s. Продолжу, когда сеть вернётся",
                     "No connection to the server: %s. Will continue when it returns"
                 ).format(e.why)
@@ -452,7 +457,26 @@ object PhoneUpload {
                     message = t("Загружаю", "Uploading")
                 )
                 try {
-                    val sent = sendOne(api, cr, item, hash)
+                    var sent = 0L
+                    var attempt = 0
+                    while (true) {
+                        try {
+                            sent = sendOne(api, cr, item, hash)
+                            break
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            // Сеть моргнула (DNS, обрыв): пара повторов дешевле,
+                            // чем остановка всей выгрузки из-за одного файла.
+                            if (!isNetwork(e) || attempt >= 2) throw e
+                            attempt++
+                            _status.value = _status.value.copy(
+                                message = t("Нет связи, повтор %d из 2",
+                                            "No connection, retry %d of 2").format(attempt)
+                            )
+                            delay(3000L * attempt)
+                        }
+                    }
                     bad.remove(badKey(item))
                     bytesDone += item.size
                     _status.value = _status.value.copy(
