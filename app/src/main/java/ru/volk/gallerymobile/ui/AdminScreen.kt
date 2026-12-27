@@ -44,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -395,6 +396,13 @@ private fun UserEditor(
     var dirty by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var savedText by remember { mutableStateOf("") }
+    // «сохранено» — тихая подпись без плашки: показалась и ушла.
+    LaunchedEffect(savedText) {
+        if (savedText.isNotBlank()) {
+            kotlinx.coroutines.delay(2000)
+            savedText = ""
+        }
+    }
     // Пароль, сгенерированный сервером при создании: показываем один раз в диалоге.
     var newPwd by remember { mutableStateOf<String?>(null) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
@@ -479,9 +487,13 @@ private fun UserEditor(
                     newPwd = gen
                 }
             } else {
-                val hhmm = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
-                    .format(java.util.Date())
-                savedText = t("сохранено", "saved") + " · " + hhmm
+                // Роли берём из ответа: если карточку успело перерисовать,
+                // в поле не должно остаться старое слово.
+                data.users.firstOrNull { it.id == user.id }?.let { fresh ->
+                    kinRoles = fresh.kin.groupBy { it.clusterId }
+                        .mapValues { (_, v) -> v.joinToString(", ") { it.term } }
+                }
+                savedText = t("сохранено", "saved")
             }
         }
     }
@@ -821,7 +833,10 @@ private fun UserEditor(
                 } else if (savedText.isNotBlank()) {
                     // В покое подписи нет: «изменения сохраняются сами» внизу
                     // карточки только мешало читать.
-                    Text(savedText, color = WebColors.Muted, fontSize = 12.5.sp)
+                    Text(
+                        savedText, color = WebColors.Muted,
+                        fontSize = 11.sp, modifier = Modifier.alpha(0.7f)
+                    )
                 }
             }
         }
