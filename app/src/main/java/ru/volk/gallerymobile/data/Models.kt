@@ -446,6 +446,11 @@ data class AdminUser(
     @SerializedName("roots") val roots: List<String> = emptyList(),
     /** Человеческое имя рядом с логином: «vovten» → «Владимир». */
     @SerializedName("full_name") val fullName: String = "",
+    /** Имя и фамилия — по отдельности: логин это для входа, а это — как зовут. */
+    @SerializedName("first_name") val firstName: String = "",
+    @SerializedName("last_name") val lastName: String = "",
+    /** Дата рождения: «1981-11-28» или «--11-28», если год неизвестен. */
+    @SerializedName("birth") val birth: String = "",
     /** Вычеркнутые подпапки внутри выданных корней. */
     @SerializedName("deny") val deny: List<String> = emptyList(),
     /** Роли родни: «тёща» → Баба Ната. Личные для каждого пользователя. */
@@ -612,6 +617,10 @@ data class AdminUserRequest(
     @SerializedName("albums_only") val albumsOnly: Boolean? = null,
     @SerializedName("roots") val roots: List<String>? = null,
     @SerializedName("full_name") val fullName: String? = null,
+    @SerializedName("first_name") val firstName: String? = null,
+    @SerializedName("last_name") val lastName: String? = null,
+    /** «ГГГГ-ММ-ДД» или «--ММ-ДД»; пустая строка — стереть дату. */
+    @SerializedName("birth") val birth: String? = null,
     /** Пустой список — снять все исключения; null — не трогать. */
     @SerializedName("deny") val deny: List<String>? = null,
     /** Роли родни: [{term, cluster_id}]. Пустой список — снять все. */

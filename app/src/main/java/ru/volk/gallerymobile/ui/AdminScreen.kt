@@ -377,7 +377,11 @@ private fun UserEditor(
         )
     }
     var kinFaces by remember { mutableStateOf<List<FaceCluster>>(emptyList()) }
-    var fullName by remember { mutableStateOf(user.fullName) }
+    // Логин — это то, чем входят; ниже — имя, фамилия и дата рождения.
+    var firstName by remember { mutableStateOf(user.firstName) }
+    var lastName by remember { mutableStateOf(user.lastName) }
+    // Дата рождения хранится как «1981-11-28» или «--11-28».
+    var birth by remember { mutableStateOf(user.birth) }
     // Две вкладки карточки: 0 — общие настройки, 1 — роли родни.
     var uTab by remember(user.id) { mutableStateOf(0) }
     var kinFilter by remember { mutableStateOf("") }
@@ -440,7 +444,9 @@ private fun UserEditor(
                     roots = if (isAdmin) emptyList() else topRoots(chosenRoots),
                     deny = if (isAdmin) emptyList() else topDeny(chosenRoots, chosenDeny),
                     kin = kinRoles.map { KinRole(term = it.value, clusterId = it.key) },
-                    fullName = fullName.trim()
+                    firstName = firstName.trim(),
+                    lastName = lastName.trim(),
+                    birth = birth.trim()
                 )
             } else {
                 AdminUserRequest(
@@ -454,7 +460,9 @@ private fun UserEditor(
                     roots = if (isAdmin) emptyList() else topRoots(chosenRoots),
                     deny = if (isAdmin) emptyList() else topDeny(chosenRoots, chosenDeny),
                     kin = kinRoles.map { KinRole(term = it.value, clusterId = it.key) },
-                    fullName = fullName.trim()
+                    firstName = firstName.trim(),
+                    lastName = lastName.trim(),
+                    birth = birth.trim()
                 )
             }
             val (data, err) = repo.adminUser(req)
@@ -558,7 +566,7 @@ private fun UserEditor(
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text(t("Имя пользователя", "Username")) },
+                label = { Text(t("Логин", "Login")) },
                 singleLine = true,
                 enabled = !busy,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -593,10 +601,34 @@ private fun UserEditor(
         // Логин — это для входа, а тут человеческое имя: «Владимир».
         // Пусто — в списке останется только логин.
         OutlinedTextField(
-            value = fullName,
-            onValueChange = { fullName = it; dirty = true },
-            label = { Text(t("Имя", "Name"), fontSize = 11.sp, color = WebColors.Muted) },
+            value = firstName,
+            onValueChange = { firstName = it; dirty = true },
+            label = { Text(t("Имя", "First name"), fontSize = 11.sp, color = WebColors.Muted) },
             placeholder = { Text(t("Владимир", "Vladimir"), fontSize = 13.sp) },
+            singleLine = true,
+            enabled = !busy,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+
+        OutlinedTextField(
+            value = lastName,
+            onValueChange = { lastName = it; dirty = true },
+            label = { Text(t("Фамилия", "Last name"), fontSize = 11.sp, color = WebColors.Muted) },
+            placeholder = { Text(t("Алешков", "Aleshkov"), fontSize = 13.sp) },
+            singleLine = true,
+            enabled = !busy,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
+
+        OutlinedTextField(
+            value = birth,
+            onValueChange = { birth = it; dirty = true },
+            label = { Text(t("Дата рождения", "Date of birth"), fontSize = 11.sp, color = WebColors.Muted) },
+            placeholder = { Text(t("1981-11-28 или --11-28", "1981-11-28 or --11-28"), fontSize = 13.sp) },
             singleLine = true,
             enabled = !busy,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
