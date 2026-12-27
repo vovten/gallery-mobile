@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -620,20 +621,24 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
         )
 
+        // Поиск — отдельной строкой на всю ширину: в общей строке с «Мин. фото»,
+        // галочкой и «Применить» от поля оставалась узкая щель.
+        OutlinedTextField(
+            value = nameQuery,
+            onValueChange = { nameQuery = it },
+            singleLine = true,
+            label = { Text(t("Имя или псевдоним", "Name or alias"), fontSize = 11.sp) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 2.dp)
+        )
+
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedTextField(
-                value = nameQuery,
-                onValueChange = { nameQuery = it },
-                singleLine = true,
-                label = { Text(t("Имя", "Name"), fontSize = 11.sp) },
-                modifier = Modifier.weight(1f)
-            )
-            Spacer(Modifier.width(8.dp))
             OutlinedTextField(
                 value = minSize,
                 onValueChange = { v -> minSize = v.filter { it.isDigit() }.take(3) },
@@ -746,6 +751,9 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .background(WebColors.Panel2)
+                // Системная полоса навигации ЖРЕТ нижний край экрана: без этого
+                // отступа панель оказывалась под ней и её просто не было видно.
+                .navigationBarsPadding()
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

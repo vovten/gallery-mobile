@@ -1309,7 +1309,7 @@ private fun rootCrumbText(kind: String): String = when (kind) {
     "video" -> t("Видео", "Videos")
     "hidden" -> t("Скрытые", "Hidden")
     "fav" -> t("Избранное", "Favorites")
-    else -> t("Все фото", "All photos")
+    else -> t("Все видео и фото", "All videos and photos")
 }
 
 @Composable
