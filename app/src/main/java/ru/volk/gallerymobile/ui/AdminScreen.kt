@@ -365,6 +365,10 @@ private fun UserEditor(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // автосохранение: любая правка ставит dirty, через 900 мс тишины уходит на сервер
+    var dirty by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var savedText by remember { mutableStateOf("") }
 
     // Именованные люди — один раз на экран: их несколько десятков.
     LaunchedEffect(Unit) {
@@ -374,20 +378,21 @@ private fun UserEditor(
         kinFaces = (data?.clusters ?: emptyList()).filter { !it.name.isNullOrBlank() }
     }
 
-    fun save() {
-        if (busy) return
+    fun push(create: Boolean, quiet: Boolean) {
+        if (saving) return
         error = null
-        if (isNew && name.trim().length < 2) {
+        if (create && name.trim().length < 2) {
             error = t("Имя: минимум 2 символа", "Name: at least 2 characters")
             return
         }
-        if (isNew && password.length < 6) {
+        if (create && password.length < 6) {
             error = t("Пароль: минимум 6 символов", "Password: at least 6 characters")
             return
         }
         scope.launch {
-            busy = true
-            val req = if (isNew) {
+            saving = true
+            if (!quiet) busy = true
+            val req = if (create) {
                 AdminUserRequest(
                     action = "create",
                     username = name.trim(),
@@ -402,7 +407,8 @@ private fun UserEditor(
                 AdminUserRequest(
                     action = "update",
                     id = user.id,
-                    password = password.ifBlank { null },
+                    // пароль живёт отдельно: половину набранного нельзя сохранять
+                    password = null,
                     isAdmin = isAdmin,
                     disabled = disabled,
                     albumsOnly = if (isAdmin) false else albumsOnly,
@@ -413,26 +419,59 @@ private fun UserEditor(
             }
             val (data, err) = repo.adminUser(req)
             if (data == null) {
+                saving = false
                 busy = false
                 error = err
                 return@launch
             }
             // доступы к альбомам — отдельными запросами, только изменённые
-            val uid = if (isNew) {
+            val uid = if (create) {
                 data.users.firstOrNull { it.username == name.trim() }?.id ?: 0L
             } else user.id
             if (uid > 0) {
                 albums.forEach { a ->
                     val want = a.id in chosenAlbums
-                    val had = if (isNew) false else user.id in a.userIds
+                    val had = if (create) false else user.id in a.userIds
                     if (want != had) repo.setAlbumAccess(a.id, uid, want)
                 }
             }
+            saving = false
             busy = false
-            onDone(
-                if (isNew) t("Пользователь создан", "User created")
-                else t("Сохранено", "Saved")
+            if (create) {
+                onDone(t("Пользователь создан", "User created"))
+            } else {
+                val hhmm = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+                    .format(java.util.Date())
+                savedText = t("сохранено", "saved") + " · " + hhmm
+            }
+        }
+    }
+
+    // Пауза после последней правки — и на сервер. Никакой кнопки «Сохранить».
+    LaunchedEffect(dirty, saving) {
+        if (!dirty || saving) return@LaunchedEffect
+        kotlinx.coroutines.delay(900)
+        if (dirty && !saving) {
+            dirty = false
+            push(create = false, quiet = true)
+        }
+    }
+
+    /** Пароль — единственное, что нельзя сохранять на лету: нужен явный жест. */
+    fun setPassword() {
+        if (saving || password.isBlank()) return
+        scope.launch {
+            saving = true
+            val (data, err) = repo.adminUser(
+                AdminUserRequest(action = "update", id = user.id, password = password)
             )
+            saving = false
+            if (data == null) {
+                error = err
+            } else {
+                password = ""
+                savedText = t("пароль обновлён", "password updated")
+            }
         }
     }
 
@@ -514,16 +553,28 @@ private fun UserEditor(
             modifier = Modifier.fillMaxWidth()
         )
 
+        // Пароль — единственное поле, которое нельзя сохранить само: половина
+        // набранного ушла бы на сервер. Поэтому явная кнопка, и только для учётки.
+        if (!isNew && password.isNotBlank()) {
+            TextButton(onClick = { setPassword() }, enabled = !saving) {
+                Text(t("Задать пароль", "Set password"), fontSize = 13.sp)
+            }
+        }
+
         Spacer(Modifier.height(10.dp))
         SectionLabel(t("Права", "Permissions"))
-        CheckRow(t("Администратор", "Administrator"), isAdmin, !busy) { isAdmin = it }
-        CheckRow(t("Заблокирован", "Blocked"), disabled, !busy) { disabled = it }
+        CheckRow(t("Администратор", "Administrator"), isAdmin, !busy) {
+            isAdmin = it; dirty = true
+        }
+        CheckRow(t("Заблокирован", "Blocked"), disabled, !busy) {
+            disabled = it; dirty = true
+        }
         CheckRow(
             t("Только альбомы", "Albums only"),
             albumsOnly,
             !busy && !isAdmin,
             hint = if (isAdmin) t("Администратор видит всё", "Administrators see everything") else null
-        ) { albumsOnly = it }
+        ) { albumsOnly = it; dirty = true }
 
         Spacer(Modifier.height(10.dp))
         SectionLabel(t("Доступные каталоги", "Visible folders"))
@@ -546,7 +597,7 @@ private fun UserEditor(
                 initial = chosenRoots,
                 initialDeny = chosenDeny,
                 enabled = !busy
-            ) { r, d -> chosenRoots = r; chosenDeny = d }
+            ) { r, d -> chosenRoots = r; chosenDeny = d; dirty = true }
         }
 
         Spacer(Modifier.height(10.dp))
@@ -613,6 +664,7 @@ private fun UserEditor(
                             val s = v.trim()
                             kinRoles = if (s.isEmpty()) kinRoles - f.id
                             else kinRoles + (f.id to s)
+                            dirty = true
                         },
                         placeholder = { Text(t("папа, тёща…", "dad, in-law…"), fontSize = 12.sp) },
                         singleLine = true,
@@ -642,6 +694,7 @@ private fun UserEditor(
                     !busy
                 ) { on ->
                     chosenAlbums = if (on) chosenAlbums + a.id else chosenAlbums - a.id
+                    dirty = true
                 }
             }
         }
@@ -652,23 +705,39 @@ private fun UserEditor(
         }
 
         Spacer(Modifier.height(14.dp))
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(9.dp))
-                .background(WebColors.Accent)
-                .clickable(enabled = !busy) { save() }
-                .padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            if (busy) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-            } else {
-                Text(
-                    if (isNew) t("Создать", "Create") else t("Сохранить", "Save"),
-                    color = Color.White,
-                    fontSize = 14.sp
-                )
+        if (isNew) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(WebColors.Accent)
+                    .clickable(enabled = !busy) { push(create = true, quiet = false) }
+                    .padding(vertical = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                } else {
+                    Text(t("Создать", "Create"), color = Color.White, fontSize = 14.sp)
+                }
+            }
+        } else {
+            // Кнопки «Сохранить» нет: всё уходит само через 900 мс после правки,
+            // здесь только честный статус — чтобы было видно, что данные ушли.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (saving) {
+                    CircularProgressIndicator(
+                        color = WebColors.Muted, strokeWidth = 1.6.dp,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(t("сохраняю…", "saving…"), color = WebColors.Muted, fontSize = 12.5.sp)
+                } else {
+                    Text(
+                        savedText.ifBlank { t("изменения сохраняются сами", "changes save themselves") },
+                        color = WebColors.Muted, fontSize = 12.5.sp
+                    )
+                }
             }
         }
 
