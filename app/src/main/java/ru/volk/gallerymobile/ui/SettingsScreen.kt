@@ -566,9 +566,15 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
             modifier = Modifier.fillMaxWidth().height(6.dp),
             color = WebColors.Accent
         )
+        // Процент текущего файла: одно видео на полгигабайта иначе выглядит
+        // как «зависло», даже когда всё идёт.
+        val pct = if (st.currentSize > 0) {
+            (st.currentPart * 100 / st.currentSize).toInt().coerceIn(0, 100)
+        } else 0
         Text(
             t("%d из %d · %s", "%d of %d · %s")
-                .format(st.done, st.total, st.message.ifBlank { st.current }),
+                .format(st.done, st.total, st.message.ifBlank { st.current }) +
+                if (st.currentSize > 0) " · $pct%" else "",
             fontSize = 12.sp,
             color = WebColors.Muted
         )

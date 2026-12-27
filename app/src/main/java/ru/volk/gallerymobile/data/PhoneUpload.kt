@@ -46,7 +46,7 @@ import kotlin.math.min
  */
 object PhoneUpload {
 
-    private const val PART = 4 * 1024 * 1024
+    private const val PART = 16 * 1024 * 1024
     private const val CHECK_BATCH = 200
     private const val MAX_TRIES = 3
     private const val WORK = "phone-upload"
@@ -85,6 +85,9 @@ object PhoneUpload {
         val folder: String = "",
         /** Откуда берём сейчас: DCIM/Camera и подобное. */
         val from: String = "",
+        /** Сколько байт текущего файла уже на сервере и каков он целиком. */
+        val currentPart: Long = 0,
+        val currentSize: Long = 0,
         /** Последняя строка — про проблему, её надо показать заметно. */
         val problem: Boolean = false
     )
@@ -321,7 +324,9 @@ object PhoneUpload {
             return
         }
         val cr = context.contentResolver
-        val items = scan(context, days)
+        // Сначала мелочь: человек видит, что дело пошло, а не ждёт полугиговое
+        // видео, глядя на нули.
+        val items = scan(context, days).sortedBy { it.size }
         _status.value = _status.value.copy(
             enabled = true,
             total = items.size,
@@ -391,6 +396,7 @@ object PhoneUpload {
                 started++
                 _status.value = _status.value.copy(
                     current = item.name, from = item.path,
+                    currentPart = 0, currentSize = item.size,
                     message = t("Загружаю", "Uploading")
                 )
                 try {
@@ -471,34 +477,110 @@ object PhoneUpload {
         val id = begin.id ?: throw IOException("сервер не дал номер загрузки")
         var offset = begin.offset
         var tries = 0
-        while (offset < item.size) {
-            if (!alive()) {
-                api.uploadAbort(UploadDoneRequest(id))
-                throw IOException("остановлено")
-            }
-            val len = min(PART.toLong(), item.size - offset).toInt()
-            val bytes = readPart(cr, item.uri, offset, len)
-            if (bytes.isEmpty()) throw IOException("файл не читается")
-            try {
-                val reply = api.uploadPart(id, offset, bytes.toRequestBody(CT))
-                offset = reply.received
-                tries = 0
-            } catch (e: HttpException) {
-                val got = conflictOffset(e)
-                // 409 — сервер принял меньше, чем мы думали (обрыв). Продолжаем с его числа.
-                if (e.code() == 409 && got != null && got != offset) {
-                    offset = got
-                    continue
+        // Поток открываем ОДИН раз на файл и читаем подряд. Раньше на каждый
+        // кусок заново открывали файл и пропускали offset байт — на полугиговом
+        // видео это десятки гигабайт лишнего чтения, отсюда «ползёт часами».
+        val ins = cr.openInputStream(item.uri)
+            ?: throw IOException("нет доступа к файлу")
+        ins.use { stream ->
+            skipExactly(stream, offset)
+            var position = offset
+            val buf = ByteArray(PART)
+            while (position < item.size) {
+                if (!alive()) {
+                    api.uploadAbort(UploadDoneRequest(id))
+                    throw IOException("остановлено")
                 }
-                if (++tries > MAX_TRIES) throw e
-                delay(1000L * tries)
-            } catch (e: IOException) {
-                if (++tries > MAX_TRIES) throw e
-                delay(1000L * tries)
+                val want = min(PART.toLong(), item.size - position).toInt()
+                var read = 0
+                while (read < want) {
+                    val n = stream.read(buf, read, want - read)
+                    if (n <= 0) break
+                    read += n
+                }
+                if (read == 0) throw IOException("файл не читается")
+                val bytes = if (read == want) buf else buf.copyOf(read)
+                try {
+                    val reply = api.uploadPart(id, position, bytes.toRequestBody(CT))
+                    // Сервер мог принять меньше, чем послали (обрыв) — он говорит,
+                    // сколько у него лежит; остаток уже в буфере, но проще
+                    // перечитать с его смещения и продолжить подряд.
+                    val got = reply.received
+                    if (got > position + read) throw IOException("сервер перескочил вперёд")
+                    if (got < position + read) {
+                        seekBack(stream, position + read - got)
+                    }
+                    position = got
+                    offset = got
+                    tries = 0
+                    _status.value = _status.value.copy(
+                        currentPart = position,
+                        currentSize = item.size
+                    )
+                } catch (e: HttpException) {
+                    val got = conflictOffset(e)
+                    if (e.code() == 409 && got != null && got != position) {
+                        // Переспросить сервер: он знает, сколько у него на самом деле.
+                        seekTo(stream, got)
+                        position = got
+                        offset = got
+                        continue
+                    }
+                    if (++tries > MAX_TRIES) throw e
+                    delay(1000L * tries)
+                    // Сеть упала на этом куске — прочитанное надо повторить
+                    // с того места, где сервер остановился.
+                    seekTo(stream, offset)
+                    position = offset
+                } catch (e: IOException) {
+                    if (++tries > MAX_TRIES) throw e
+                    delay(1000L * tries)
+                    seekTo(stream, offset)
+                    position = offset
+                }
             }
         }
         val done = api.uploadDone(UploadDoneRequest(id))
         return done.used
+    }
+
+    /** Пропустить ровно n байт: skip() вправе вернуть меньше. */
+    private fun skipExactly(stream: java.io.InputStream, n: Long) {
+        var left = n
+        while (left > 0) {
+            val skipped = stream.skip(left)
+            if (skipped <= 0) {
+                // skip иногда не работает (pipe, некоторые провайдеры) — читаем вручную.
+                if (stream.read() < 0) throw IOException("файл короче ожидаемого")
+                left--
+            } else {
+                left -= skipped
+            }
+        }
+    }
+
+    private fun seekTo(stream: java.io.InputStream, position: Long) {
+        try {
+            if (stream is java.io.FileInputStream) {
+                stream.channel.position(position)
+                return
+            }
+        } catch (e: Exception) {
+            // не умеет — перечитываем заново
+        }
+        throw IOException("поток не поддерживает перемотку")
+    }
+
+    /** Отступить назад на n байт уже прочитанного. */
+    private fun seekBack(stream: java.io.InputStream, n: Long) {
+        if (n <= 0) return
+        seekTo(stream, streamPosition(stream) - n)
+    }
+
+    private fun streamPosition(stream: java.io.InputStream): Long = try {
+        if (stream is java.io.FileInputStream) stream.channel.position() else 0L
+    } catch (e: Exception) {
+        0L
     }
 
     private fun conflictOffset(e: HttpException): Long? = try {
