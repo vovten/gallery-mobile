@@ -47,6 +47,9 @@ import kotlin.math.min
 object PhoneUpload {
 
     private const val PART = 8 * 1024 * 1024
+
+    /** Список «плохих» файлов собирался этой сборкой; при смене — чистим. */
+    private const val BAD_RESET = "1.13.4"
     private const val CHECK_BATCH = 200
     private const val MAX_TRIES = 3
     private const val WORK = "phone-upload"
@@ -350,6 +353,13 @@ object PhoneUpload {
         val cr = context.contentResolver
         // Заведомо нечитаемые файлы выкидываем сразу: иначе каждый заход
         // начинается с них и счётчик стоит на нуле.
+        // Список «плохих» файлов собран прошлой сборкой. Если она ошибалась
+        // (сеть, размер куска), эти файлы иначе не попробуются уже никогда.
+        val ver = BAD_RESET
+        if (Settings.phoneBadVer(context) != ver) {
+            Settings.setPhoneBad(context, emptySet())
+            Settings.setPhoneBadVer(context, ver)
+        }
         val bad = Settings.phoneBad(context)
         // Сначала мелочь: человек видит, что дело пошло, а не ждёт полугиговое
         // видео, глядя на нули.

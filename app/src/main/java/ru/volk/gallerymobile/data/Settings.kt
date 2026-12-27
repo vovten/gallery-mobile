@@ -20,6 +20,7 @@ object Settings {
     private const val KEY_PHONE_PROMPT = "phone_prompt_done"
     private const val KEY_PHONE_SYNC = "phone_sync_on"
     private const val KEY_PHONE_BAD = "phone_bad_files"
+    private const val KEY_PHONE_BAD_VER = "phone_bad_ver"
     private const val KEY_PHONE_DIRS = "phone_dirs"
 
     // Умолчаний нет намеренно: чужой сервер в чужом приложении — это либо
@@ -185,6 +186,14 @@ object Settings {
 
     fun setPhoneBad(context: Context, bad: Set<String>) {
         prefs(context).edit().putStringSet(KEY_PHONE_BAD, bad.take(500).toSet()).apply()
+    }
+
+    /** Версия, при которой собирался список «плохих» файлов. */
+    fun phoneBadVer(context: Context): String =
+        prefs(context).getString(KEY_PHONE_BAD_VER, "") ?: ""
+
+    fun setPhoneBadVer(context: Context, ver: String) {
+        prefs(context).edit().putString(KEY_PHONE_BAD_VER, ver).apply()
     }
 }
 
