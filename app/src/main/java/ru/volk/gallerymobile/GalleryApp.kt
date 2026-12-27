@@ -34,6 +34,11 @@ class GalleryApp : Application(), Configuration.Provider {
      */
     override fun onCreate() {
         super.onCreate()
+        // Открыли приложение — сразу выгружаем всё, что накопилось в выбранных
+        // каталогах. Ждать, пока человек зайдёт в настройки, нельзя: галочка
+        // уже стоит, значит работа должна идти сама. Политика очереди KEEP,
+        // поэтому повторные запуски не плодят копии.
+        wakeOnLaunch()
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean, uri: Uri?) {
                 wakeUpload()
@@ -48,6 +53,19 @@ class GalleryApp : Application(), Configuration.Provider {
             )
         } catch (e: Exception) {
             // Провайдер не дал подписаться — расписание всё равно работает.
+        }
+    }
+
+    /** Запуск приложения: очередь на выгрузку, если галочка включена. */
+    private fun wakeOnLaunch() {
+        try {
+            if (!Settings.phoneSyncOn(this)) return
+            if (Settings.phoneDirs(this).isEmpty()) return
+            PhoneUpload.schedule(this)
+            PhoneUpload.start(this)
+            wokeAt = System.currentTimeMillis()
+        } catch (e: Exception) {
+            // Приложение не должно падать из-за фоновой работы.
         }
     }
 

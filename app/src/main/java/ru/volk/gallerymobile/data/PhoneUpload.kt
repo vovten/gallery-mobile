@@ -176,7 +176,7 @@ object PhoneUpload {
 
     /**
      * Включить выгрузку: с этого момента и до выключения телефон потихоньку
-     * отдаёт серверу свои фото и видео. Периодическая задача раз в 6 часов
+     * отдаёт серверу свои фото и видео. Периодическая задача раз в 2 часа
      * подхватывает новые снимки, первый заход стартует сразу.
      */
     fun enable(context: Context) {
@@ -202,7 +202,10 @@ object PhoneUpload {
     fun schedule(context: Context) {
         val app = context.applicationContext
         PhoneUploadWorker.ensureChannel(app)
-        val req = PeriodicWorkRequestBuilder<PhoneUploadWorker>(6, TimeUnit.HOURS)
+        // Раз в два часа, а не в шесть: новые снимки должны уезжать в тот же
+        // день, а не «когда-нибудь». Наблюдатель за медиатекой ловит свежие
+        // файлы сразу, эта задача — страховка на случай, если процесс убили.
+        val req = PeriodicWorkRequestBuilder<PhoneUploadWorker>(2, TimeUnit.HOURS)
             // Без окна: режим «всё с телефона», а не «последние три месяца».
             .setInputData(workDataOf(PhoneUploadWorker.KEY_DAYS to ALL_DAYS))
             .setConstraints(
