@@ -20,6 +20,10 @@ interface GalleryApi {
     @GET("api/me")
     suspend fun me(): LoginResponse
 
+    /** Сменить свой пароль. Сессии сбрасываются, в ответе — новый токен. */
+    @POST("api/password")
+    suspend fun changePassword(@Body body: PasswordRequest): PasswordReply
+
     @GET("api/health")
     suspend fun health(): Map<String, Any>
 

@@ -263,7 +263,23 @@ data class Timeline(
 data class UserInfo(
     @SerializedName("id") val id: Long = 0,
     @SerializedName("username") val username: String? = null,
-    @SerializedName("is_admin") val isAdmin: Boolean = false
+    @SerializedName("is_admin") val isAdmin: Boolean = false,
+    /** Пароль временный: выдан админом при создании, при входе надо сменить. */
+    @SerializedName("must_change") val mustChange: Boolean = false
+)
+
+/** Смена своего пароля: старый (временный) и новый. */
+data class PasswordRequest(
+    @SerializedName("old") val old: String,
+    @SerializedName("new") val new: String
+)
+
+/** Ответ на смену пароля: сервер сбрасывает сессии, поэтому отдаёт новый токен. */
+data class PasswordReply(
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("token") val token: String? = null,
+    @SerializedName("expires_in") val expiresIn: Long = 0,
+    @SerializedName("error") val error: String? = null
 )
 
 data class LoginResponse(
@@ -413,7 +429,9 @@ data class AdminUser(
     /** Вычеркнутые подпапки внутри выданных корней. */
     @SerializedName("deny") val deny: List<String> = emptyList(),
     /** Роли родни: «тёща» → Баба Ната. Личные для каждого пользователя. */
-    @SerializedName("kin") val kin: List<KinRole> = emptyList()
+    @SerializedName("kin") val kin: List<KinRole> = emptyList(),
+    /** Временный пароль ещё не сменён — в списке рисуем метку. */
+    @SerializedName("must_change") val mustChange: Boolean = false
 ) {
     /** Дата создания строкой — как в вебе, только без локали браузера. */
     val createdText: String
@@ -428,7 +446,10 @@ data class AdminUser(
 data class AdminUsersResponse(
     @SerializedName("users") val users: List<AdminUser> = emptyList(),
     /** Все корни на диске — из них выбираются доступные каталоги. */
-    @SerializedName("all_roots") val allRoots: List<String> = emptyList()
+    @SerializedName("all_roots") val allRoots: List<String> = emptyList(),
+    /** Пароль, сгенерированный при создании: приходит один раз в этом ответе. */
+    @SerializedName("created_password") val createdPassword: String? = null,
+    @SerializedName("created_username") val createdUsername: String? = null
 )
 
 /** Ответ /api/admin/tree: подпапки указанной папки (или корней, если пусто). */

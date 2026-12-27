@@ -178,6 +178,10 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 onOpenSettings = { tab = Tab.SETTINGS }
             )
 
+            // Временный пароль из админки: сервер закрывает всё, кроме смены пароля,
+            // поэтому перекрываем приложение целиком, а не диалогом.
+            viewModel.mustChange -> PwdGateScreen(viewModel)
+
             tab == Tab.PHOTOS -> PhotosTab(
                 state = state,
                 viewModel = viewModel,

@@ -687,6 +687,46 @@ class GalleryRepository(private val context: Context) {
     }
 
     /**
+     * Сменить свой пароль (первый вход с временным или просто по желанию).
+     * Возвращает текст ошибки или null.
+     *
+     * После успеха сервер сбрасывает все сессии, поэтому новый пароль и новый токен
+     * надо сохранить сразу: иначе следующий запуск пытался бы войти старым паролем
+     * и человек видел бы «неверный логин или пароль» на ровном месте.
+     */
+    suspend fun changePassword(new: String): String? {
+        // Старый (временный) пароль берём из настроек: человек только что вошёл с ним.
+        val old = Settings.password(context)
+        return try {
+            val r = api.changePassword(PasswordRequest(old, new))
+            if (!r.ok) {
+                r.error ?: t("Не удалось сменить пароль", "Could not change the password")
+            } else {
+                Settings.save(context, Settings.baseUrl(context),
+                    Settings.username(context), new)
+                val tok = r.token
+                if (!tok.isNullOrBlank()) {
+                    TokenStore.token = tok
+                    Settings.saveToken(context, tok, r.expiresIn)
+                }
+                null
+            }
+        } catch (e: HttpException) {
+            if (e.code() == 401) {
+                Settings.clearToken(context)
+                t("Сессия истекла — войдите заново", "Session expired — sign in again")
+            } else {
+                serverErrorText(e) ?: msgServerError(e.code())
+            }
+        } catch (e: IOException) {
+            t("Нет связи с сервером: ", "No connection to server: ") +
+                (e.message ?: t("сеть недоступна", "network unavailable"))
+        } catch (e: Exception) {
+            t("Ошибка: ", "Error: ") + (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    /**
      * Удалить фото с сервера (файл уезжает в корзину, запись из базы убирается).
      * Возвращает null при успехе либо текст ошибки для показа человеку.
      */

@@ -104,6 +104,13 @@ class GalleryViewModel : ViewModel() {
     var funnelKinds by mutableStateOf(listOf("all"))
         private set
 
+    /**
+     * Первый вход с временным паролем: пока человек не задал свой, сервер не отдаёт
+     * ни фото, ни настройки. Экран входа в приложение перекрывает «смените пароль».
+     */
+    var mustChange by mutableStateOf(false)
+        private set
+
     private var repo: GalleryRepository? = null
     private var pendingReset: Boolean? = null
 
@@ -142,8 +149,23 @@ class GalleryViewModel : ViewModel() {
             }
             if (info == null) return@launch // спросить не удалось: оставляем как было
             info.user?.isAdmin?.let { isAdmin = it }
+            info.user?.mustChange?.let { mustChange = it }
             info.funnelKinds?.takeIf { it.isNotEmpty() }?.let { funnelKinds = it }
         }
+    }
+
+    /**
+     * Сменить свой пароль при первом входе. Старый берём из настроек: человек только
+     * что вошёл с ним, второй раз набирать незачем. Возвращает текст ошибки или null.
+     */
+    suspend fun changeOwnPassword(new: String): String? {
+        val r = repo ?: return null
+        val err = withContext(Dispatchers.IO) { r.changePassword(new) }
+        if (err == null) {
+            mustChange = false
+            loadMe()
+        }
+        return err
     }
 
     /** Разрешён ли пункт обычному пользователю: «включено всё» разрешает всё. */

@@ -305,6 +305,11 @@ private fun UserList(
                         Spacer(Modifier.width(4.dp))
                         Badge(t("только альбомы", "albums only"), WebColors.Muted, WebColors.Panel2)
                     }
+                    // Пароль выдан, но свой человек ещё не задал
+                    if (u.mustChange) {
+                        Spacer(Modifier.width(4.dp))
+                        Badge(t("временный пароль", "temp password"), WebColors.Muted, WebColors.Panel2)
+                    }
                 }
                 Spacer(Modifier.height(3.dp))
                 Text(
@@ -390,6 +395,9 @@ private fun UserEditor(
     var dirty by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var savedText by remember { mutableStateOf("") }
+    // Пароль, сгенерированный сервером при создании: показываем один раз в диалоге.
+    var newPwd by remember { mutableStateOf<String?>(null) }
+    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
 
     // Именованные люди — один раз на экран: их несколько десятков.
     LaunchedEffect(Unit) {
@@ -406,7 +414,8 @@ private fun UserEditor(
             error = t("Имя: минимум 2 символа", "Name: at least 2 characters")
             return
         }
-        if (create && password.length < 6) {
+        // Пустое поле — законный выбор: сервер сам придумает временный пароль.
+        if (create && password.isNotEmpty() && password.length < 6) {
             error = t("Пароль: минимум 6 символов", "Password: at least 6 characters")
             return
         }
@@ -461,7 +470,14 @@ private fun UserEditor(
             saving = false
             busy = false
             if (create) {
-                onDone(t("Пользователь создан", "User created"))
+                val gen = data.createdPassword
+                if (gen.isNullOrBlank()) {
+                    onDone(t("Пользователь создан", "User created"))
+                } else {
+                    // Пароль показываем один раз и не закрываем сам: его надо успеть
+                    // передать человеку, а «создан» без пароля бесполезно.
+                    newPwd = gen
+                }
             } else {
                 val hhmm = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
                     .format(java.util.Date())
@@ -581,7 +597,8 @@ private fun UserEditor(
             onValueChange = { password = it },
             label = {
                 Text(
-                    if (isNew) t("Пароль", "Password")
+                    if (isNew) t("Пароль (пусто — сгенерирую сам)",
+                        "Password (blank — generate one)")
                     else t("Новый пароль (пусто — не менять)", "New password (blank — keep)"),
                     fontSize = 11.sp,
                     color = WebColors.Muted
@@ -825,6 +842,39 @@ private fun UserEditor(
 
         Spacer(Modifier.height(30.dp))
         Box(Modifier.navigationBarsPadding())
+    }
+
+    newPwd?.let { pwd ->
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text(t("Временный пароль", "Temporary password")) },
+            text = {
+                Column {
+                    Text(
+                        t("Передайте его человеку. При первом входе приложение попросит "
+                          + "сменить пароль на свой.",
+                          "Give it to the person. On first sign-in the app will ask to "
+                          + "change it."),
+                        fontSize = 13.sp,
+                        color = WebColors.Muted
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(pwd, fontSize = 20.sp, color = WebColors.Text)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { newPwd = null }) {
+                    Text(t("Готово", "Done"))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(pwd))
+                }) {
+                    Text(t("Скопировать", "Copy"))
+                }
+            }
+        )
     }
 
     if (confirmDelete) {
