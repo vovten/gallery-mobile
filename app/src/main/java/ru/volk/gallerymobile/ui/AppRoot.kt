@@ -1274,6 +1274,31 @@ private fun gridStatusText(state: UiState): String? = when {
  * «найдено / показано» — человек и описание внутри его фото ищутся по-другому.
  */
 private fun personStatus(state: UiState): String {
+    // «День рождения мамы»: другой расклад, поэтому и подпись другая.
+    if (state.birthdays.isNotEmpty()) {
+        val days = state.birthdays.joinToString(", ") { d ->
+            val p = d.split("-")
+            if (p.size == 2) p[1] + "." + p[0] else d
+        }
+        val who = if (state.person.isNotEmpty()) " " + state.person else ""
+        if (state.birthLoose.isNotEmpty()) {
+            return t(
+                "День рождения$who · $days · фото с ним в этот день нет — показан весь день · ${fmtNum(state.total)}",
+                "Birthday of$who · $days · no photos with them that day — showing the whole day · ${fmtNum(state.total)}"
+            )
+        }
+        if (state.total == 0) {
+            return t(
+                "День рождения$who · $days · снимков не нашлось",
+                "Birthday of$who · $days · nothing found"
+            )
+        }
+        val extra = if (state.personRest.isNotEmpty()) " · «${state.personRest}»" else ""
+        return t(
+            "День рождения$who · $days$extra · найдено ${fmtNum(state.total)}",
+            "Birthday of$who · $days$extra · ${fmtNum(state.total)} found"
+        )
+    }
     var label = t("Человек: ${state.person}", "Person: ${state.person}")
     if (state.personMany > 1) {
         label += t(" · имён совпало: ${state.personMany}", " · ${state.personMany} names matched")

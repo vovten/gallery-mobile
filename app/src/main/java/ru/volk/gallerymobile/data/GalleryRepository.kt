@@ -595,6 +595,16 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /** Дата рождения человека. Пустая строка стирает дату. */
+    suspend fun faceBirth(id: Long, birth: String): Pair<BirthReply?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            api.faceBirth(FaceBirthRequest(id, birth)) to null
+        } catch (e: Exception) {
+            null to adminFailure(e, t("Не удалось сохранить дату: ", "Could not save the date: "))
+        }
+    }
+
     suspend fun faceName(id: Long, name: String): Pair<FaceNameResponse?, String?> {
         ensureAuth()?.let { return null to it }
         return try {

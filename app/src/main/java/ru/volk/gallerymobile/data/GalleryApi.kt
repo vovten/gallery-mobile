@@ -151,6 +151,10 @@ interface GalleryApi {
     @POST("api/admin/faces/name")
     suspend fun faceName(@Body body: FaceNameRequest): FaceNameResponse
 
+    /** Дата рождения человека — по ней ищется «день рождения мамы». */
+    @POST("api/admin/faces/birth")
+    suspend fun faceBirth(@Body body: FaceBirthRequest): BirthReply
+
     /** Слить несколько кластеров лиц в один (как несколько фото в галерее). */
     @POST("api/admin/faces/merge")
     suspend fun facesMerge(@Body body: FaceMergeRequest): FaceMergeResponse

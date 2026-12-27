@@ -136,6 +136,11 @@ data class PhotoPage(
     @SerializedName("person_kind") val personKind: String? = null,
     @SerializedName("rest") val rest: String? = null,
     @SerializedName("narrow_missed") val narrowMissed: String? = null,
+    /** «День рождения мамы»: дни (ММ-ДД), по которым искали. */
+    @SerializedName("birthdays") val birthdays: List<String> = emptyList(),
+    /** Даты есть, а снимков с человеком в этот день нет — показан весь день. */
+    @SerializedName("birth_loose") val birthLoose: String? = null,
+    @SerializedName("birth_missed") val birthMissed: Boolean = false,
     @SerializedName("clusters") val clusters: List<Long> = emptyList()
 ) {
     val list: List<Photo> get() = if (items.isNotEmpty()) items else photos
@@ -403,6 +408,8 @@ data class AdminUser(
     @SerializedName("search_mode") val searchMode: String = "auto",
     @SerializedName("albums_only") val albumsOnly: Boolean = false,
     @SerializedName("roots") val roots: List<String> = emptyList(),
+    /** Человеческое имя рядом с логином: «vovten» → «Владимир». */
+    @SerializedName("full_name") val fullName: String = "",
     /** Вычеркнутые подпапки внутри выданных корней. */
     @SerializedName("deny") val deny: List<String> = emptyList(),
     /** Роли родни: «тёща» → Баба Ната. Личные для каждого пользователя. */
@@ -519,6 +526,8 @@ data class FaceCluster(
     @SerializedName("size") val count: Int = 0,
     @SerializedName("photo_id") val photoId: Long = 0,
     val name: String? = null,
+    /** Дата рождения человека: «1985-05-14» или «--05-14» (год неизвестен). */
+    val birth: String? = null,
     val aliases: List<String> = emptyList()
 )
 
@@ -529,6 +538,9 @@ data class FacesResponse(
 )
 
 data class FaceNameRequest(val id: Long, val name: String)
+
+/** Пустая строка стирает дату; год можно не указывать («14.05»). */
+data class FaceBirthRequest(val id: Long, val birth: String)
 
 data class FaceNameResponse(
     val name: String? = null,
@@ -558,6 +570,7 @@ data class AdminUserRequest(
     @SerializedName("disabled") val disabled: Boolean? = null,
     @SerializedName("albums_only") val albumsOnly: Boolean? = null,
     @SerializedName("roots") val roots: List<String>? = null,
+    @SerializedName("full_name") val fullName: String? = null,
     /** Пустой список — снять все исключения; null — не трогать. */
     @SerializedName("deny") val deny: List<String>? = null,
     /** Роли родни: [{term, cluster_id}]. Пустой список — снять все. */
@@ -572,5 +585,14 @@ data class KinRole(
     @SerializedName("term") val term: String = "",
     @SerializedName("cluster_id") val clusterId: Long = 0,
     /** Приходит только от сервера — для подписи в списке. */
-    @SerializedName("name") val name: String? = null
+    @SerializedName("name") val name: String? = null,
+    /** Дата рождения человека: «1985-05-14» или «--05-14», если год неизвестен. */
+    @SerializedName("birth") val birth: String? = null
+)
+
+/** Ответ на сохранение даты рождения: пустая строка = дата стёрта. */
+data class BirthReply(
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("birth") val birth: String = ""
 )

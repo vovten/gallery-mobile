@@ -371,6 +371,14 @@ private fun UserEditor(
         )
     }
     var kinFaces by remember { mutableStateOf<List<FaceCluster>>(emptyList()) }
+    // cluster_id → дата рождения. Общая для человека, не для пары «кто смотрит+роль».
+    var kinBirth by remember {
+        mutableStateOf(user.kin.filter { !it.birth.isNullOrBlank() }
+            .associate { it.clusterId to it.birth!! })
+    }
+    var fullName by remember { mutableStateOf(user.fullName) }
+    // Что человек печатает в поле даты: сырой текст, пока не ушёл на сервер.
+    var kinBirthText by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
     var kinFilter by remember { mutableStateOf("") }
     var chosenAlbums by remember {
         // админ видит все альбомы — значит, и галочки у всех
@@ -393,7 +401,13 @@ private fun UserEditor(
         val (data, _) = repo.adminFaces(
             minSize = 1, unnamedOnly = false, offset = 0, limit = 2000
         )
-        kinFaces = (data?.clusters ?: emptyList()).filter { !it.name.isNullOrBlank() }
+        val named = (data?.clusters ?: emptyList()).filter { !it.name.isNullOrBlank() }
+        kinFaces = named
+        named.forEach { f ->
+            if (!f.birth.isNullOrBlank() && kinBirth[f.id] == null) {
+                kinBirth = kinBirth + (f.id to f.birth!!)
+            }
+        }
     }
 
     fun push(create: Boolean, quiet: Boolean) {
@@ -419,7 +433,8 @@ private fun UserEditor(
                     albumsOnly = if (isAdmin) false else albumsOnly,
                     roots = if (isAdmin) emptyList() else topRoots(chosenRoots),
                     deny = if (isAdmin) emptyList() else topDeny(chosenRoots, chosenDeny),
-                    kin = kinRoles.map { KinRole(term = it.value, clusterId = it.key) }
+                    kin = kinRoles.map { KinRole(term = it.value, clusterId = it.key) },
+                    fullName = fullName.trim()
                 )
             } else {
                 AdminUserRequest(
@@ -432,7 +447,8 @@ private fun UserEditor(
                     albumsOnly = if (isAdmin) false else albumsOnly,
                     roots = if (isAdmin) emptyList() else topRoots(chosenRoots),
                     deny = if (isAdmin) emptyList() else topDeny(chosenRoots, chosenDeny),
-                    kin = kinRoles.map { KinRole(term = it.value, clusterId = it.key) }
+                    kin = kinRoles.map { KinRole(term = it.value, clusterId = it.key) },
+                    fullName = fullName.trim()
                 )
             }
             val (data, err) = repo.adminUser(req)
@@ -461,6 +477,23 @@ private fun UserEditor(
                 val hhmm = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
                     .format(java.util.Date())
                 savedText = t("сохранено", "saved") + " · " + hhmm
+            }
+        }
+    }
+
+    // Даты рождения сохраняются паузой: печатать «14.05.1985» на телефоне
+    // долго, и слать каждый символ на сервер незачем.
+    LaunchedEffect(kinBirthText) {
+        if (kinBirthText.isEmpty()) return@LaunchedEffect
+        kotlinx.coroutines.delay(900)
+        kinBirthText.toMap().forEach { (cid, txt) ->
+            val (d, err) = repo.faceBirth(cid, txt.trim())
+            if (d != null) {
+                kinBirth = if (d.birth.isBlank()) kinBirth - cid
+                else kinBirth + (cid to d.birth)
+                kinBirthText = kinBirthText - cid
+            } else if (err != null) {
+                error = err
             }
         }
     }
@@ -540,6 +573,20 @@ private fun UserEditor(
             )
             Spacer(Modifier.height(8.dp))
         }
+
+        // Логин — это для входа, а тут человеческое имя: «Владимир».
+        // Пусто — в списке останется только логин.
+        OutlinedTextField(
+            value = fullName,
+            onValueChange = { fullName = it; dirty = true },
+            label = { Text(t("Имя", "Name"), fontSize = 11.sp, color = WebColors.Muted) },
+            placeholder = { Text(t("Владимир", "Vladimir"), fontSize = 13.sp) },
+            singleLine = true,
+            enabled = !busy,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
 
         OutlinedTextField(
             value = password,
@@ -676,33 +723,63 @@ private fun UserEditor(
                 modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
             )
             shown.forEach { f ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        f.name ?: "#${f.id}",
-                        fontSize = 13.sp,
-                        // в тёмной теме имя не должно сливаться с фоном
-                        color = WebColors.Text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    OutlinedTextField(
-                        value = kinRoles[f.id] ?: "",
-                        onValueChange = { v ->
-                            val s = v.trim()
-                            kinRoles = if (s.isEmpty()) kinRoles - f.id
-                            else kinRoles + (f.id to s)
-                            dirty = true
-                        },
-                        placeholder = { Text(t("папа, тёща, друг…", "dad, in-law, friend…"), fontSize = 12.sp) },
-                        singleLine = true,
-                        enabled = !busy,
-                        modifier = Modifier.width(160.dp)
-                    )
+                Column(Modifier.fillMaxWidth()) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            f.name ?: "#${f.id}",
+                            fontSize = 13.sp,
+                            // в тёмной теме имя не должно сливаться с фоном
+                            color = WebColors.Text,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        OutlinedTextField(
+                            value = kinRoles[f.id] ?: "",
+                            onValueChange = { v ->
+                                val s = v.trim()
+                                kinRoles = if (s.isEmpty()) kinRoles - f.id
+                                else kinRoles + (f.id to s)
+                                dirty = true
+                            },
+                            placeholder = { Text(t("папа, тёща, друг…", "dad, in-law, friend…"), fontSize = 12.sp) },
+                            singleLine = true,
+                            enabled = !busy,
+                            modifier = Modifier.width(160.dp)
+                        )
+                    }
+                    // Дата рождения: по ней работает «день рождения мамы».
+                    // Год необязателен — для поиска нужен только день и месяц.
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Spacer(Modifier.weight(1f))
+                        OutlinedTextField(
+                            value = kinBirthText[f.id] ?: birthRu(kinBirth[f.id]),
+                            onValueChange = { v -> kinBirthText = kinBirthText + (f.id to v) },
+                            label = {
+                                Text(
+                                    t("день рождения", "birthday"),
+                                    fontSize = 10.sp,
+                                    color = WebColors.Muted
+                                )
+                            },
+                            placeholder = { Text(t("дд.мм.гггг", "dd.mm.yyyy"), fontSize = 11.sp) },
+                            singleLine = true,
+                            enabled = !busy,
+                            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 12.sp),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Done
+                            ),
+                            modifier = Modifier.width(160.dp)
+                        )
+                    }
                 }
             }
         }
@@ -1122,6 +1199,15 @@ fun WrenchIcon(tint: Color, modifier: Modifier = Modifier) {
         tint = tint,
         modifier = modifier
     )
+}
+
+/** «1985-05-14» → «14.05.1985», «--05-14» → «14.05»: год необязателен. */
+private fun birthRu(iso: String?): String {
+    if (iso.isNullOrBlank()) return ""
+    val p = iso.split("-")
+    if (p.size != 3) return iso
+    val year = if (p[0] == "--") "" else "." + p[0]
+    return p[2] + "." + p[1] + year
 }
 
 /**
