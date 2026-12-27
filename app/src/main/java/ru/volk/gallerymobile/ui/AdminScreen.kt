@@ -356,7 +356,10 @@ private fun UserEditor(
     var isAdmin by remember { mutableStateOf(user.isAdmin) }
     var disabled by remember { mutableStateOf(user.disabled) }
     var albumsOnly by remember { mutableStateOf(user.albumsOnly) }
-    var chosenRoots by remember { mutableStateOf(user.roots.toSet()) }
+    var chosenRoots by remember {
+        // у админа доступно всё по определению, поэтому всё рисуем отмеченным
+        mutableStateOf(if (user.isAdmin) allRoots.toSet() else user.roots.toSet())
+    }
     var chosenDeny by remember { mutableStateOf(user.deny.toSet()) }
     // роли родни: cluster_id → слово («тёща», «папа»). Ключ — человек, так
     // заполнять проще: список имён уже есть, надо только вписать слово
@@ -365,7 +368,13 @@ private fun UserEditor(
     }
     var kinFaces by remember { mutableStateOf<List<FaceCluster>>(emptyList()) }
     var kinFilter by remember { mutableStateOf("") }
-    var chosenAlbums by remember { mutableStateOf(albums.filter { user.id in it.userIds }.map { it.id }.toSet()) }
+    var chosenAlbums by remember {
+        // админ видит все альбомы — значит, и галочки у всех
+        mutableStateOf(
+            if (user.isAdmin) albums.map { it.id }.toSet()
+            else albums.filter { user.id in it.userIds }.map { it.id }.toSet()
+        )
+    }
 
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -404,8 +413,8 @@ private fun UserEditor(
                     password = password,
                     isAdmin = isAdmin,
                     albumsOnly = if (isAdmin) false else albumsOnly,
-                    roots = topRoots(chosenRoots),
-                    deny = topDeny(chosenRoots, chosenDeny),
+                    roots = if (isAdmin) emptyList() else topRoots(chosenRoots),
+                    deny = if (isAdmin) emptyList() else topDeny(chosenRoots, chosenDeny),
                     kin = kinRoles.map { KinRole(term = it.value, clusterId = it.key) }
                 )
             } else {
@@ -417,8 +426,8 @@ private fun UserEditor(
                     isAdmin = isAdmin,
                     disabled = disabled,
                     albumsOnly = if (isAdmin) false else albumsOnly,
-                    roots = topRoots(chosenRoots),
-                    deny = topDeny(chosenRoots, chosenDeny),
+                    roots = if (isAdmin) emptyList() else topRoots(chosenRoots),
+                    deny = if (isAdmin) emptyList() else topDeny(chosenRoots, chosenDeny),
                     kin = kinRoles.map { KinRole(term = it.value, clusterId = it.key) }
                 )
             }
@@ -573,7 +582,14 @@ private fun UserEditor(
         Spacer(Modifier.height(10.dp))
         SectionLabel(t("Права", "Permissions"))
         CheckRow(t("Администратор", "Administrator"), isAdmin, !busy) {
-            isAdmin = it; dirty = true
+            isAdmin = it
+            // включаем админа — сразу показываем, что ему доступно всё
+            if (it) {
+                chosenRoots = allRoots.toSet()
+                chosenDeny = emptySet()
+                chosenAlbums = albums.map { a -> a.id }.toSet()
+            }
+            dirty = true
         }
         CheckRow(t("Заблокирован", "Blocked"), disabled, !busy) {
             disabled = it; dirty = true
@@ -588,7 +604,10 @@ private fun UserEditor(
         Spacer(Modifier.height(10.dp))
         SectionLabel(t("Доступные каталоги", "Visible folders"))
         Text(
-            t(
+            if (isAdmin) t(
+                "Администратор видит все каталоги — галочки стоят для наглядности и не снимаются.",
+                "Administrators see every folder — ticks are shown for clarity and cannot be cleared."
+            ) else t(
                 "Можно отметить отдельные папки; выбранная папка открывает и все её подпапки. " +
                     "Подпапку внутри отмеченной можно снять галочкой — она станет исключением.",
                 "Individual folders can be ticked; a ticked folder includes all its subfolders. " +
@@ -605,7 +624,7 @@ private fun UserEditor(
                 allRoots = allRoots,
                 initial = chosenRoots,
                 initialDeny = chosenDeny,
-                enabled = !busy
+                enabled = !busy && !isAdmin
             ) { r, d -> chosenRoots = r; chosenDeny = d; dirty = true }
         }
 
@@ -700,7 +719,7 @@ private fun UserEditor(
                 CheckRow(
                     a.displayName + if (a.count > 0) " · ${a.count}" else "",
                     a.id in chosenAlbums,
-                    !busy
+                    !busy && !isAdmin
                 ) { on ->
                     chosenAlbums = if (on) chosenAlbums + a.id else chosenAlbums - a.id
                     dirty = true
