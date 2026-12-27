@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.volk.gallerymobile.data.Album
@@ -104,11 +105,19 @@ class GalleryViewModel : ViewModel() {
     fun loadMe() {
         val r = repo ?: return
         viewModelScope.launch {
-            val admin = withContext(Dispatchers.IO) { r.isAdmin() }
-            // null — спросить не удалось. Тогда считаем «не админ»: иначе после
-            // смены учётки на экране оставались бы кнопки удаления и скрытия
-            // от прошлого пользователя.
-            isAdmin = admin == true
+            // Неудачный запрос ≠ «не админ». Блокировка IP (429), флап сети или
+            // 5xx раньше насовсем гасили гаечный ключ до перезапуска приложения —
+            // человек оставался без админки и не понимал почему. Теперь три
+            // попытки с паузой, и только явный ответ сервера меняет флаг.
+            var admin: Boolean? = null
+            var attempt = 0
+            while (admin == null && attempt < 3) {
+                if (attempt > 0) delay(1500L * attempt)
+                admin = withContext(Dispatchers.IO) { r.isAdmin() }
+                attempt++
+            }
+            if (admin != null) isAdmin = admin
+            // null — спросить не удалось: оставляем как было, сами ничего не гасим
         }
     }
 
