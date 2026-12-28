@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -615,7 +616,10 @@ class GalleryViewModel : ViewModel() {
                 authError = auth
                 return@launch
             }
-            var tl = withContext(Dispatchers.IO) {
+            // Годы, папки и альбомы — три независимых запроса к NAS. Раньше они
+            // шли строго друг за другом, и «домик» ждал их сумму: на холодном
+            // кэше это два-три секунды вместо самой долгой из трёх.
+            val tlJob = async(Dispatchers.IO) {
                 r.timeline(
                     dir = state.dir.ifBlank { null },
                     q = state.query.ifBlank { null },
@@ -625,6 +629,14 @@ class GalleryViewModel : ViewModel() {
                     valbum = state.album
                 )
             }
+            // Список папок — дети текущей папки (`?parent=`), как в вебе.
+            val fdJob = async(Dispatchers.IO) { r.folders(state.dir.ifBlank { null }) }
+            // Папки-альбомы меняются только сканом или выгрузкой, поэтому
+            // дёргаем их один раз за сессию, а не на каждый выбор фильтра.
+            val alJob = if (albums.isEmpty()) {
+                async(Dispatchers.IO) { r.albums() }
+            } else null
+            var tl = tlJob.await()
             // сервер строит таймлайн по имени файла; для смыслового запроса он бывает пуст —
             // тогда показываем общий список лет, чтобы дату всё равно можно было выбрать
             if (tl.isEmpty() && state.query.isNotBlank()) {
@@ -638,9 +650,8 @@ class GalleryViewModel : ViewModel() {
                     )
                 }
             }
-            // как в вебе: список папок — это дети текущей папки (`?parent=`)
-            val fd = withContext(Dispatchers.IO) { r.folders(state.dir.ifBlank { null }) }
-            val al = withContext(Dispatchers.IO) { r.albums() }
+            val fd = fdJob.await()
+            val al = alJob?.await() ?: emptyList()
             timeline = tl
             timelineTotal = tl.sumOf { it.count }
             folders = fd
