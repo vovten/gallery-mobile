@@ -39,6 +39,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -78,6 +79,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -1709,8 +1711,52 @@ private fun FolderPanel(
                 t("Папки", "Folders") + if (folders.isEmpty()) "" else " · ${folders.size}",
                 color = WebColors.Muted,
                 fontSize = 11.sp,
-                modifier = Modifier.weight(1f)
+                maxLines = 1
             )
+            // Поиск живёт в шапке — между «Папки · N» и уголком разворота:
+            // отдельная строка съедала высоту списка, а справа было пусто.
+            Spacer(Modifier.width(8.dp))
+            BasicTextField(
+                value = q,
+                onValueChange = { q = it },
+                singleLine = true,
+                textStyle = TextStyle(color = WebColors.Text, fontSize = 12.sp),
+                cursorBrush = SolidColor(WebColors.Accent),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(WebColors.Panel2)
+                    .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp),
+                decorationBox = { inner ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (q.isEmpty()) {
+                                Text(
+                                    t("Поиск папок…", "Search folders…"),
+                                    color = WebColors.Muted,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            inner()
+                        }
+                        if (q.isNotEmpty()) {
+                            Icon(
+                                Icons.Filled.Clear,
+                                contentDescription = t("Очистить", "Clear"),
+                                tint = WebColors.Muted,
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clickable { q = "" }
+                            )
+                        }
+                    }
+                }
+            )
+            Spacer(Modifier.width(6.dp))
             Box(
                 Modifier
                     .clip(RoundedCornerShape(7.dp))
@@ -1726,48 +1772,6 @@ private fun FolderPanel(
                 )
             }
         }
-        Spacer(Modifier.height(6.dp))
-        TextField(
-            value = q,
-            onValueChange = { q = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(40.dp),
-            placeholder = {
-                Text(
-                    t("Поиск папок на всех уровнях…", "Search folders at any depth…"),
-                    fontSize = 12.5.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
-            trailingIcon = {
-                if (q.isNotEmpty()) {
-                    Icon(
-                        Icons.Filled.Clear,
-                        contentDescription = t("Очистить", "Clear"),
-                        tint = WebColors.Muted,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clickable { q = "" }
-                    )
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(8.dp),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = WebColors.Panel2,
-                unfocusedContainerColor = WebColors.Panel2,
-                focusedIndicatorColor = Color.Transparent,
-                unfocusedIndicatorColor = Color.Transparent,
-                disabledIndicatorColor = Color.Transparent,
-                focusedTextColor = WebColors.Text,
-                unfocusedTextColor = WebColors.Text,
-                cursorColor = WebColors.Accent,
-                focusedPlaceholderColor = WebColors.Muted,
-                unfocusedPlaceholderColor = WebColors.Muted
-            )
-        )
         Spacer(Modifier.height(6.dp))
         Column(
             Modifier
