@@ -587,6 +587,34 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    suspend fun adminScanConfig(): AdminScanConfig? {
+        if (ensureAuth() != null) return null
+        return try {
+            api.adminScanConfig()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Запустить полный скан вручную. 409 («уже идёт») считаем успехом: работа
+     * делается, просто не нами.
+     */
+    suspend fun scanNow(): Pair<Boolean, String?> {
+        ensureAuth()?.let { return false to it }
+        return try {
+            api.scanNow()
+            true to null
+        } catch (e: HttpException) {
+            if (e.code() == 409) true to null
+            else false to adminFailure(e, t("Не удалось запустить скан: ",
+                                            "Could not start the scan: "))
+        } catch (e: Exception) {
+            false to adminFailure(e, t("Не удалось запустить скан: ",
+                                       "Could not start the scan: "))
+        }
+    }
+
     suspend fun adminTrash(
         view: String,
         offset: Int,

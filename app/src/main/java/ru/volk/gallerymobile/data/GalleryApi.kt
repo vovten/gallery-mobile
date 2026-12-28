@@ -186,6 +186,17 @@ interface GalleryApi {
     @POST("api/admin/settings")
     suspend fun saveSettings(@Body body: AdminSettingsRequest): AdminSettings
 
+    /** Расписание полного скана (только админ). */
+    @GET("api/admin/scan_config")
+    suspend fun adminScanConfig(): AdminScanConfig
+
+    /**
+     * Запустить полный скан фото-корней (только админ). 409 значит «уже идёт» —
+     * это не ошибка, а честный ответ сервера.
+     */
+    @POST("api/scan")
+    suspend fun scanNow(): Map<String, Any>
+
     /** Сетка разметки мусора. view: all | marked | unmarked | hidden | visible. */
     @GET("api/admin/trash")
     suspend fun adminTrash(

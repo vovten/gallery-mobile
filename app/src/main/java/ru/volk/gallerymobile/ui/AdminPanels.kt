@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import ru.volk.gallerymobile.data.AdminScanConfig
 import ru.volk.gallerymobile.data.AdminSettingsRequest
 import ru.volk.gallerymobile.data.FaceCluster
 import ru.volk.gallerymobile.data.GalleryRepository
@@ -81,6 +82,8 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     var hideDocs by remember { mutableStateOf(false) }
     var hiddenCount by remember { mutableStateOf(0) }
     var busy by remember { mutableStateOf(false) }
+    var scanBusy by remember { mutableStateOf(false) }
+    var scanCfg by remember { mutableStateOf<AdminScanConfig?>(null) }
 
     suspend fun load() {
         loading = true
@@ -96,6 +99,7 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
         max = d.max
         hideDocs = d.hideDocuments
         hiddenCount = d.docsFlagged?.hidden ?: 0
+        scanCfg = repo.adminScanConfig()
     }
 
     LaunchedEffect(Unit) { load() }
@@ -155,6 +159,45 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     }
                 }
             }
+        }
+
+        Spacer(Modifier.height(18.dp))
+        AdminPanelTitle(t("Полное сканирование", "Full scan"))
+        Text(
+            t(
+                "Скан обходит все фото-корни: подхватывает новые файлы и убирает записи " +
+                    "удалённых. Идёт фоном, галереей можно пользоваться. Расписание " +
+                    "задаётся в веб-админке.",
+                "The scan walks every photo root: it picks up new files and drops records " +
+                    "of deleted ones. It runs in the background, the gallery stays usable. " +
+                    "The schedule is set in the web admin."
+            ),
+            color = WebColors.Muted,
+            fontSize = 11.sp
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            AdminButton(
+                if (scanBusy) t("Запускаю…", "Starting…") else t("🔍 Сканировать сейчас", "🔍 Scan now"),
+                !scanBusy
+            ) {
+                scanBusy = true
+                scope.launch {
+                    val (ok, err) = repo.scanNow()
+                    scanBusy = false
+                    if (ok) onMsg(t("Скан запущен", "The scan has started"))
+                    else onMsg(err ?: t("Ошибка", "Error"))
+                }
+            }
+        }
+
+        val whenText = scanWhenText(scanCfg)
+        if (whenText != null) {
+            Text(
+                whenText,
+                color = WebColors.Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 8.dp)
+            )
         }
 
         Spacer(Modifier.height(18.dp))
@@ -1066,6 +1109,22 @@ internal fun AdminChip(text: String, active: Boolean, onClick: () -> Unit) {
             color = if (active) WebColors.AccentText else WebColors.Muted,
             fontSize = 11.sp
         )
+    }
+}
+
+/** «каждые 6 ч» / «каждый день в 04:00» / «выключен» — подпись под кнопкой скана. */
+internal fun scanWhenText(cfg: AdminScanConfig?): String? {
+    if (cfg == null) return null
+    if (cfg.mode == "off") return t("Сейчас: автоматический скан выключен.", "Now: automatic scan is off.")
+    if (cfg.mode == "daily") {
+        return t("Сейчас: каждый день в ${cfg.at}.", "Now: every day at ${cfg.at}.")
+    }
+    if (cfg.everySec <= 0) return null
+    val m = cfg.everySec / 60
+    return if (m % 60 == 0) {
+        t("Сейчас: каждые ${m / 60} ч.", "Now: every ${m / 60} h.")
+    } else {
+        t("Сейчас: каждые $m мин.", "Now: every $m min.")
     }
 }
 

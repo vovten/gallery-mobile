@@ -521,6 +521,18 @@ data class AdminSettings(
     @SerializedName("docs_flagged") val docsFlagged: DocsFlagged? = null
 )
 
+/**
+ * Расписание полного скана. mode: off | interval (каждые every секунд) |
+ * daily (раз в сутки в at по часам админа, смещение tz в минутах).
+ */
+data class AdminScanConfig(
+    val mode: String = "interval",
+    @SerializedName("every") val everySec: Int = 0,
+    val at: String = "04:00",
+    val tz: Int = 0,
+    @SerializedName("every_min") val everyMin: Int = 1800
+)
+
 /** Сколько фото уже распознано как документы — подсказка рядом с галочкой. */
 data class DocsFlagged(
     @SerializedName("hidden") val hidden: Int = 0
