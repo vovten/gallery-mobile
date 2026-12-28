@@ -36,6 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +68,9 @@ import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import ru.volk.gallerymobile.R
 import ru.volk.gallerymobile.data.AdminUser
@@ -75,6 +79,13 @@ import ru.volk.gallerymobile.data.FaceCluster
 import ru.volk.gallerymobile.data.GalleryRepository
 import ru.volk.gallerymobile.data.KinRole
 import ru.volk.gallerymobile.data.VAlbum
+
+/**
+ * Сохранение карточки учётки живёт отдельно от экрана: корутина экрана
+ * отменяется вместе с композицией, а правка не должна отменяться — человек
+ * ушёл «назад» именно для того, чтобы отметки каталогов сохранились.
+ */
+private val editorScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
 /** Вкладки админского раздела — как кнопки «Мусор» / «Люди» в вебе. */
 enum class AdminTab(val label: String) {
@@ -467,7 +478,10 @@ private fun UserEditor(
             error = t("Пароль: минимум 6 символов", "Password: at least 6 characters")
             return
         }
-        scope.launch {
+        // Сохраняем в области, которая живёт дольше экрана: «назад» — это не
+        // отмена правки. Иначе последняя отметка каталогов умирала вместе с
+        // корутиной экрана и человек видел пустое дерево при повторном входе.
+        editorScope.launch {
             saving = true
             if (!quiet) busy = true
             val req = if (create) {
@@ -560,8 +574,29 @@ private fun UserEditor(
         }
     }
 
-    /** Пароль — единственное, что нельзя сохранять на лету: нужен явный жест. */
-    fun setPassword() {
+    // Уход с экрана не должен отменять правку: «назад» после отметки каталогов
+    // — это как раз «сохрани и выйди», а не «забудь». Досылаем в области,
+    // которая живёт дольше композиции, и ждём текущее сохранение, чтобы
+    // второй запрос не обогнал первый.
+    DisposableEffect(Unit) {
+        onDispose {
+            if (isNew) return@onDispose
+            if (!dirty && !saving) return@onDispose
+            editorScope.launch {
+                var guard = 0
+                while (saving && guard < 40) {
+                    kotlinx.coroutines.delay(100)
+                    guard++
+                }
+                if (dirty) {
+                    dirty = false
+                    push(create = false, quiet = true)
+                }
+            }
+        }
+    }
+
+    /** Пароль — единственное, что нельзя сохранять на лету: нужен явный жест. */    fun setPassword() {
         if (saving || password.isBlank()) return
         scope.launch {
             saving = true
@@ -1089,8 +1124,30 @@ private fun RootsTree(
     val scope = rememberCoroutineScope()
     var checked by remember { mutableStateOf(initial) }
     var deny by remember { mutableStateOf(initialDeny) }
-    var expanded by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Раскрываем ветки, в которых уже есть отметки. Иначе при повторном входе
+    // дерево выглядит пустым: галочка лежит внутри свёрнутого родителя,
+    // и кажется, что «всё слетело со всех каталогов».
+    val openAtStart: Set<String> = remember {
+        val out = mutableSetOf<String>()
+        (initial + initialDeny).forEach { p ->
+            var cut = p.lastIndexOf('/')
+            while (cut > 0) {
+                val up = p.substring(0, cut)
+                if (allRoots.any { up == it }) out += up
+                else if (!allRoots.any { up.startsWith("$it/") }) break
+                cut = up.lastIndexOf('/')
+            }
+        }
+        out
+    }
+    var expanded by remember { mutableStateOf(openAtStart) }
     var children by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+    // Дети раскрытых веток нужны сразу: без них строки с галочками не отрисовать.
+    LaunchedEffect(openAtStart) {
+        openAtStart.sortedBy { p -> p.count { it == '/' } }.forEach { p ->
+            if (children[p] == null) children = children + (p to repo.adminTree(p))
+        }
+    }
 
     fun toggleExpand(path: String) {
         if (path in expanded) {
