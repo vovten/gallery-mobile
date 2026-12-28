@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
@@ -76,8 +77,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -1825,6 +1835,59 @@ private fun FolderPanel(
 }
 
 /**
+ * Название, которое не влезает целиком, едет туда-обратно.
+ *
+ * Многоточие в узкой панели оставляло три буквы из названия — прочитать
+ * альбом было нельзя. Скорость постоянная (≈25 dp/с), поэтому длинное имя
+ * не проносится мимо глаз, а короткое вообще не двигается.
+ */
+@Composable
+private fun AutoScrollText(
+    text: String,
+    color: Color,
+    fontSize: TextUnit,
+    modifier: Modifier = Modifier
+) {
+    // Ширину текста узнаём из onTextLayout: softWrap = false + без ограничения
+    // ширины — значит layout.width и есть полная длина строки.
+    var boxW by remember { mutableStateOf(0) }
+    var textW by remember { mutableStateOf(0) }
+    val overPx = (textW - boxW).coerceAtLeast(0)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val shift = with(density) { overPx.toDp() }
+    val transition = rememberInfiniteTransition(label = "albumName")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = if (overPx > 0) 1f else 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                // 25 dp/с: 300 px проезжают за 12 с — читается спокойно
+                durationMillis = (overPx / 25f * 1000f).toInt().coerceIn(2500, 14000),
+                easing = LinearEasing
+            ),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "albumNameShift"
+    )
+    Box(
+        modifier
+            .clipToBounds()
+            .onSizeChanged { boxW = it.width },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Text(
+            text,
+            color = color,
+            fontSize = fontSize,
+            maxLines = 1,
+            softWrap = false,
+            onTextLayout = { textW = it.size.width },
+            modifier = Modifier.offset(x = -(shift * phase))
+        )
+    }
+}
+
+/**
  * Окно подборок — отдельная панель под своей кнопкой 🖼.
  *
  * Своё сворачивание (по умолчанию развёрнуто на шесть строк: альбомы — то,
@@ -2014,12 +2077,11 @@ private fun AlbumItem(
         // Название и число файлов — двумя строками: справа живут значки,
         // в один ряд с ними счётчик перегружал строку.
         Column(Modifier.weight(1f)) {
-            Text(
+            AutoScrollText(
                 album.displayName,
                 color = if (active) WebColors.AccentText else WebColors.Text,
                 fontSize = 12.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                modifier = Modifier.fillMaxWidth()
             )
             Text(
                 if (album.count > 0) fmtNum(album.count) + " " + t("фото", "photos")
@@ -2086,6 +2148,9 @@ private fun AlbumSettingsDialog(
     var name by rememberSaveable(album.id) { mutableStateOf(album.displayName) }
     var hint by remember { mutableStateOf("") }
     var hintBad by remember { mutableStateOf(false) }
+    // Пояснение к галочке спрятано под «i»: абзац текста под переключателем
+    // отодвигал кнопки, а нужен он один раз.
+    var showNote by remember { mutableStateOf(false) }
     LaunchedEffect(name) {
         val text = name.trim()
         if (text.isEmpty() || text == album.displayName) {
@@ -2153,22 +2218,40 @@ private fun AlbumSettingsDialog(
                     Text(
                         t("Доступен всем пользователям", "Visible to all users"),
                         color = WebColors.Text,
-                        fontSize = 14.sp
+                        fontSize = 14.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(
+                        Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .border(1.dp, WebColors.Line, CircleShape)
+                            .clickable { showNote = !showNote },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "i",
+                            color = if (showNote) WebColors.AccentText else WebColors.Muted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                if (showNote) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        t(
+                            "Пока галочки нет, альбом видите только вы. С галочкой он " +
+                                "появится в полке альбомов у остальных, и они смогут " +
+                                "смотреть файлы. Менять состав по-прежнему сможете только вы.",
+                            "Without the check the album is yours only. With it, everyone " +
+                                "sees the album in their list and can view the files. " +
+                                "Only you can change what is inside."
+                        ),
+                        color = WebColors.Muted,
+                        fontSize = 12.sp
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    t(
-                        "Пока галочки нет, альбом видите только вы. С галочкой он " +
-                            "появится в полке альбомов у остальных, и они смогут " +
-                            "смотреть файлы. Менять состав по-прежнему сможете только вы.",
-                        "Without the check the album is yours only. With it, everyone " +
-                            "sees the album in their list and can view the files. " +
-                            "Only you can change what is inside."
-                    ),
-                    color = WebColors.Muted,
-                    fontSize = 12.sp
-                )
             }
         },
         confirmButton = {
