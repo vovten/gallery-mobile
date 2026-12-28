@@ -889,6 +889,10 @@ private fun PhotosTab(
                 }
             },
             onRename = { text -> viewModel.renameAlbum(setAlbum.id, text) },
+            onDelete = {
+                albumSettings = null
+                albumToDelete = setAlbum
+            },
             onDismiss = { albumSettings = null }
         )
     }
@@ -1254,7 +1258,6 @@ private fun FilterHeader(
                 activeAlbum = state.album,
                 onOpenAlbum = { viewModel.openAlbum(it) },
                 onNewAlbum = onNewAlbum,
-                onDeleteAlbum = onDeleteAlbum,
                 onAlbumSettings = onAlbumSettings
             )
             Spacer(Modifier.height(8.dp))
@@ -1527,14 +1530,16 @@ private fun KindMenu(
     onToggle: (String, Boolean) -> Unit
 ) {
     var open by remember { mutableStateOf(false) }
-    val all = buildList {
-        add("" to t("Всё", "All"))
-        add("photo" to t("Фото", "Photos"))
-        add("video" to t("Видео", "Videos"))
+    // Тройка «код — подпись — иконка»: те же значки, что в меню веба,
+    // чтобы пункт узнавался по картинке, а не только по слову.
+    val all = listOf(
+        Triple("", t("Всё", "All"), R.drawable.ic_kind_photo),
+        Triple("photo", t("Фото", "Photos"), R.drawable.ic_kind_photo),
+        Triple("video", t("Видео", "Videos"), R.drawable.ic_kind_video),
         // скрытое по умолчанию видит только админ; пункт идёт перед избранным
-        add("hidden" to t("Скрытые", "Hidden"))
-        add("fav" to t("Избранное", "Favorites"))
-    }
+        Triple("hidden", t("Скрытые", "Hidden"), R.drawable.ic_kind_hidden),
+        Triple("fav", t("Избранное", "Favorites"), R.drawable.ic_kind_fav)
+    )
     // Код пункта в настройке: у «Всё» пустая строка, в настройке она зовётся "all".
     fun codeOf(kind: String) = if (kind.isBlank()) "all" else kind
     // «Всё» — старшая галочка: включена = разрешено всё (кроме скрытых), а
@@ -1565,9 +1570,21 @@ private fun KindMenu(
             onDismissRequest = { open = false },
             modifier = Modifier.background(WebColors.Panel2)
         ) {
-            options.forEach { (code, name) ->
+            options.forEach { (code, name, icon) ->
                 val on = enabled(codeOf(code))
                 DropdownMenuItem(
+                    leadingIcon = {
+                        Icon(
+                            painterResource(icon),
+                            contentDescription = null,
+                            tint = when {
+                                code == current -> WebColors.Accent
+                                isAdmin && !on -> WebColors.Muted.copy(alpha = 0.55f)
+                                else -> WebColors.Muted
+                            },
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
                     text = {
                         Text(
                             name,
@@ -1900,7 +1917,6 @@ private fun AlbumsPanel(
     activeAlbum: Long?,
     onOpenAlbum: (VAlbum) -> Unit,
     onNewAlbum: () -> Unit,
-    onDeleteAlbum: (VAlbum) -> Unit,
     onAlbumSettings: (VAlbum) -> Unit
 ) {
     // Как у папок: по умолчанию три строки, разворот — шесть.
@@ -1968,18 +1984,21 @@ private fun AlbumsPanel(
                 }
             )
             Spacer(Modifier.width(6.dp))
+            // «+» вместо «+ Новый»: слово отнимало у поиска половину шапки
             Box(
                 Modifier
+                    .size(26.dp)
                     .clip(RoundedCornerShape(7.dp))
                     .background(WebColors.Panel2)
                     .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
-                    .clickable { onNewAlbum() }
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .clickable { onNewAlbum() },
+                contentAlignment = Alignment.Center
             ) {
                 Text(
-                    t("+ Новый", "+ New"),
+                    "+",
                     color = WebColors.Accent,
-                    fontSize = 11.sp
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
             Spacer(Modifier.width(4.dp))
@@ -2036,7 +2055,6 @@ private fun AlbumsPanel(
                                 album = a,
                                 active = a.id == activeAlbum,
                                 onOpen = { onOpenAlbum(a) },
-                                onDelete = { onDeleteAlbum(a) },
                                 onSettings = { onAlbumSettings(a) },
                                 modifier = Modifier.weight(1f)
                             )
@@ -2055,7 +2073,6 @@ private fun AlbumItem(
     album: VAlbum,
     active: Boolean,
     onOpen: () -> Unit,
-    onDelete: () -> Unit,
     onSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -2074,28 +2091,33 @@ private fun AlbumItem(
     ) {
         Text("🖼", fontSize = 12.sp, color = WebColors.Muted)
         Spacer(Modifier.width(7.dp))
-        // Название и число файлов — двумя строками: справа живут значки,
-        // в один ряд с ними счётчик перегружал строку.
-        Column(Modifier.weight(1f)) {
+        // Название и число — в одной строке, цифра сразу за словом: так
+        // короче, а «фото» и без подписи понятно.
+        Row(
+            Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
             AutoScrollText(
                 album.displayName,
                 color = if (active) WebColors.AccentText else WebColors.Text,
                 fontSize = 12.5.sp,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.weight(1f, fill = false)
             )
-            Text(
-                if (album.count > 0) fmtNum(album.count) + " " + t("фото", "photos")
-                else t("пусто", "empty"),
-                color = WebColors.Muted,
-                fontSize = 10.5.sp,
-                maxLines = 1
-            )
+            if (album.count > 0) {
+                Text(
+                    fmtNum(album.count),
+                    color = WebColors.Muted,
+                    fontSize = 11.sp,
+                    maxLines = 1
+                )
+            }
         }
         // ⚙ — настройки своего альбома. У открытого всем вместо шестерни 👥,
         // чтобы это было видно прямо в полке, не заходя внутрь. Значки были
         // 11 sp и попасть по ним пальцем было нельзя: теперь каждый — в своей
         // квадратной площадке 32 dp.
-        if (album.canShare) {
+        if (album.canShare || album.canEdit) {
             Box(
                 Modifier
                     .size(32.dp)
@@ -2110,24 +2132,8 @@ private fun AlbumItem(
                 )
             }
         }
-        if (album.canEdit) {
-            Box(
-                Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { onDelete() },
-                contentAlignment = Alignment.Center
-            ) {
-                // Корзина, а не крестик: «✕» читался как «закрыть», а действие
-                // здесь необратимое — альбом исчезнет у всех, кому был виден.
-                Icon(
-                    painterResource(R.drawable.ic_trash),
-                    contentDescription = t("Удалить альбом", "Delete album"),
-                    tint = WebColors.Muted,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-        }
+        // Удаления в строке нет: оно в настройках альбома. В списке на корзину
+        // легко попасть пальцем вместо «открыть», а удаляют редко.
     }
 }
 
@@ -2141,6 +2147,7 @@ private fun AlbumSettingsDialog(
     album: VAlbum,
     onToggle: (Boolean) -> Unit,
     onRename: suspend (String) -> String?,
+    onDelete: () -> Unit,
     onDismiss: () -> Unit
 ) {
     // Имя сохраняется само, как остальные настройки: 900 мс после конца ввода.
@@ -2212,28 +2219,38 @@ private fun AlbumSettingsDialog(
                 ) {
                     Checkbox(
                         checked = album.visibleAll,
-                        onCheckedChange = { onToggle(it) }
+                        onCheckedChange = { onToggle(it) },
+                        // чуть меньше стандартного: галочка тут не главный
+                        // элемент, а строка и без неё высокая
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.width(4.dp))
                     Text(
-                        t("Доступен всем пользователям", "Visible to all users"),
+                        t("Доступен всем", "Visible to all"),
                         color = WebColors.Text,
                         fontSize = 14.sp,
                         modifier = Modifier.weight(1f)
                     )
+                    // На тёмной теме тонкий контур и серый текст почти
+                    // пропадали — теперь заливка и светлая буква.
                     Box(
                         Modifier
-                            .size(18.dp)
+                            .size(20.dp)
                             .clip(CircleShape)
-                            .border(1.dp, WebColors.Line, CircleShape)
+                            .background(if (showNote) WebColors.AccentSoft else WebColors.Panel2)
+                            .border(
+                                1.dp,
+                                if (showNote) WebColors.Accent.copy(alpha = 0.6f) else WebColors.Line,
+                                CircleShape
+                            )
                             .clickable { showNote = !showNote },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             "i",
-                            color = if (showNote) WebColors.AccentText else WebColors.Muted,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
+                            color = WebColors.Text,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
                 }
@@ -2256,6 +2273,15 @@ private fun AlbumSettingsDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(t("Готово", "Done")) }
+        },
+        dismissButton = {
+            // Удаление — редкое и необратимое, поэтому в настройках, а не
+            // в строке списка: там на корзину легко попасть пальцем.
+            if (album.canEdit) {
+                TextButton(onClick = onDelete) {
+                    Text(t("Удалить", "Delete"), color = WebColors.Bad)
+                }
+            }
         }
     )
 }
