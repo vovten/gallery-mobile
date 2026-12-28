@@ -54,6 +54,7 @@ import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -87,6 +88,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -95,7 +97,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -1865,10 +1869,21 @@ private fun AutoScrollText(
     fontSize: TextUnit,
     modifier: Modifier = Modifier
 ) {
-    // Ширину текста узнаём из onTextLayout: softWrap = false + без ограничения
-    // ширины — значит layout.width и есть полная длина строки.
+    // Ширину текста меряем отдельно и БЕЗ ограничений: onTextLayout отдаёт
+    // layout.width, а он уже обрезан родителем, поэтому переполнение всегда
+    // выходило нулевым и название не ехало.
     var boxW by remember { mutableStateOf(0) }
-    var textW by remember { mutableStateOf(0) }
+    val measurer = rememberTextMeasurer()
+    val baseStyle = LocalTextStyle.current
+    val textW = remember(text, fontSize) {
+        measurer.measure(
+            text = AnnotatedString(text),
+            style = baseStyle.merge(TextStyle(fontSize = fontSize)),
+            maxLines = 1,
+            softWrap = false,
+            constraints = Constraints()
+        ).size.width
+    }
     val overPx = (textW - boxW).coerceAtLeast(0)
     val density = androidx.compose.ui.platform.LocalDensity.current
     val shift = with(density) { overPx.toDp() }
@@ -1898,7 +1913,6 @@ private fun AutoScrollText(
             fontSize = fontSize,
             maxLines = 1,
             softWrap = false,
-            onTextLayout = { textW = it.size.width },
             modifier = Modifier.offset(x = -(shift * phase))
         )
     }
@@ -1961,7 +1975,7 @@ private fun AlbumsPanel(
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             if (q.isEmpty()) {
                                 Text(
-                                    t("Поиск…", "Search…"),
+                                    t("Поиск альбомов…", "Search albums…"),
                                     color = WebColors.Muted,
                                     fontSize = 11.5.sp,
                                     maxLines = 1,
@@ -2224,25 +2238,26 @@ private fun AlbumSettingsDialog(
                         // элемент, а строка и без неё высокая
                         modifier = Modifier.size(18.dp)
                     )
-                    Spacer(Modifier.width(4.dp))
+                    // квадратик вплотную к тексту читался как одна слипшаяся
+                    // строка — держим зазор
+                    Spacer(Modifier.width(10.dp))
                     Text(
                         t("Доступен всем", "Visible to all"),
                         color = WebColors.Text,
                         fontSize = 14.sp,
                         modifier = Modifier.weight(1f)
                     )
-                    // На тёмной теме тонкий контур и серый текст почти
-                    // пропадали — теперь заливка и светлая буква.
+                    // Серая заливка на тёмной панели сливалась с фоном. Теперь
+                    // кружок акцентный: синий контур, синеватая подложка и
+                    // светлая буква — видно, что это кнопка.
                     Box(
                         Modifier
                             .size(20.dp)
                             .clip(CircleShape)
-                            .background(if (showNote) WebColors.AccentSoft else WebColors.Panel2)
-                            .border(
-                                1.dp,
-                                if (showNote) WebColors.Accent.copy(alpha = 0.6f) else WebColors.Line,
-                                CircleShape
+                            .background(
+                                WebColors.Accent.copy(alpha = if (showNote) 0.34f else 0.16f)
                             )
+                            .border(1.dp, WebColors.Accent.copy(alpha = 0.65f), CircleShape)
                             .clickable { showNote = !showNote },
                         contentAlignment = Alignment.Center
                     ) {

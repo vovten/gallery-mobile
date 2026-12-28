@@ -576,6 +576,21 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     // «без имени» его не выкидывает.
     var editingId by remember { mutableStateOf<Long?>(null) }
 
+    // «Сохранение…» — по центру экрана, а не строкой под полем: карточку
+    // с фильтром «без имени» видно не всегда, а счётчик идёт в углу.
+    var busyCount by remember { mutableStateOf(0) }
+    var busyShow by remember { mutableStateOf(false) }
+    LaunchedEffect(busyCount) {
+        if (busyCount > 0) {
+            busyShow = true
+        } else if (busyShow) {
+            // минимум полсекунды видимости: иначе на быстром ответе
+            // плашка мигает и понять, было ли сохранение, невозможно
+            kotlinx.coroutines.delay(700)
+            if (busyCount == 0) { busyShow = false }
+        }
+    }
+
     fun dropCluster(id: Long) {
         clusters = clusters.filter { it.id != id }
         total = (total - 1).coerceAtLeast(0)
@@ -632,198 +647,53 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
         load(true)
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Text(
-            t("$total кластеров · без имени: $unnamed", "$total clusters · unnamed: $unnamed"),
-            color = WebColors.Muted,
-            fontSize = 11.sp,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-        )
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
 
-        // Поиск — отдельной строкой на всю ширину: в общей строке с «Мин. фото»,
-        // галочкой и «Применить» от поля оставалась узкая щель.
-        OutlinedTextField(
-            value = nameQuery,
-            onValueChange = { nameQuery = it },
-            singleLine = true,
-            label = { Text(t("Имя или псевдоним", "Name or alias"), fontSize = 11.sp) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp)
-        )
+            Text(
+                t("$total кластеров · без имени: $unnamed", "$total clusters · unnamed: $unnamed"),
+                color = WebColors.Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+            )
 
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+            // Поиск — отдельной строкой на всю ширину: в общей строке с «Мин. фото»,
+            // галочкой и «Применить» от поля оставалась узкая щель.
             OutlinedTextField(
-                value = minSize,
-                onValueChange = { v -> minSize = v.filter { it.isDigit() }.take(3) },
+                value = nameQuery,
+                onValueChange = { nameQuery = it },
                 singleLine = true,
-                label = { Text(t("Мин. фото", "Min photos"), fontSize = 11.sp) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.width(96.dp)
+                label = { Text(t("Имя или псевдоним", "Name or alias"), fontSize = 11.sp) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp)
             )
-            Spacer(Modifier.width(10.dp))
-            Checkbox(checked = unnamedOnly, onCheckedChange = { unnamedOnly = it })
-            Text(
-                t("Без имени", "Unnamed"),
-                fontSize = 12.sp,
-                color = WebColors.Text,
-                modifier = Modifier.clickable { unnamedOnly = !unnamedOnly }
-            )
-            Spacer(Modifier.weight(1f))
-            // Кнопка объединения живёт здесь всегда: серая, пока выбрано меньше двух,
-            // активная — когда есть что сливать. Выбор включается долгим нажатием.
-            AdminButton(
-                t("Объединить", "Merge"),
-                selected.size >= 2 && !merging
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                merging = true
-                scope.launch {
-                    val (d, err) = repo.facesMerge(selected.toList())
-                    merging = false
-                    if (d == null) {
-                        onMsg(err ?: t("Ошибка", "Error"))
-                    } else {
-                        onMsg(
-                            t(
-                                "Объединено: ${d.merged}, теперь фото: ${d.size}",
-                                "Merged: ${d.merged}, photos now: ${d.size}"
-                            )
-                        )
-                        selecting = false
-                        selected = emptySet()
-                        key++
-                    }
-                }
-            }
-        }
-
-        error?.let {
-            Text(
-                it,
-                color = WebColors.Bad,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 12.dp)
-            )
-        }
-
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
-            items(clusters, key = { it.id }) { c ->
-                if (selecting) {
-                    FacePickCard(
-                        cluster = c,
-                        cover = ApiFactory.absolute(context, "/api/face/cover/" + c.id)!!,
-                        checked = c.id in selected,
-                        onClick = {
-                            selected = if (c.id in selected) selected - c.id
-                            else selected + c.id
-                        }
-                    )
-                    return@items
-                }
-                FaceCard(
-                    cluster = c,
-                    cover = ApiFactory.absolute(context, "/api/face/cover/" + c.id)!!,
-                    onStartSelect = {
-                        selecting = true
-                        selected = setOf(c.id)
-                    },
-                    onSaved = { name, aliases ->
-                        clusters = clusters.map {
-                            if (it.id == c.id) it.copy(name = name, aliases = aliases) else it
-                        }
-                        // Фильтр «без имени» убирает карточку, только если в ней
-                        // уже не печатают. Иначе она исчезала между буквами:
-                        // имя сохраняется само через 900 мс.
-                        if (unnamedOnly && name.isNotBlank() && editingId != c.id) {
-                            dropCluster(c.id)
-                        }
-                    },
-                    onEditing = { focused ->
-                        if (focused) {
-                            editingId = c.id
-                        } else if (editingId == c.id) {
-                            editingId = null
-                            val nm = clusters.firstOrNull { it.id == c.id }?.name.orEmpty()
-                            if (unnamedOnly && nm.isNotBlank()) { dropCluster(c.id) }
-                        }
-                    },
-                    repo = repo,
-                    onMsg = onMsg
+                OutlinedTextField(
+                    value = minSize,
+                    onValueChange = { v -> minSize = v.filter { it.isDigit() }.take(3) },
+                    singleLine = true,
+                    label = { Text(t("Мин. фото", "Min photos"), fontSize = 11.sp) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.width(96.dp)
                 )
-            }
-
-            if (clusters.size < total) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (loading) {
-                            CircularProgressIndicator(
-                                color = WebColors.Accent,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        } else {
-                            AdminButton(t("Показать ещё", "Show more"), true) {
-                                scope.launch { load(false) }
-                            }
-                        }
-                    }
-                }
-            } else if (clusters.isEmpty() && !loading) {
-                item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text(
-                        t("Кластеров нет", "No clusters"),
-                        color = WebColors.Muted,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
-            }
-        }
-    }
-
-    // ---------- панель «объединить» внизу, как панель выбора на главном экране
-    if (selecting) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(WebColors.Panel2)
-                // Системная полоса навигации ЖРЕТ нижний край экрана: без этого
-                // отступа панель оказывалась под ней и её просто не было видно.
-                .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+                Spacer(Modifier.width(10.dp))
+                Checkbox(checked = unnamedOnly, onCheckedChange = { unnamedOnly = it })
                 Text(
-                    t("выбрано: ${selected.size}", "selected: ${selected.size}"),
+                    t("Без имени", "Unnamed"),
+                    fontSize = 12.sp,
                     color = WebColors.Text,
-                    fontSize = 12.sp
+                    modifier = Modifier.clickable { unnamedOnly = !unnamedOnly }
                 )
-                Spacer(Modifier.width(6.dp))
-                AdminButton(t("Все", "All"), !merging) {
-                    selected = if (clusters.isNotEmpty() && selected.size == clusters.size) {
-                        emptySet()
-                    } else {
-                        clusters.map { it.id }.toSet()
-                    }
-                }
                 Spacer(Modifier.weight(1f))
+                // Кнопка объединения живёт здесь всегда: серая, пока выбрано меньше двух,
+                // активная — когда есть что сливать. Выбор включается долгим нажатием.
                 AdminButton(
                     t("Объединить", "Merge"),
                     selected.size >= 2 && !merging
@@ -847,11 +717,195 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                         }
                     }
                 }
-                Spacer(Modifier.width(6.dp))
-                AdminButton(t("Отмена", "Cancel"), !merging) {
-                    selecting = false
-                    selected = emptySet()
+            }
+
+            error?.let {
+                Text(
+                    it,
+                    color = WebColors.Bad,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+            }
+
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                items(clusters, key = { it.id }) { c ->
+                    if (selecting) {
+                        FacePickCard(
+                            cluster = c,
+                            cover = ApiFactory.absolute(context, "/api/face/cover/" + c.id)!!,
+                            checked = c.id in selected,
+                            onClick = {
+                                selected = if (c.id in selected) selected - c.id
+                                else selected + c.id
+                            }
+                        )
+                        return@items
+                    }
+                    FaceCard(
+                        cluster = c,
+                        cover = ApiFactory.absolute(context, "/api/face/cover/" + c.id)!!,
+                        onStartSelect = {
+                            selecting = true
+                            selected = setOf(c.id)
+                        },
+                        onSaved = { name, aliases ->
+                            clusters = clusters.map {
+                                if (it.id == c.id) it.copy(name = name, aliases = aliases) else it
+                            }
+                            // Фильтр «без имени» убирает карточку, только если в ней
+                            // уже не печатают. Иначе она исчезала между буквами:
+                            // имя сохраняется само через 900 мс.
+                            if (unnamedOnly && name.isNotBlank() && editingId != c.id) {
+                                dropCluster(c.id)
+                            }
+                        },
+                        onEditing = { focused ->
+                            if (focused) {
+                                editingId = c.id
+                            } else if (editingId == c.id) {
+                                editingId = null
+                                val nm = clusters.firstOrNull { it.id == c.id }?.name.orEmpty()
+                                if (unnamedOnly && nm.isNotBlank()) { dropCluster(c.id) }
+                            }
+                        },
+                        repo = repo,
+                        onMsg = onMsg,
+                        onBusy = { on -> busyCount = (busyCount + if (on) 1 else -1).coerceAtLeast(0) }
+                    )
                 }
+
+                if (clusters.size < total) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (loading) {
+                                CircularProgressIndicator(
+                                    color = WebColors.Accent,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            } else {
+                                AdminButton(t("Показать ещё", "Show more"), true) {
+                                    scope.launch { load(false) }
+                                }
+                            }
+                        }
+                    }
+                } else if (clusters.isEmpty() && !loading) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        Text(
+                            t("Кластеров нет", "No clusters"),
+                            color = WebColors.Muted,
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            }
+    
+        }
+
+        // ---------- панель «объединить» внизу, как панель выбора на главном экране
+        if (selecting) {
+            Row(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .background(WebColors.Panel2)
+                    // Системная полоса навигации ЖРЕТ нижний край экрана: без этого
+                    // отступа панель оказывалась под ней и её просто не было видно.
+                    .navigationBarsPadding()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                    Text(
+                        t("выбрано: ${selected.size}", "selected: ${selected.size}"),
+                        color = WebColors.Text,
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    AdminButton(t("Все", "All"), !merging) {
+                        selected = if (clusters.isNotEmpty() && selected.size == clusters.size) {
+                            emptySet()
+                        } else {
+                            clusters.map { it.id }.toSet()
+                        }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    AdminButton(
+                        t("Объединить", "Merge"),
+                        selected.size >= 2 && !merging
+                    ) {
+                        merging = true
+                        busyCount++
+                        scope.launch {
+                            val (d, err) = repo.facesMerge(selected.toList())
+                            merging = false
+                            busyCount = (busyCount - 1).coerceAtLeast(0)
+                            if (d == null) {
+                                onMsg(err ?: t("Ошибка", "Error"))
+                            } else {
+                                onMsg(
+                                    t(
+                                        "Объединено: ${d.merged}, теперь фото: ${d.size}",
+                                        "Merged: ${d.merged}, photos now: ${d.size}"
+                                    )
+                                )
+                                selecting = false
+                                selected = emptySet()
+                                key++
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    AdminButton(t("Отмена", "Cancel"), !merging) {
+                        selecting = false
+                        selected = emptySet()
+                    }
+            }
+        }
+
+        // Плашка сохранения — в центре активного экрана и всегда с крутилкой:
+        // статус под полем имени слишком легко не заметить, а с фильтром
+        // «без имени» карточка может уехать из списка прямо в этот момент.
+        if (busyShow) {
+            Box(
+                Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(WebColors.Panel2)
+                        .border(1.dp, WebColors.Line, RoundedCornerShape(10.dp))
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CircularProgressIndicator(
+                        color = WebColors.Accent,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        t("Сохранение…", "Saving…"),
+                        color = WebColors.Text,
+                        fontSize = 13.sp
+                    )
+                }
+            }
         }
     }
 }
@@ -918,6 +972,8 @@ private fun FaceCard(
     onSaved: (String, List<String>) -> Unit,
     onMsg: (String) -> Unit,
     onStartSelect: () -> Unit = {},
+    // Пока идёт отправка на сервер — общая плашка «Сохранение…» по центру.
+    onBusy: (Boolean) -> Unit = {},
     // Карточка сообщает, что в ней печатают. С фильтром «без имени» это
     // важно: имя сохраняется на паузе в 900 мс, и раньше карточка исчезала
     // из-под пальца на середине слова.
@@ -987,7 +1043,9 @@ private fun FaceCard(
             if (birthText == birthSaved) return@LaunchedEffect
             kotlinx.coroutines.delay(900)
             val raw = birthText.trim()
+            onBusy(true)
             val (d, err) = repo.faceBirth(cluster.id, raw)
+            onBusy(false)
             if (d != null) {
                 birthSaved = birthRu(d.birth)
                 birthText = birthSaved
@@ -1015,7 +1073,9 @@ private fun FaceCard(
         LaunchedEffect(text) {
             if (text.trim() == saved.trim()) return@LaunchedEffect
             kotlinx.coroutines.delay(900)
+            onBusy(true)
             val (d, err) = repo.faceName(cluster.id, text.trim())
+            onBusy(false)
             if (d == null) {
                 onMsg(err ?: t("Ошибка", "Error"))
             } else {
