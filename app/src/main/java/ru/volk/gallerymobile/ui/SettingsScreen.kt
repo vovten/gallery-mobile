@@ -160,22 +160,24 @@ fun SettingsScreen(
     // повторно автоматически не проверяем — иначе сами себе устраиваем бан
     var failAuthSig by remember { mutableStateOf<String?>(null) }
 
-    suspend fun doCheck(): String {
+    suspend fun doCheck(): GalleryRepository.CheckResult {
         // Пароль может быть пустым по-настоящему (гостевой вход) — его не требуем.
         // А без адреса и логина проверять нечего.
         // Тексты — короткие, без «в настройках»: человек уже на этом экране.
         if (base.isBlank()) {
-            link = LinkState.Fail(repo.msgBadAddress(inSettings = true))
-            return "bad"
+            val bad = repo.msgBadAddress(inSettings = true)
+            link = LinkState.Fail(bad)
+            return GalleryRepository.CheckResult(bad)
         }
         if (user.isBlank()) {
-            link = LinkState.Fail(repo.msgCheckCreds(inSettings = true))
-            return "bad"
+            val bad = repo.msgCheckCreds(inSettings = true)
+            link = LinkState.Fail(bad)
+            return GalleryRepository.CheckResult(bad)
         }
         link = LinkState.Checking
         resultSig = null
         val res = repo.testConnection(base, user.trim(), pass)
-        link = if (res.startsWith("OK")) LinkState.Ok else LinkState.Fail(res)
+        link = if (res.ok) LinkState.Ok else LinkState.Fail(res.msg)
         resultSig = sig
         return res
     }
@@ -204,14 +206,22 @@ fun SettingsScreen(
         checking = true
         try {
             val res = doCheck()
-            if (res.startsWith("OK")) {
+            if (res.ok) {
                 failAuthSig = null
-                Settings.save(context, base, user, pass)
+                // Сохраняем адрес, которым реально пустили: если человек набрал
+                // «gallery.example.com» без схемы, в настройках останется
+                // найденное «https://gallery.example.com/».
+                val good = res.base.ifBlank { base }
+                Settings.save(context, good, user, pass)
                 savedBase = Settings.baseUrl(context)
                 savedUser = Settings.username(context)
                 savedPass = Settings.password(context)
+                // Поле показывает канонический адрес: видно, по какому
+                // протоколу соединились, и это же сравнение гасит повторную
+                // проверку — «изменилось ли» теперь false.
+                if (base != good) base = good
                 onCredsChanged()
-            } else if (isAuthFail(res)) {
+            } else if (isAuthFail(res.msg)) {
                 // Запомнили: по этой паре больше автоматически не стучимся
                 failAuthSig = sig
             }
@@ -342,7 +352,9 @@ fun SettingsScreen(
                 value = base,
                 onValueChange = { base = it },
                 label = { Text(t("Адрес сервера", "Server address")) },
-                placeholder = { Text(t("URL или IP:порт", "URL or IP:port"), fontSize = 14.sp) },
+                // Схему можно не писать: без неё приложение само пробует
+                // https и http и запоминает рабочий вариант.
+                placeholder = { Text(t("IP:порт или имя сервера", "IP:port or host name"), fontSize = 14.sp) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Uri,

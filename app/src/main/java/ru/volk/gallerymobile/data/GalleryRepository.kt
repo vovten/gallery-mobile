@@ -836,90 +836,138 @@ class GalleryRepository(private val context: Context) {
     }
 
     /**
-     * Проверка соединения для экрана настроек.
-     * Сначала стучимся в /api/health — так видно, галерея ли вообще по этому адресу,
-     * и «неверный пароль» больше не путается с «неверным адресом».
+     * Что вышло из проверки адреса: текст для экрана и рабочий адрес.
+     *
+     * Адрес возвращается не тот, что человек набрал, а тот, которым реально
+     * пустили: «gallery.example.com» без схемы может оказаться и HTTPS, и HTTP —
+     * выясняем это сами и запоминаем найденное.
      */
-    suspend fun testConnection(baseUrl: String, user: String, pass: String): String {
+    data class CheckResult(val msg: String, val base: String = "") {
+        val ok: Boolean get() = msg == "OK"
+    }
+
+    /**
+     * Проверка соединения для экрана настроек.
+     *
+     * Схему руками вводить не заставляем: сначала стучимся в /api/health —
+     * так видно, галерея ли вообще по этому адресу, — и только потом логинимся.
+     * Поэтому «неверный пароль» больше не путается с «неверным адресом»,
+     * а стёртое «https://» не превращается в загадку.
+     */
+    suspend fun testConnection(baseUrl: String, user: String, pass: String): CheckResult {
         val raw = baseUrl.trim()
-        // Всё, что здесь происходит — происходит на экране настроек,
-        // поэтому тексты короткие: человек уже там, где надо править.
-        if (raw.isEmpty()) return msgBadAddress(inSettings = true)
+        if (raw.isEmpty()) return CheckResult(msgBadAddress(inSettings = true))
 
-        // адрес без схемы ловим до сети: Retrofit упадёт с невнятной ошибкой
-        val normalized = when {
-            raw.startsWith("http://") || raw.startsWith("https://") -> raw
-            else -> "http://$raw"
-        }
-        val host = try {
-            java.net.URI(normalized).host
-        } catch (e: Exception) {
-            null
-        }
-        if (host.isNullOrBlank()) return msgBadAddress(inSettings = true)
+        // Явно заданную схему не подменяем: человек знает, что делает.
+        // Без схемы — пробуем оба варианта, начиная с более вероятного.
+        val explicit = raw.startsWith("http://") || raw.startsWith("https://")
+        val candidates = if (explicit) listOf(raw) else guessSchemes(raw)
 
-        var token: String? = null
+        var firstErr: String? = null
+        for (cand in candidates) {
+            val base = if (cand.endsWith("/")) cand else "$cand/"
+            val host = try {
+                java.net.URI(base).host
+            } catch (e: Exception) {
+                null
+            }
+            if (host.isNullOrBlank()) continue
+
+            val api = buildProbeApi(base)
+            // 1. по этому адресу вообще галерея?
+            val healthErr = try {
+                api.health()
+                null
+            } catch (e: HttpException) {
+                msgBadAddress(inSettings = true)
+            } catch (e: com.google.gson.JsonSyntaxException) {
+                msgBadAddress(inSettings = true)
+            } catch (e: IOException) {
+                ioMessage(e)
+            } catch (e: Exception) {
+                t("Сервер не отвечает: ", "Server is not responding: ") +
+                    (e.message ?: e.javaClass.simpleName)
+            }
+            if (healthErr != null) {
+                // Не тот адрес или не тот протокол — пробуем следующий вариант.
+                if (firstErr == null) firstErr = healthErr
+                continue
+            }
+
+            // 2. логин. Вердикт окончательный: по второй схеме не стучимся,
+            // иначе сами себе устроим минутную блокировку.
+            return loginCheck(api, user, pass, base)
+        }
+        return CheckResult(firstErr ?: msgBadAddress(inSettings = true))
+    }
+
+    /** Сетевые сбои одного рода: адрес не тот, а не «сервер сломался». */
+    private fun ioMessage(e: IOException): String = when (e) {
+        is java.net.UnknownHostException,
+        is java.net.ConnectException,
+        is java.net.SocketTimeoutException -> msgBadAddress(inSettings = true)
+        else -> t("Сервер не отвечает: ", "Server is not responding: ") +
+            (e.message ?: t("нет сети", "no network"))
+    }
+
+    /**
+     * Без схемы: для домашних адресов сначала HTTP, для имён — HTTPS.
+     * Порядок только про скорость: если первый вариант не ответил галереей,
+     * пробуем второй.
+     */
+    private fun guessSchemes(raw: String): List<String> {
+        val hostPort = if (raw.startsWith("[")) {
+            raw.substringBefore("]") + "]"
+        } else {
+            raw.substringBefore("/").substringBefore(":")
+        }
+        val host = hostPort.lowercase()
+        val local = host.isEmpty() || host == "localhost" ||
+            host.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")) ||
+            host.endsWith(".local") || host.endsWith(".lan") ||
+            host.endsWith(".home") || host.endsWith(".internal")
+        return if (local) {
+            listOf("http://$raw", "https://$raw")
+        } else {
+            listOf("https://$raw", "http://$raw")
+        }
+    }
+
+    private fun buildProbeApi(base: String): GalleryApi {
         val client = okhttp3.OkHttpClient.Builder()
             .connectTimeout(6, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
-            .addInterceptor { chain ->
-                val t = token
-                val req = chain.request()
-                val out = if (t != null && req.header("Authorization") == null) {
-                    req.newBuilder().header("Authorization", "Bearer $t").build()
-                } else req
-                chain.proceed(out)
-            }
             .build()
-        val api = retrofit2.Retrofit.Builder()
-            .baseUrl(if (normalized.endsWith("/")) normalized else "$normalized/")
+        return retrofit2.Retrofit.Builder()
+            .baseUrl(base)
             .client(client)
             .addConverterFactory(retrofit2.converter.gson.GsonConverterFactory.create())
             .build()
             .create(GalleryApi::class.java)
+    }
 
-        // 1. по этому адресу вообще галерея?
-        try {
-            api.health()
-        } catch (e: HttpException) {
-            return msgBadAddress(inSettings = true)
-        } catch (e: com.google.gson.JsonSyntaxException) {
-            return msgBadAddress(inSettings = true)
-        } catch (e: IOException) {
-            // Не разрешился хост / отбило / таймаут — это адрес, а не сеть.
-            return when (e) {
-                is java.net.UnknownHostException,
-                is java.net.ConnectException,
-                is java.net.SocketTimeoutException -> msgBadAddress(inSettings = true)
-                else -> t("Сервер не отвечает: ", "Server is not responding: ") +
-                    (e.message ?: t("нет сети", "no network"))
-            }
-        } catch (e: Exception) {
-            return t("Сервер не отвечает: ", "Server is not responding: ") + (e.message ?: e.javaClass.simpleName)
-        }
-
-        // 2. логин
-        return try {
-            val resp = api.login(LoginRequest(user, pass, true))
-            if (resp.token.isNullOrBlank()) msgNoToken() else "OK"
-        } catch (e: HttpException) {
+    /** Второй шаг проверки: логин по уже подтверждённому адресу. */
+    private suspend fun loginCheck(
+        api: GalleryApi,
+        user: String,
+        pass: String,
+        base: String
+    ): CheckResult = try {
+        val resp = api.login(LoginRequest(user, pass, true))
+        if (resp.token.isNullOrBlank()) CheckResult(msgNoToken()) else CheckResult("OK", base)
+    } catch (e: HttpException) {
+        CheckResult(
             when (e.code()) {
                 401, 403 -> msgCheckCreds(inSettings = true)
                 429 -> msgTooManyAttempts()
                 else -> msgServerError(e.code())
             }
-        } catch (e: com.google.gson.JsonSyntaxException) {
-            msgBadAddress(inSettings = true)
-        } catch (e: IOException) {
-            when (e) {
-                is java.net.UnknownHostException,
-                is java.net.ConnectException,
-                is java.net.SocketTimeoutException -> msgBadAddress(inSettings = true)
-                else -> t("Сервер не отвечает: ", "Server is not responding: ") +
-                    (e.message ?: t("нет сети", "no network"))
-            }
-        } catch (e: Exception) {
-            t("Ошибка: ", "Error: ") + (e.message ?: e.javaClass.simpleName)
-        }
+        )
+    } catch (e: com.google.gson.JsonSyntaxException) {
+        CheckResult(msgBadAddress(inSettings = true))
+    } catch (e: IOException) {
+        CheckResult(ioMessage(e))
+    } catch (e: Exception) {
+        CheckResult(t("Ошибка: ", "Error: ") + (e.message ?: e.javaClass.simpleName))
     }
 }
