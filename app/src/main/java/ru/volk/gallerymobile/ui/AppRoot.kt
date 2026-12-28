@@ -582,8 +582,7 @@ private fun PhotosTab(
                     current = state.kind,
                     isAdmin = viewModel.isAdmin,
                     allowed = viewModel.funnelKinds,
-                    onPick = { viewModel.setKind(it) },
-                    onToggle = { code, on -> viewModel.setFunnelKind(code, on) }
+                    onPick = { viewModel.setKind(it) }
                 )
                 Spacer(Modifier.width(14.dp))
                 SortMenu(
@@ -1536,14 +1535,13 @@ private fun KindMenu(
     current: String,
     isAdmin: Boolean,
     allowed: List<String>,
-    onPick: (String) -> Unit,
-    onToggle: (String, Boolean) -> Unit
+    onPick: (String) -> Unit
 ) {
     var open by remember { mutableStateOf(false) }
     // Тройка «код — подпись — иконка»: те же значки, что в меню веба,
     // чтобы пункт узнавался по картинке, а не только по слову.
     val all = listOf(
-        Triple("", t("Всё", "All"), R.drawable.ic_kind_photo),
+        Triple("", t("Всё", "All"), R.drawable.ic_kind_all),
         Triple("photo", t("Фото", "Photos"), R.drawable.ic_kind_photo),
         Triple("video", t("Видео", "Videos"), R.drawable.ic_kind_video),
         // скрытое по умолчанию видит только админ; пункт идёт перед избранным
@@ -1606,24 +1604,9 @@ private fun KindMenu(
                             }
                         )
                     },
-                    // У админа справа галочка: отмечает, что видят остальные.
-                    // При включённом «Всё» остальные галочки серые и неактивные.
-                    // Само название по-прежнему выбирает фильтр и закрывает меню.
-                    trailingIcon = if (isAdmin) {
-                        {
-                            val isHiddenItem = code == "hidden"
-                            Checkbox(
-                                checked = if (isHiddenItem) allowed.contains("hidden")
-                                          else on,
-                                onCheckedChange = { checked ->
-                                    onToggle(codeOf(code), checked)
-                                },
-                                // «Всё» блокирует поштучные галочки, но не «Скрытые»
-                                enabled = isHiddenItem || !allOn || code.isBlank(),
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    } else null,
+                    // Галочек «что видят остальные» больше нет — от идеи отказались,
+                    // воронка стала обычным выбором. Раздачей прав занимается
+                    // админка, а не меню фильтра.
                     onClick = {
                         open = false
                         // выключенный пункт обычному пользователю недоступен
@@ -1899,8 +1882,9 @@ private fun AutoScrollText(
         targetValue = if (overPx > 0) 1f else 0f,
         animationSpec = infiniteRepeatable(
             animation = tween(
-                // 25 dp/с: 300 px проезжают за 12 с — читается спокойно
-                durationMillis = (overPx / 25f * 1000f).toInt().coerceIn(2500, 14000),
+                // 75 dp/с — втрое быстрее прежнего: длинное название успевает
+                // проехать, пока человек ещё смотрит на список.
+                durationMillis = (overPx / 75f * 1000f).toInt().coerceIn(900, 5000),
                 easing = LinearEasing
             ),
             repeatMode = RepeatMode.Reverse

@@ -676,32 +676,9 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     color = WebColors.Text,
                     modifier = Modifier.clickable { unnamedOnly = !unnamedOnly }
                 )
-                Spacer(Modifier.weight(1f))
-                // Кнопка объединения живёт здесь всегда: серая, пока выбрано меньше двух,
-                // активная — когда есть что сливать. Выбор включается долгим нажатием.
-                AdminButton(
-                    t("Объединить", "Merge"),
-                    selected.size >= 2 && !merging
-                ) {
-                    merging = true
-                    scope.launch {
-                        val (d, err) = repo.facesMerge(selected.toList())
-                        merging = false
-                        if (d == null) {
-                            onMsg(err ?: t("Ошибка", "Error"))
-                        } else {
-                            onMsg(
-                                t(
-                                    "Объединено: ${d.merged}, теперь фото: ${d.size}",
-                                    "Merged: ${d.merged}, photos now: ${d.size}"
-                                )
-                            )
-                            selecting = false
-                            selected = emptySet()
-                            key++
-                        }
-                    }
-                }
+                // Кнопка «Объединить» тут больше не нужна: она есть в полосе
+                // выбора внизу, а в шапке только путала — две одинаковые кнопки,
+                // одна из которых всё время серая.
             }
 
             error?.let {
@@ -939,8 +916,8 @@ private fun FaceCard(
     // Последнее значение, подтверждённое сервером: по нему и статус, и «грязность».
     var saved by remember(cluster.id) { mutableStateOf(initial) }
     // Дата рождения живёт на человеке, а не на роли: заполняется здесь же.
-    var birthText by remember(cluster.id) { mutableStateOf(birthRu(cluster.birth)) }
-    var birthSaved by remember(cluster.id) { mutableStateOf(birthRu(cluster.birth)) }
+    var birthText by remember(cluster.id) { mutableStateOf(birthFmt(cluster.birth)) }
+    var birthSaved by remember(cluster.id) { mutableStateOf(birthFmt(cluster.birth)) }
     // Правка, сделанная перед уходом с экрана, не должна теряться: пауза
     // в 900 мс отменяется вместе с экраном. Поэтому по потере фокуса
     // отправляем сразу, не дожидаясь конца паузы.
@@ -967,7 +944,7 @@ private fun FaceCard(
         val (d, err) = repo.faceBirth(cluster.id, raw)
         busyBirth = false
         if (d != null) {
-            birthSaved = birthRu(d.birth)
+            birthSaved = birthFmt(d.birth)
             birthText = birthSaved
             onMsg(
                 if (d.birth.isBlank()) t("Дата рождения стёрта", "Birthday cleared")
@@ -1134,6 +1111,16 @@ internal fun monthNameEn(mm: String?): String {
     ).getOrNull(n - 1).orEmpty()
 }
 
+/**
+ * Дата рождения так, как её ждёт человек в своём языке:
+ * русский — «28.11.1981», английский — «1981-11-28».
+ * Совсем без года: «28.11» и «--11-28».
+ */
+internal fun birthFmt(iso: String?): String {
+    return if (Lang.isRu) birthRu(iso) else (iso ?: "").trim()
+}
+
+/** Русский вид даты: день.месяц[.год]. */
 internal fun birthRu(iso: String?): String {
     if (iso.isNullOrBlank()) return ""
     var s = iso.trim()

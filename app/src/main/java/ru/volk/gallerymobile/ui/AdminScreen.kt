@@ -417,7 +417,7 @@ private fun UserEditor(
     var firstName by remember { mutableStateOf(user.firstName) }
     var lastName by remember { mutableStateOf(user.lastName) }
     // Дата рождения хранится как «1981-11-28» или «--11-28».
-    var birth by remember { mutableStateOf(user.birth) }
+    var birth by remember { mutableStateOf(birthFmt(user.birth)) }
     // Две вкладки карточки: 0 — общие настройки, 1 — роли родни.
     var uTab by remember(user.id) { mutableStateOf(0) }
     var kinFilter by remember { mutableStateOf("") }
@@ -675,7 +675,14 @@ private fun UserEditor(
             value = birth,
             onValueChange = { birth = it; dirty = true },
             label = { Text(t("Дата рождения", "Date of birth"), fontSize = 11.sp, color = WebColors.Muted) },
-            placeholder = { Text(t("1981-11-28 или --11-28", "1981-11-28 or --11-28"), fontSize = 13.sp) },
+            // Подсказка тоже про свой формат: русский пишет день первым,
+            // английскому привычнее год впереди.
+            placeholder = {
+                Text(
+                    t("28.11.1981 или 28.11", "1981-11-28 or 11-28"),
+                    fontSize = 13.sp
+                )
+            },
             singleLine = true,
             enabled = !busy,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
