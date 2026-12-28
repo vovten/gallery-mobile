@@ -142,6 +142,10 @@ fun AppRoot(viewModel: GalleryViewModel) {
     var searchText by remember { mutableStateOf("") }
     // ---- папки скрыты по умолчанию, раскрываются кнопкой 📁 — как body.folders-collapsed
     var foldersOpen by rememberSaveable { mutableStateOf(false) }
+    // ---- подборки живут в своей панели под своей кнопкой 🖼: раньше они
+    // делили одно окно с папками, и на управление альбомами оставалось
+    // три строки. Открываются по очереди — иначе сетка уезжает вниз.
+    var albumsOpen by rememberSaveable { mutableStateOf(false) }
     val voiceLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -211,12 +215,21 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 onOpen = { viewing = it },
                 onLoadMore = { viewModel.loadMore() },
                 foldersOpen = foldersOpen,
-                onToggleFolders = { foldersOpen = !foldersOpen },
+                onToggleFolders = {
+                    foldersOpen = !foldersOpen
+                    if (foldersOpen) albumsOpen = false
+                },
+                albumsOpen = albumsOpen,
+                onToggleAlbums = {
+                    albumsOpen = !albumsOpen
+                    if (albumsOpen) foldersOpen = false
+                },
                 onHome = {
                     // дом = полный сброс к корню: папка, год, месяц, поиск
                     viewModel.goHome()
                     if (searchText.isNotEmpty()) searchText = ""
                     foldersOpen = false
+                    albumsOpen = false
                 },
                 onSettings = { tab = Tab.SETTINGS },
                 onAdmin = { tab = Tab.ADMIN }
@@ -319,6 +332,8 @@ private fun PhotosTab(
     onLoadMore: () -> Unit,
     foldersOpen: Boolean,
     onToggleFolders: () -> Unit,
+    albumsOpen: Boolean,
+    onToggleAlbums: () -> Unit,
     onHome: () -> Unit,
     onSettings: () -> Unit,
     onAdmin: () -> Unit
@@ -553,9 +568,15 @@ private fun PhotosTab(
                 FoldersToggle(
                     open = foldersOpen,
                     // синий и когда панель раскрыта, и когда включён фильтр
-                    // папки/альбома — иначе не видно, что смотришь не всё
-                    active = state.dir.isNotBlank() || state.album != null,
+                    // папки — иначе не видно, что смотришь не всё
+                    active = state.dir.isNotBlank(),
                     onClick = onToggleFolders
+                )
+                Spacer(Modifier.width(14.dp))
+                AlbumsToggle(
+                    open = albumsOpen,
+                    active = state.album != null,
+                    onClick = onToggleAlbums
                 )
                 Spacer(Modifier.weight(1f))
                 // гаечный ключ — только админу: список учёток и доступов.
@@ -674,6 +695,7 @@ private fun PhotosTab(
                             monthsOpen = monthsOpen,
                             onToggleMonths = { monthsOpen = !monthsOpen },
                             foldersOpen = foldersOpen,
+                            albumsOpen = albumsOpen,
                             onNewAlbum = { albumPick = emptyList() },
                             onDeleteAlbum = { albumToDelete = it },
                             onAlbumSettings = { albumSettings = it }
@@ -1184,6 +1206,7 @@ private fun FilterHeader(
     monthsOpen: Boolean,
     onToggleMonths: () -> Unit,
     foldersOpen: Boolean,
+    albumsOpen: Boolean,
     onNewAlbum: () -> Unit,
     onDeleteAlbum: (VAlbum) -> Unit,
     onAlbumSettings: (VAlbum) -> Unit
@@ -1193,18 +1216,24 @@ private fun FilterHeader(
     var foldersExpanded by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth()) {
-        // окно папок — тоже часть прокручиваемого блока, уезжает вместе с датами
+        // окно папок — тоже часть прокручиваемого блока, уезжает вместе с датами.
+        // Подборки переехали в своё окно 🖼: в общем на них оставалось три строки,
+        // а альбомы — это то, что правят руками чаще всего.
         if (foldersOpen) {
             FolderPanel(
                 dir = state.dir,
                 folders = viewModel.folders,
-                albums = viewModel.vAlbums,
-                activeAlbum = state.album,
                 expanded = foldersExpanded,
                 onToggleExpand = { foldersExpanded = !foldersExpanded },
                 onUp = { viewModel.goUp() },
                 onSelf = { viewModel.setDir(state.dir) },
-                onPick = { path -> viewModel.setDir(path) },
+                onPick = { path -> viewModel.setDir(path) }
+            )
+            Spacer(Modifier.height(8.dp))
+        } else if (albumsOpen) {
+            AlbumsPanel(
+                albums = viewModel.vAlbums,
+                activeAlbum = state.album,
                 onOpenAlbum = { viewModel.openAlbum(it) },
                 onNewAlbum = onNewAlbum,
                 onDeleteAlbum = onDeleteAlbum,
@@ -1577,6 +1606,19 @@ private fun SortMenu(current: String, onPick: (String) -> Unit) {
 private fun FoldersToggle(open: Boolean, active: Boolean, onClick: () -> Unit) {
     Icon(
         painterResource(R.drawable.ic_folder),
+        contentDescription = t("Папки", "Folders"),
+        tint = if (open || active) WebColors.Accent else WebColors.Muted,
+        modifier = Modifier
+            .size(22.dp)
+            .clickable { onClick() }
+    )
+}
+
+/** Кнопка подборок: своя иконка-стопка, чтобы её не путали с папками. */
+@Composable
+private fun AlbumsToggle(open: Boolean, active: Boolean, onClick: () -> Unit) {
+    Icon(
+        painterResource(R.drawable.ic_album),
         contentDescription = t("Альбомы", "Albums"),
         tint = if (open || active) WebColors.Accent else WebColors.Muted,
         modifier = Modifier
@@ -1586,32 +1628,21 @@ private fun FoldersToggle(open: Boolean, active: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * Окно папок и альбомов — как `.folderbar` в вебе: отдельная панель
+ * Окно папок — как `.folderbar` в вебе, только про диск: отдельная панель
  * под тулбаром, две колонки, СВОЯ вертикальная прокрутка, «↰ Наверх» при заходе внутрь.
- * Сверху — виртуальные альбомы (подборки), ниже — папки на диске:
- * одно место для обоих способов разложить фото.
+ * Подборки живут в соседнем окне [AlbumsPanel] — их правят руками, и им нужен воздух.
  * Скрывается целиком кнопкой 📁 (body.folders-collapsed).
  */
 @Composable
 private fun FolderPanel(
     dir: String,
     folders: List<Folder>,
-    albums: List<VAlbum>,
-    activeAlbum: Long?,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     onUp: () -> Unit,
     onSelf: () -> Unit,
-    onPick: (String) -> Unit,
-    onOpenAlbum: (VAlbum) -> Unit,
-    onNewAlbum: () -> Unit,
-    onDeleteAlbum: (VAlbum) -> Unit,
-    onAlbumSettings: (VAlbum) -> Unit
+    onPick: (String) -> Unit
 ) {
-    // не вываливаем все папки простынёй: несколько строк и своя прокрутка
-    // альбомы сворачиваются отдельно от папок — кнопка справа от «+ Новый».
-    // По умолчанию свёрнуто, как у «Папок»: три строки, разворот — шесть.
-    var albumsExpanded by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -1619,7 +1650,94 @@ private fun FolderPanel(
             .background(WebColors.Panel)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
-        // ---- альбомы: подписи + кнопка создания
+        // ---- папки на диске
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                t("Папки", "Folders") + if (folders.isEmpty()) "" else " · ${folders.size}",
+                color = WebColors.Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.weight(1f)
+            )
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(WebColors.Panel2)
+                    .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
+                    .clickable { onToggleExpand() }
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    if (expanded) "\u2303" else "\u2304",
+                    color = if (expanded) WebColors.Accent else WebColors.Muted,
+                    fontSize = 12.sp
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = if (expanded) FOLDER_PANEL_MAX * 2 else FOLDER_PANEL_MAX)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            val items = buildList<FolderRow> {
+                if (dir.isNotBlank()) {
+                    add(FolderRow("\u21b0", t("Наверх", "Up"), null, false) { onUp() })
+                    add(FolderRow("\ud83d\udcc1", t("Все альбомы", "All albums"), null, true) { onSelf() })
+                }
+                folders.forEach { f ->
+                    add(FolderRow("\ud83d\udcc1", f.name, f.count, false) { onPick(f.path) })
+                }
+            }
+            // две колонки, как в вебе на телефоне (flex-wrap)
+            items.chunked(2).forEach { pair ->
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    pair.forEach { item ->
+                        FolderItem(item, Modifier.weight(1f))
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            if (items.isEmpty()) {
+                Text(
+                    t("Нет папок с фото", "No folders with photos"),
+                    color = WebColors.Muted,
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(vertical = 6.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Окно подборок — отдельная панель под своей кнопкой 🖼.
+ *
+ * Своё сворачивание (по умолчанию развёрнуто на шесть строк: альбомы — то,
+ * что правят чаще всего) и своя прокрутка. Папки сюда не подмешиваются:
+ * это разные способы разложить фото, и вместе они не помещались.
+ */
+@Composable
+private fun AlbumsPanel(
+    albums: List<VAlbum>,
+    activeAlbum: Long?,
+    onOpenAlbum: (VAlbum) -> Unit,
+    onNewAlbum: () -> Unit,
+    onDeleteAlbum: (VAlbum) -> Unit,
+    onAlbumSettings: (VAlbum) -> Unit
+) {
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(WebColors.Panel)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 t("Альбомы", "Albums") + if (albums.isEmpty()) "" else " · ${albums.size}",
@@ -1642,18 +1760,18 @@ private fun FolderPanel(
                 )
             }
             Spacer(Modifier.width(4.dp))
-            // ▾/▴ — как у «Папок»: сворачивает список подборок, когда он мешает
+            // ▾/▴ — как у «Папок»: три строки, когда список мешает
             Box(
                 Modifier
                     .clip(RoundedCornerShape(7.dp))
                     .background(WebColors.Panel2)
                     .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
-                    .clickable { albumsExpanded = !albumsExpanded }
+                    .clickable { expanded = !expanded }
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
-                    if (albumsExpanded) "\u2303" else "\u2304",
-                    color = if (albumsExpanded) WebColors.Accent else WebColors.Muted,
+                    if (expanded) "\u2303" else "\u2304",
+                    color = if (expanded) WebColors.Accent else WebColors.Muted,
                     fontSize = 12.sp
                 )
             }
@@ -1673,8 +1791,8 @@ private fun FolderPanel(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    // как у «Папок»: свёрнуто — три строки, развёрнуто — шесть
-                    .heightIn(max = if (albumsExpanded) FOLDER_PANEL_MAX * 2 else FOLDER_PANEL_MAX)
+                    // три строки в свёрнутом виде, шесть — в развёрнутом
+                    .heightIn(max = if (expanded) FOLDER_PANEL_MAX * 2 else FOLDER_PANEL_MAX)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -1696,70 +1814,6 @@ private fun FolderPanel(
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // ---- папки на диске
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                t("Папки", "Folders") + if (folders.isEmpty()) "" else " · ${folders.size}",
-                color = WebColors.Muted,
-                fontSize = 11.sp,
-                modifier = Modifier.weight(1f)
-            )
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(WebColors.Panel2)
-                    .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
-                    .clickable { onToggleExpand() }
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Text(
-                    if (expanded) "⌃" else "⌄",
-                    color = if (expanded) WebColors.Accent else WebColors.Muted,
-                    fontSize = 12.sp
-                )
-            }
-        }
-        Spacer(Modifier.height(6.dp))
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(max = if (expanded) FOLDER_PANEL_MAX * 2 else FOLDER_PANEL_MAX)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            val items = buildList<FolderRow> {
-                if (dir.isNotBlank()) {
-                    add(FolderRow("↰", t("Наверх", "Up"), null, false) { onUp() })
-                    add(FolderRow("📁", t("Все альбомы", "All albums"), null, true) { onSelf() })
-                }
-                folders.forEach { f ->
-                    add(FolderRow("📁", f.name, f.count, false) { onPick(f.path) })
-                }
-            }
-            // две колонки, как в вебе на телефоне (flex-wrap)
-            items.chunked(2).forEach { pair ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    pair.forEach { item ->
-                        FolderItem(item, Modifier.weight(1f))
-                    }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-            if (items.isEmpty()) {
-                Text(
-                    t("Нет папок с фото", "No folders with photos"),
-                    color = WebColors.Muted,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
             }
         }
     }

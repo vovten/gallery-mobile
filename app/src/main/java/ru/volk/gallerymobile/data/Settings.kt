@@ -169,9 +169,31 @@ object Settings {
     /**
      * Каталоги, которые человек выбрал для выгрузки. Пусто — не выгружаем
      * ничего: приложение не решает за него, откуда брать файлы.
+     *
+     * Набор — свой у каждого логина. Телефон один, а учёток на сервере
+     * несколько: раньше выбор папок лежал в общем месте, и человек,
+     * вошедший следом, видел чужие каталоги и мог увезти свои снимки
+     * в чужую папку. Старый общий набор один раз переезжает к своему
+     * хозяину (`phoneOwner`), чтобы у Вовы ничего не пропало.
      */
-    fun phoneDirs(context: Context): Set<String> =
-        (prefs(context).getStringSet(KEY_PHONE_DIRS, emptySet()) ?: emptySet()).toSet()
+    fun phoneDirs(context: Context): Set<String> {
+        val p = prefs(context)
+        val login = dirsLogin(context)
+        val key = "$KEY_PHONE_DIRS:$login"
+        if (p.contains(key)) {
+            return (p.getStringSet(key, emptySet()) ?: emptySet()).toSet()
+        }
+        // перенос старого общего набора — только тому, кто включил выгрузку
+        val legacy = p.getStringSet(KEY_PHONE_DIRS, emptySet()) ?: emptySet()
+        if (legacy.isNotEmpty() && login.isNotBlank() && phoneOwner(context) == login) {
+            p.edit().putStringSet(key, legacy).remove(KEY_PHONE_DIRS).apply()
+            return legacy.toSet()
+        }
+        return emptySet()
+    }
+
+    /** Логин, к которому относится набор каталогов. Пустой — ещё не входили. */
+    private fun dirsLogin(context: Context): String = username(context).trim().lowercase()
 
     /**
      * Кто включил выгрузку. Телефон один, а пользователей на сервере несколько:
@@ -185,7 +207,8 @@ object Settings {
     }
 
     fun setPhoneDirs(context: Context, dirs: Set<String>) {
-        prefs(context).edit().putStringSet(KEY_PHONE_DIRS, dirs).apply()
+        val key = "$KEY_PHONE_DIRS:${dirsLogin(context)}"
+        prefs(context).edit().putStringSet(key, dirs).apply()
     }
 
     /**
