@@ -576,21 +576,6 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     // «без имени» его не выкидывает.
     var editingId by remember { mutableStateOf<Long?>(null) }
 
-    // «Сохранение…» — по центру экрана, а не строкой под полем: карточку
-    // с фильтром «без имени» видно не всегда, а счётчик идёт в углу.
-    var busyCount by remember { mutableStateOf(0) }
-    var busyShow by remember { mutableStateOf(false) }
-    LaunchedEffect(busyCount) {
-        if (busyCount > 0) {
-            busyShow = true
-        } else if (busyShow) {
-            // минимум полсекунды видимости: иначе на быстром ответе
-            // плашка мигает и понять, было ли сохранение, невозможно
-            kotlinx.coroutines.delay(700)
-            if (busyCount == 0) { busyShow = false }
-        }
-    }
-
     fun dropCluster(id: Long) {
         clusters = clusters.filter { it.id != id }
         total = (total - 1).coerceAtLeast(0)
@@ -778,8 +763,7 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                             }
                         },
                         repo = repo,
-                        onMsg = onMsg,
-                        onBusy = { on -> busyCount = (busyCount + if (on) 1 else -1).coerceAtLeast(0) }
+                        onMsg = onMsg
                     )
                 }
 
@@ -849,11 +833,9 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                         selected.size >= 2 && !merging
                     ) {
                         merging = true
-                        busyCount++
                         scope.launch {
                             val (d, err) = repo.facesMerge(selected.toList())
                             merging = false
-                            busyCount = (busyCount - 1).coerceAtLeast(0)
                             if (d == null) {
                                 onMsg(err ?: t("Ошибка", "Error"))
                             } else {
@@ -877,36 +859,6 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             }
         }
 
-        // Плашка сохранения — в центре активного экрана и всегда с крутилкой:
-        // статус под полем имени слишком легко не заметить, а с фильтром
-        // «без имени» карточка может уехать из списка прямо в этот момент.
-        if (busyShow) {
-            Box(
-                Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(WebColors.Panel2)
-                        .border(1.dp, WebColors.Line, RoundedCornerShape(10.dp))
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CircularProgressIndicator(
-                        color = WebColors.Accent,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        t("Сохранение…", "Saving…"),
-                        color = WebColors.Text,
-                        fontSize = 13.sp
-                    )
-                }
-            }
-        }
     }
 }
 
@@ -972,8 +924,6 @@ private fun FaceCard(
     onSaved: (String, List<String>) -> Unit,
     onMsg: (String) -> Unit,
     onStartSelect: () -> Unit = {},
-    // Пока идёт отправка на сервер — общая плашка «Сохранение…» по центру.
-    onBusy: (Boolean) -> Unit = {},
     // Карточка сообщает, что в ней печатают. С фильтром «без имени» это
     // важно: имя сохраняется на паузе в 900 мс, и раньше карточка исчезала
     // из-под пальца на середине слова.
@@ -991,6 +941,42 @@ private fun FaceCard(
     // Дата рождения живёт на человеке, а не на роли: заполняется здесь же.
     var birthText by remember(cluster.id) { mutableStateOf(birthRu(cluster.birth)) }
     var birthSaved by remember(cluster.id) { mutableStateOf(birthRu(cluster.birth)) }
+    // Правка, сделанная перед уходом с экрана, не должна теряться: пауза
+    // в 900 мс отменяется вместе с экраном. Поэтому по потере фокуса
+    // отправляем сразу, не дожидаясь конца паузы.
+    var busyName by remember(cluster.id) { mutableStateOf(false) }
+    var busyBirth by remember(cluster.id) { mutableStateOf(false) }
+
+    suspend fun pushName(raw: String) {
+        if (busyName) return
+        busyName = true
+        val (d, err) = repo.faceName(cluster.id, raw)
+        busyName = false
+        if (d == null) {
+            onMsg(err ?: t("Ошибка", "Error"))
+        } else {
+            text = if (d.aliases.isNotEmpty()) d.aliases.joinToString(", ") else (d.name ?: "")
+            saved = text
+            onSaved(d.name ?: "", d.aliases)
+        }
+    }
+
+    suspend fun pushBirth(raw: String) {
+        if (busyBirth) return
+        busyBirth = true
+        val (d, err) = repo.faceBirth(cluster.id, raw)
+        busyBirth = false
+        if (d != null) {
+            birthSaved = birthRu(d.birth)
+            birthText = birthSaved
+            onMsg(
+                if (d.birth.isBlank()) t("Дата рождения стёрта", "Birthday cleared")
+                else t("Дата рождения сохранена", "Birthday saved")
+            )
+        } else if (err != null) {
+            onMsg(err)
+        }
+    }
 
     Column(
         Modifier
@@ -999,7 +985,17 @@ private fun FaceCard(
             .border(1.dp, if (cluster.name.isNullOrBlank()) WebColors.Line else WebColors.Accent, RoundedCornerShape(8.dp))
             // hasFocus на всей карточке: переход из «Имя» в «День рождения» —
             // это всё ещё работа с этой карточкой
-            .onFocusChanged { onEditing(it.hasFocus) }
+            .onFocusChanged {
+                onEditing(it.hasFocus)
+                if (!it.hasFocus) {
+                    val nm = text.trim()
+                    val bt = birthText.trim()
+                    scope.launch {
+                        if (nm != saved.trim()) pushName(nm)
+                        if (bt != birthSaved.trim()) pushBirth(bt)
+                    }
+                }
+            }
             .padding(6.dp)
     ) {
         AsyncImage(
@@ -1042,20 +1038,7 @@ private fun FaceCard(
         LaunchedEffect(birthText) {
             if (birthText == birthSaved) return@LaunchedEffect
             kotlinx.coroutines.delay(900)
-            val raw = birthText.trim()
-            onBusy(true)
-            val (d, err) = repo.faceBirth(cluster.id, raw)
-            onBusy(false)
-            if (d != null) {
-                birthSaved = birthRu(d.birth)
-                birthText = birthSaved
-                onMsg(
-                    if (d.birth.isBlank()) t("Дата рождения стёрта", "Birthday cleared")
-                    else t("Дата рождения сохранена", "Birthday saved")
-                )
-            } else if (err != null) {
-                onMsg(err)
-            }
+            pushBirth(birthText.trim())
         }
         // Кнопки «Сохранить» нет: имя уходит само через 900 мс после правки,
         // как и остальные настройки. Здесь только честный статус.
@@ -1073,16 +1056,7 @@ private fun FaceCard(
         LaunchedEffect(text) {
             if (text.trim() == saved.trim()) return@LaunchedEffect
             kotlinx.coroutines.delay(900)
-            onBusy(true)
-            val (d, err) = repo.faceName(cluster.id, text.trim())
-            onBusy(false)
-            if (d == null) {
-                onMsg(err ?: t("Ошибка", "Error"))
-            } else {
-                text = if (d.aliases.isNotEmpty()) d.aliases.joinToString(", ") else (d.name ?: "")
-                saved = text
-                onSaved(d.name ?: "", d.aliases)
-            }
+            pushName(text.trim())
         }
     }
 }

@@ -108,6 +108,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -318,6 +319,11 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 }
             )
         }
+
+        // Плашка «Сохранение…» — последним слоем, поверх любого экрана:
+        // считается не экраном, а сетью, поэтому работает и в диалогах,
+        // и в настройках, и в админке.
+        SavingOverlay()
 
         val target = shareTarget
         if (target != null) {
@@ -2172,6 +2178,27 @@ private fun AlbumSettingsDialog(
     // Пояснение к галочке спрятано под «i»: абзац текста под переключателем
     // отодвигал кнопки, а нужен он один раз.
     var showNote by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    // Имя уходит на сервер одной функцией: и по паузе, и сразу по потере
+    // фокуса. Диалог могли закрыть раньше конца паузы — правка терялась.
+    suspend fun pushName() {
+        val text = name.trim()
+        if (busy || text.isEmpty() || text == album.displayName) return
+        busy = true
+        hint = t("Сохраняю…", "Saving…")
+        hintBad = false
+        val err = onRename(text)
+        busy = false
+        if (err == null) {
+            hint = t("Сохранено", "Saved")
+        } else {
+            hint = err
+            hintBad = true
+        }
+    }
+
     LaunchedEffect(name) {
         val text = name.trim()
         if (text.isEmpty() || text == album.displayName) {
@@ -2180,20 +2207,20 @@ private fun AlbumSettingsDialog(
             return@LaunchedEffect
         }
         delay(900)
-        hint = t("Сохраняю…", "Saving…")
-        hintBad = false
-        val err = onRename(text)
-        if (err == null) {
-            hint = t("Сохранено", "Saved")
-        } else {
-            hint = err
-            hintBad = true
-        }
+        pushName()
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t("Настройки альбома", "Album settings"), fontSize = 16.sp, color = WebColors.Text) },
         text = {
+            // Плашка «Сохранение…» живёт в общем слое поверх экрана, но диалог —
+            // отдельное окно, поэтому рисуем пилюлю ещё и здесь, по центру.
+            Box {
+            if (Saving.visible) {
+                Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+                    SavingPill()
+                }
+            }
             Column {
                 Text(t("Название", "Name"), color = WebColors.Muted, fontSize = 11.sp)
                 Spacer(Modifier.height(4.dp))
@@ -2209,7 +2236,10 @@ private fun AlbumSettingsDialog(
                         .clip(RoundedCornerShape(8.dp))
                         .background(WebColors.Panel2)
                         .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 10.dp)
+                        // Ушёл из поля — сохраняем сразу, не дожидаясь паузы:
+                        // диалог закрывают быстрее, чем пройдут 900 мс.
+                        .onFocusChanged { if (!it.hasFocus) scope.launch { pushName() } },
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) { inner() }
                     }
@@ -2284,6 +2314,7 @@ private fun AlbumSettingsDialog(
                         fontSize = 12.sp
                     )
                 }
+            }
             }
         },
         confirmButton = {

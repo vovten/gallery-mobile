@@ -51,6 +51,39 @@ object ApiFactory {
         }
     }
 
+    /**
+     * Любой запрос, который пишет на сервер, поднимает общую плашку
+     * «Сохранение…» (см. [ru.volk.gallerymobile.ui.Saving]).
+     *
+     * Так индикатор работает везде и одинаково: избранное, скрытие, правка
+     * даты, альбомы, учётки, настройки, лица. Исключения — служебное:
+     * вход/выход, смена пароля, отправка логов и выгрузка файлов с телефона
+     * (там своя полоса прогресса и десятки запросов на файл).
+     */
+    private object SavingInterceptor : okhttp3.Interceptor {
+        override fun intercept(chain: okhttp3.Interceptor.Chain): okhttp3.Response {
+            val req = chain.request()
+            val path = req.url.encodedPath
+            val writes = when (req.method) {
+                "POST", "PUT", "PATCH", "DELETE" -> true
+                else -> false
+            }
+            val quiet = path.startsWith("/api/upload/") ||
+                path == "/api/login" || path == "/api/logout" ||
+                path == "/api/password" || path == "/api/client-log"
+            if (!writes || quiet) return chain.proceed(req)
+            val delete = path.contains("delete") || path.contains("trash")
+            ru.volk.gallerymobile.ui.Saving.begin(
+                if (delete) "Удаление…" else "Сохранение…"
+            )
+            try {
+                return chain.proceed(req)
+            } finally {
+                ru.volk.gallerymobile.ui.Saving.end()
+            }
+        }
+    }
+
     @Volatile private var cachedBase: String? = null
     @Volatile private var cachedApi: GalleryApi? = null
 
@@ -74,6 +107,7 @@ object ApiFactory {
                 // 10 секунд рвали заливку на полуслове: сервер получал 1–2 МБ,
                 // а файл считался сломанным.
                 .writeTimeout(180, TimeUnit.SECONDS)
+                .addInterceptor(SavingInterceptor)
                 .addInterceptor { chain ->
                     val req = chain.request()
                     val token = TokenStore.token

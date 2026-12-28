@@ -44,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -546,10 +547,14 @@ private fun UserEditor(
     }
 
     // Пауза после последней правки — и на сервер. Никакой кнопки «Сохранить».
-    LaunchedEffect(dirty, saving) {
+    // Ушли из поля — отправляем сразу: пауза не должна ждать, пока человек
+    // уйдёт с экрана, иначе последняя правка пропадала.
+    var flush by remember { mutableStateOf(0) }
+    LaunchedEffect(dirty, saving, flush) {
         if (!dirty || saving) return@LaunchedEffect
-        kotlinx.coroutines.delay(900)
+        if (flush == 0) kotlinx.coroutines.delay(900)
         if (dirty && !saving) {
+            flush = 0
             dirty = false
             push(create = false, quiet = true)
         }
@@ -600,6 +605,9 @@ private fun UserEditor(
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 4.dp)
+            // Фокус ушёл из полей карточки (тап по галочке, уход с экрана) —
+            // не ждём конца паузы, отправляем сразу.
+            .onFocusChanged { if (!it.hasFocus && dirty && !saving) flush++ }
     ) {
         if (isNew) {
             OutlinedTextField(
