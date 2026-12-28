@@ -43,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -571,6 +572,15 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     var selecting by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var merging by remember { mutableStateOf(false) }
+    // Кластер, в карточке которого сейчас печатают: пока он тут, фильтр
+    // «без имени» его не выкидывает.
+    var editingId by remember { mutableStateOf<Long?>(null) }
+
+    fun dropCluster(id: Long) {
+        clusters = clusters.filter { it.id != id }
+        total = (total - 1).coerceAtLeast(0)
+        unnamed = (unnamed - 1).coerceAtLeast(0)
+    }
 
     suspend fun load(reset: Boolean) {
         loading = true
@@ -734,10 +744,20 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                         clusters = clusters.map {
                             if (it.id == c.id) it.copy(name = name, aliases = aliases) else it
                         }
-                        if (unnamedOnly && name.isNotBlank()) {
-                            clusters = clusters.filter { it.id != c.id }
-                            total = (total - 1).coerceAtLeast(0)
-                            unnamed = (unnamed - 1).coerceAtLeast(0)
+                        // Фильтр «без имени» убирает карточку, только если в ней
+                        // уже не печатают. Иначе она исчезала между буквами:
+                        // имя сохраняется само через 900 мс.
+                        if (unnamedOnly && name.isNotBlank() && editingId != c.id) {
+                            dropCluster(c.id)
+                        }
+                    },
+                    onEditing = { focused ->
+                        if (focused) {
+                            editingId = c.id
+                        } else if (editingId == c.id) {
+                            editingId = null
+                            val nm = clusters.firstOrNull { it.id == c.id }?.name.orEmpty()
+                            if (unnamedOnly && nm.isNotBlank()) { dropCluster(c.id) }
                         }
                     },
                     repo = repo,
@@ -897,7 +917,11 @@ private fun FaceCard(
     repo: GalleryRepository,
     onSaved: (String, List<String>) -> Unit,
     onMsg: (String) -> Unit,
-    onStartSelect: () -> Unit = {}
+    onStartSelect: () -> Unit = {},
+    // Карточка сообщает, что в ней печатают. С фильтром «без имени» это
+    // важно: имя сохраняется на паузе в 900 мс, и раньше карточка исчезала
+    // из-под пальца на середине слова.
+    onEditing: (Boolean) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val initial = if (cluster.aliases.isNotEmpty()) {
@@ -917,6 +941,9 @@ private fun FaceCard(
             .clip(RoundedCornerShape(8.dp))
             .background(WebColors.Panel)
             .border(1.dp, if (cluster.name.isNullOrBlank()) WebColors.Line else WebColors.Accent, RoundedCornerShape(8.dp))
+            // hasFocus на всей карточке: переход из «Имя» в «День рождения» —
+            // это всё ещё работа с этой карточкой
+            .onFocusChanged { onEditing(it.hasFocus) }
             .padding(6.dp)
     ) {
         AsyncImage(

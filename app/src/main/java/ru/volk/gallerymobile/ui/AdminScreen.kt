@@ -78,8 +78,9 @@ import ru.volk.gallerymobile.data.VAlbum
 /** Вкладки админского раздела — как кнопки «Мусор» / «Люди» в вебе. */
 enum class AdminTab(val label: String) {
     USERS(t("Учётки", "Users")),
-    TRASH(t("Мусор", "Junk")),
+    // Люди идут первыми: имена на фото правят чаще, чем разметку мусора
     FACES(t("Люди", "People")),
+    TRASH(t("Мусор", "Junk")),
     OTHER(t("Прочее", "Other"))
 }
 
