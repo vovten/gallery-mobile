@@ -112,7 +112,11 @@ interface GalleryApi {
     ): PhotoPage
 
     @GET("api/folders")
-    suspend fun folders(@Query("parent") parent: String? = null): FolderResponse
+    suspend fun folders(
+        @Query("parent") parent: String? = null,
+        // q — рекурсивный поиск по именам папок на любой глубине
+        @Query("q") q: String? = null
+    ): FolderResponse
 
     @GET("api/timeline")
     suspend fun timeline(

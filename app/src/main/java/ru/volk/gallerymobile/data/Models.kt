@@ -169,7 +169,10 @@ data class PhotoPage(
 data class Folder(
     @SerializedName("name") val name: String = "",
     @SerializedName("path") val path: String = "",
-    @SerializedName("count") val count: Int = 0
+    @SerializedName("count") val count: Int = 0,
+    // путь от корня без технического префикса: только у результатов поиска,
+    // чтобы в списке было видно, откуда папка («test/phone/2024»)
+    @SerializedName("rel") val rel: String? = null
 )
 
 /** Альбом = папка. id — путь папки. */

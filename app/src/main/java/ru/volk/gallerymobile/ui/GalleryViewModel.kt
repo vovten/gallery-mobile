@@ -419,6 +419,16 @@ class GalleryViewModel : ViewModel() {
     }
 
     /** Перейти в папку (пустой path — корень) — как клик по `.folder` в вебе. */
+    /**
+     * Папки по имени на любой глубине. Нужен окну папок: в дереве из сотен
+     * каталогов листать вглубь руками — это минуты.
+     */
+    suspend fun findFolders(text: String): List<Folder> {
+        val r = repo ?: return emptyList()
+        if (text.isBlank()) return emptyList()
+        return r.folders(null, text.trim())
+    }
+
     fun setDir(path: String) {
         // без изменений фильтра — не дёргаем сервер
         if (state.dir == path && state.year == null && state.month == null &&

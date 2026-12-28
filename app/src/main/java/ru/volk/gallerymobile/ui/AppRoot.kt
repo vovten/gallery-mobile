@@ -35,6 +35,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -110,6 +111,9 @@ internal enum class Tab { PHOTOS, SETTINGS, ADMIN }
 
 /** Высота окна папок: три строки, дальше своя прокрутка. */
 private val FOLDER_PANEL_MAX = 118.dp
+/** Окно альбомов: строки там выше (значки под палец), отсюда свои 3 и 6 строк. */
+private val ALBUM_PANEL_3 = 132.dp
+private val ALBUM_PANEL_6 = 268.dp
 
 private val MONTHS: List<String>
     get() = Lang.months()
@@ -1227,7 +1231,8 @@ private fun FilterHeader(
                 onToggleExpand = { foldersExpanded = !foldersExpanded },
                 onUp = { viewModel.goUp() },
                 onSelf = { viewModel.setDir(state.dir) },
-                onPick = { path -> viewModel.setDir(path) }
+                onPick = { path -> viewModel.setDir(path) },
+                onFind = { text -> viewModel.findFolders(text) }
             )
             Spacer(Modifier.height(8.dp))
         } else if (albumsOpen) {
@@ -1250,7 +1255,7 @@ private fun FilterHeader(
                 albumTitle = state.albumTitle,
                 kind = state.kind,
                 onRoot = { viewModel.setDir("") },
-                onClearDir = { viewModel.setDir("") },
+                onPickDir = { viewModel.setDir(it) },
                 onClearYear = { viewModel.clearYear() },
                 onClearMonth = { viewModel.clearMonth() },
                 onClearAlbum = { viewModel.closeAlbum() }
@@ -1392,13 +1397,21 @@ private fun Crumbs(
     albumTitle: String,
     kind: String,
     onRoot: () -> Unit,
-    onClearDir: () -> Unit,
+    onPickDir: (String) -> Unit,
     onClearYear: () -> Unit,
     onClearMonth: () -> Unit,
     onClearAlbum: () -> Unit
 ) {
+    // Крошки показывали только последнюю папку: уйдя на два уровня вглубь,
+    // человек не видел, откуда пришёл. Теперь вся цепочка от корня диска,
+    // каждое звено кликабельно — прыжок на два уровня вверх одним тапом.
+    // Длинную цепочку подрезаем с начала: «… › phone › 2026 › 11».
+    val chain = dirChain(dir)
+    val visible = if (chain.size > 3) chain.takeLast(3) else chain
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
         verticalAlignment = Alignment.CenterVertically
     ) {
         CrumbLink(
@@ -1410,9 +1423,13 @@ private fun Crumbs(
             CrumbSep("›")
             CrumbLink("🖼 $albumTitle", bold = true) { onClearAlbum() }
         }
-        if (dir.isNotBlank()) {
+        if (chain.size > visible.size) {
             CrumbSep("›")
-            CrumbLink(dir.trimEnd('/').substringAfterLast('/'), bold = true) { onClearDir() }
+            CrumbLink("…", bold = false) { onPickDir(chain.first().second) }
+        }
+        visible.forEachIndexed { i, node ->
+            CrumbSep("›")
+            CrumbLink(node.first, bold = i == visible.lastIndex) { onPickDir(node.second) }
         }
         if (year != null) {
             CrumbSep("·")
@@ -1425,6 +1442,24 @@ private fun Crumbs(
             }
         }
     }
+}
+
+/**
+ * Цепочка папок по пути: («vova», /photos/user/vova) → («2024», …/2024).
+ *
+ * Первые две части пути технические — `photos` и точка монтирования (`user`,
+ * `public`, `media`): человек мыслит именами своих папок, а не точками входа.
+ */
+private fun dirChain(dir: String): List<Pair<String, String>> {
+    val parts = dir.trimEnd('/').split('/').filter { it.isNotEmpty() }
+    if (parts.size < 3) return emptyList()
+    val out = mutableListOf<Pair<String, String>>()
+    var acc = ""
+    parts.forEachIndexed { i, name ->
+        acc += "/" + name
+        if (i >= 2) out += name to acc
+    }
+    return out
 }
 
 @Composable
@@ -1641,8 +1676,26 @@ private fun FolderPanel(
     onToggleExpand: () -> Unit,
     onUp: () -> Unit,
     onSelf: () -> Unit,
-    onPick: (String) -> Unit
+    onPick: (String) -> Unit,
+    onFind: suspend (String) -> List<Folder>
 ) {
+    // поиск по имени на любой глубине: в дереве из сотен каталогов листать
+    // вглубь руками — это минуты, а человек обычно помнит имя папки
+    var q by rememberSaveable { mutableStateOf("") }
+    var found by remember { mutableStateOf<List<Folder>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    LaunchedEffect(q) {
+        val text = q.trim()
+        if (text.isEmpty()) {
+            found = emptyList()
+            searching = false
+            return@LaunchedEffect
+        }
+        delay(350)              // пауза после конца ввода, как у поиска фото
+        searching = true
+        found = onFind(text)
+        searching = false
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -1674,6 +1727,48 @@ private fun FolderPanel(
             }
         }
         Spacer(Modifier.height(6.dp))
+        TextField(
+            value = q,
+            onValueChange = { q = it },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp),
+            placeholder = {
+                Text(
+                    t("Поиск папок на всех уровнях…", "Search folders at any depth…"),
+                    fontSize = 12.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            trailingIcon = {
+                if (q.isNotEmpty()) {
+                    Icon(
+                        Icons.Filled.Clear,
+                        contentDescription = t("Очистить", "Clear"),
+                        tint = WebColors.Muted,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable { q = "" }
+                    )
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(8.dp),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = WebColors.Panel2,
+                unfocusedContainerColor = WebColors.Panel2,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+                focusedTextColor = WebColors.Text,
+                unfocusedTextColor = WebColors.Text,
+                cursorColor = WebColors.Accent,
+                focusedPlaceholderColor = WebColors.Muted,
+                unfocusedPlaceholderColor = WebColors.Muted
+            )
+        )
+        Spacer(Modifier.height(6.dp))
         Column(
             Modifier
                 .fillMaxWidth()
@@ -1681,7 +1776,12 @@ private fun FolderPanel(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            val items = buildList<FolderRow> {
+            val items = if (q.isNotBlank()) {
+                // в результатах видно весь путь от корня, иначе «2024» ничего не говорит
+                found.map { f ->
+                    FolderRow("\ud83d\udcc1", f.rel ?: f.name, f.count, false) { onPick(f.path) }
+                }
+            } else buildList<FolderRow> {
                 if (dir.isNotBlank()) {
                     add(FolderRow("\u21b0", t("Наверх", "Up"), null, false) { onUp() })
                     add(FolderRow("\ud83d\udcc1", t("Все альбомы", "All albums"), null, true) { onSelf() })
@@ -1704,7 +1804,12 @@ private fun FolderPanel(
             }
             if (items.isEmpty()) {
                 Text(
-                    t("Нет папок с фото", "No folders with photos"),
+                    if (q.isNotBlank()) {
+                        if (searching) t("Ищу…", "Searching…")
+                        else t("Папок с таким именем нет", "No folders with that name")
+                    } else {
+                        t("Нет папок с фото", "No folders with photos")
+                    },
                     color = WebColors.Muted,
                     fontSize = 13.sp,
                     modifier = Modifier.padding(vertical = 6.dp)
@@ -1730,7 +1835,8 @@ private fun AlbumsPanel(
     onDeleteAlbum: (VAlbum) -> Unit,
     onAlbumSettings: (VAlbum) -> Unit
 ) {
-    var expanded by rememberSaveable { mutableStateOf(true) }
+    // Как у папок: по умолчанию три строки, разворот — шесть.
+    var expanded by rememberSaveable { mutableStateOf(false) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -1792,7 +1898,7 @@ private fun AlbumsPanel(
                 Modifier
                     .fillMaxWidth()
                     // три строки в свёрнутом виде, шесть — в развёрнутом
-                    .heightIn(max = if (expanded) FOLDER_PANEL_MAX * 2 else FOLDER_PANEL_MAX)
+                    .heightIn(max = if (expanded) ALBUM_PANEL_6 else ALBUM_PANEL_3)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -1839,7 +1945,7 @@ private fun AlbumItem(
                 RoundedCornerShape(9.dp)
             )
             .clickable { onOpen() }
-            .padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+            .padding(start = 10.dp, end = 2.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("🖼", fontSize = 12.sp, color = WebColors.Muted)
@@ -1857,28 +1963,39 @@ private fun AlbumItem(
             Text(fmtNum(album.count), color = WebColors.Muted, fontSize = 11.5.sp)
         }
         // ⚙ — настройки своего альбома. У открытого всем вместо шестерни 👥,
-        // чтобы это было видно прямо в полке, не заходя внутрь.
+        // чтобы это было видно прямо в полке, не заходя внутрь. Значки были
+        // 11 sp и попасть по ним пальцем было нельзя: теперь каждый — в своей
+        // квадратной площадке 32 dp.
         if (album.canShare) {
-            Spacer(Modifier.width(2.dp))
-            Text(
-                if (album.visibleAll) "👥" else "⚙",
-                fontSize = 11.sp,
-                color = if (album.visibleAll) WebColors.Accent else WebColors.Muted,
-                modifier = Modifier
-                    .clickable { onSettings() }
-                    .padding(horizontal = 2.dp)
-            )
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onSettings() },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    if (album.visibleAll) "👥" else "⚙",
+                    fontSize = 16.sp,
+                    color = if (album.visibleAll) WebColors.Accent else WebColors.Muted
+                )
+            }
         }
         if (album.canEdit) {
-            Spacer(Modifier.width(2.dp))
-            Icon(
-                Icons.Filled.Clear,
-                contentDescription = t("Удалить альбом", "Delete album"),
-                tint = WebColors.Muted,
-                modifier = Modifier
-                    .size(15.dp)
-                    .clickable { onDelete() }
-            )
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onDelete() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.Clear,
+                    contentDescription = t("Удалить альбом", "Delete album"),
+                    tint = WebColors.Muted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }

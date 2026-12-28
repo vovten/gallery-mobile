@@ -223,10 +223,10 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
-    suspend fun folders(parent: String? = null): List<Folder> {
+    suspend fun folders(parent: String? = null, q: String? = null): List<Folder> {
         ensureAuth()
         return try {
-            api.folders(parent).folders
+            api.folders(parent, q).folders
         } catch (e: Exception) {
             emptyList()
         }
