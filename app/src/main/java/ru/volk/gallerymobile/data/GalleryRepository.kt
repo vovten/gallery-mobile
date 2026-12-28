@@ -481,6 +481,26 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Переименовать альбом. Возвращает пару «ошибка, новое имя»: имя нужно,
+     * чтобы мобилка показала его сразу, не дожидаясь перезагрузки списка.
+     */
+    suspend fun renameVAlbum(albumId: Long, title: String): Pair<String?, String?> {
+        ensureAuth()?.let { return it to null }
+        return try {
+            val r = api.renameVAlbum(AlbumRenameRequest(albumId, title))
+            if (r.ok) null to (r.album?.title ?: title)
+            else (r.error ?: t("Сервер не подтвердил", "The server did not confirm")) to null
+        } catch (e: HttpException) {
+            albumError(e) to null
+        } catch (e: IOException) {
+            t("Нет связи с сервером", "No connection to the server") to null
+        } catch (e: Exception) {
+            (t("Не удалось переименовать: ", "Could not rename: ") +
+                (e.message ?: e.javaClass.simpleName)) to null
+        }
+    }
+
     /** Выдать/отозвать доступ к альбому. null — успех, иначе текст ошибки. */
     suspend fun setAlbumAccess(albumId: Long, userId: Long, on: Boolean): String? {
         ensureAuth()?.let { return it }

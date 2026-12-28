@@ -253,7 +253,9 @@ data class AlbumAddResponse(
     @SerializedName("added") val added: Int = 0,
     @SerializedName("skipped") val skipped: Int = 0,
     @SerializedName("removed") val removed: Int = 0,
-    @SerializedName("error") val error: String? = null
+    @SerializedName("error") val error: String? = null,
+    // create/rename возвращают сам альбом — чтобы имя обновилось сразу
+    @SerializedName("album") val album: VAlbum? = null
 )
 
 /** Удалить альбом целиком (файлы остаются на месте). */
@@ -263,6 +265,12 @@ data class AlbumIdRequest(@SerializedName("id") val id: Long)
 data class AlbumShareRequest(
     @SerializedName("id") val id: Long,
     @SerializedName("on") val on: Boolean
+)
+
+/** Переименование альбома: сервер сам проверит уникальность имени. */
+data class AlbumRenameRequest(
+    @SerializedName("id") val id: Long,
+    @SerializedName("title") val title: String
 )
 
 /** Выдать/отозвать доступ к альбому конкретному пользователю (только админ). */

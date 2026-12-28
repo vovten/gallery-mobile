@@ -578,6 +578,25 @@ class GalleryViewModel : ViewModel() {
      * Открыть свой альбом всем или снова закрыть. null — успех.
      * Список перечитываем: у других пользователей он тоже появится/исчезнет.
      */
+    /** Переименовать альбом. null — успех; имя обновляем локально сразу. */
+    suspend fun renameAlbum(albumId: Long, title: String): String? {
+        val r = repo ?: return t("Нет подключения к серверу", "No connection to the server")
+        val (err, name) = withContext(Dispatchers.IO) { r.renameVAlbum(albumId, title) }
+        if (err == null) {
+            if (name != null) {
+                vAlbums = vAlbums.map {
+                    if (it.id == albumId) it.copy(title = name) else it
+                }
+                // открытый альбом подписан в крошках — там тоже новое имя
+                if (state.album == albumId) {
+                    state = state.copy(albumTitle = name)
+                }
+            }
+            loadVAlbums()
+        }
+        return err
+    }
+
     suspend fun setAlbumShared(albumId: Long, on: Boolean): String? {
         val r = repo ?: return t("Нет подключения к серверу", "No connection to the server")
         val err = withContext(Dispatchers.IO) { r.shareVAlbum(albumId, on) }

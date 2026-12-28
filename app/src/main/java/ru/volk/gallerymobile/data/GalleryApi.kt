@@ -152,6 +152,10 @@ interface GalleryApi {
     @POST("api/valbums/share")
     suspend fun shareVAlbum(@Body body: AlbumShareRequest): AlbumAddResponse
 
+    /** Переименовать альбом: имя уникально среди всего, что человеку видно. */
+    @POST("api/valbums/rename")
+    suspend fun renameVAlbum(@Body body: AlbumRenameRequest): AlbumAddResponse
+
     /** Выдать/отозвать доступ к альбому пользователю (админ). */
     @POST("api/valbums/access")
     suspend fun albumAccess(@Body body: AlbumAccessRequest): AlbumAddResponse

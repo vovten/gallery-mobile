@@ -878,6 +878,7 @@ private fun PhotosTab(
                     }
                 }
             },
+            onRename = { text -> viewModel.renameAlbum(setAlbum.id, text) },
             onDismiss = { albumSettings = null }
         )
     }
@@ -1841,6 +1842,12 @@ private fun AlbumsPanel(
 ) {
     // Как у папок: по умолчанию три строки, разворот — шесть.
     var expanded by rememberSaveable { mutableStateOf(false) }
+    // Поиск по названию: альбомы уже все загружены, поэтому фильтруем локально —
+    // без запроса на каждую букву.
+    var q by rememberSaveable { mutableStateOf("") }
+    val shown = if (q.isBlank()) albums else albums.filter { a ->
+        a.displayName.lowercase().contains(q.trim().lowercase())
+    }
     Column(
         Modifier
             .fillMaxWidth()
@@ -1853,8 +1860,51 @@ private fun AlbumsPanel(
                 t("Альбомы", "Albums") + if (albums.isEmpty()) "" else " · ${albums.size}",
                 color = WebColors.Muted,
                 fontSize = 11.sp,
-                modifier = Modifier.weight(1f)
+                maxLines = 1
             )
+            // Поле поиска — там же, где у папок: между названием и кнопками.
+            Spacer(Modifier.width(8.dp))
+            BasicTextField(
+                value = q,
+                onValueChange = { q = it },
+                singleLine = true,
+                textStyle = TextStyle(color = WebColors.Text, fontSize = 12.sp),
+                cursorBrush = SolidColor(WebColors.Accent),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(WebColors.Panel2)
+                    .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp),
+                decorationBox = { inner ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (q.isEmpty()) {
+                                Text(
+                                    t("Поиск…", "Search…"),
+                                    color = WebColors.Muted,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            inner()
+                        }
+                        if (q.isNotEmpty()) {
+                            Icon(
+                                Icons.Filled.Clear,
+                                contentDescription = t("Очистить", "Clear"),
+                                tint = WebColors.Muted,
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clickable { q = "" }
+                            )
+                        }
+                    }
+                }
+            )
+            Spacer(Modifier.width(6.dp))
             Box(
                 Modifier
                     .clip(RoundedCornerShape(7.dp))
@@ -1897,6 +1947,13 @@ private fun AlbumsPanel(
                 fontSize = 12.sp,
                 modifier = Modifier.padding(vertical = 4.dp)
             )
+        } else if (shown.isEmpty()) {
+            Text(
+                t("Альбомов с таким именем нет", "No albums with that name"),
+                color = WebColors.Muted,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
         } else {
             Column(
                 Modifier
@@ -1906,7 +1963,7 @@ private fun AlbumsPanel(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                albums.chunked(2).forEach { pair ->
+                shown.chunked(2).forEach { pair ->
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1954,17 +2011,23 @@ private fun AlbumItem(
     ) {
         Text("🖼", fontSize = 12.sp, color = WebColors.Muted)
         Spacer(Modifier.width(7.dp))
-        Text(
-            album.displayName,
-            color = if (active) WebColors.AccentText else WebColors.Text,
-            fontSize = 12.5.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        if (album.count > 0) {
-            Spacer(Modifier.width(6.dp))
-            Text(fmtNum(album.count), color = WebColors.Muted, fontSize = 11.5.sp)
+        // Название и число файлов — двумя строками: справа живут значки,
+        // в один ряд с ними счётчик перегружал строку.
+        Column(Modifier.weight(1f)) {
+            Text(
+                album.displayName,
+                color = if (active) WebColors.AccentText else WebColors.Text,
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                if (album.count > 0) fmtNum(album.count) + " " + t("фото", "photos")
+                else t("пусто", "empty"),
+                color = WebColors.Muted,
+                fontSize = 10.5.sp,
+                maxLines = 1
+            )
         }
         // ⚙ — настройки своего альбома. У открытого всем вместо шестерни 👥,
         // чтобы это было видно прямо в полке, не заходя внутрь. Значки были
@@ -1993,11 +2056,13 @@ private fun AlbumItem(
                     .clickable { onDelete() },
                 contentAlignment = Alignment.Center
             ) {
+                // Корзина, а не крестик: «✕» читался как «закрыть», а действие
+                // здесь необратимое — альбом исчезнет у всех, кому был виден.
                 Icon(
-                    Icons.Filled.Clear,
+                    painterResource(R.drawable.ic_trash),
                     contentDescription = t("Удалить альбом", "Delete album"),
                     tint = WebColors.Muted,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(17.dp)
                 )
             }
         }
@@ -2013,13 +2078,65 @@ private fun AlbumItem(
 private fun AlbumSettingsDialog(
     album: VAlbum,
     onToggle: (Boolean) -> Unit,
+    onRename: suspend (String) -> String?,
     onDismiss: () -> Unit
 ) {
+    // Имя сохраняется само, как остальные настройки: 900 мс после конца ввода.
+    // Кнопки «Сохранить» нет — она нужна действиям, а не свойствам.
+    var name by rememberSaveable(album.id) { mutableStateOf(album.displayName) }
+    var hint by remember { mutableStateOf("") }
+    var hintBad by remember { mutableStateOf(false) }
+    LaunchedEffect(name) {
+        val text = name.trim()
+        if (text.isEmpty() || text == album.displayName) {
+            hint = ""
+            hintBad = false
+            return@LaunchedEffect
+        }
+        delay(900)
+        hint = t("Сохраняю…", "Saving…")
+        hintBad = false
+        val err = onRename(text)
+        if (err == null) {
+            hint = t("Сохранено", "Saved")
+        } else {
+            hint = err
+            hintBad = true
+        }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(album.displayName, fontSize = 16.sp, color = WebColors.Text) },
+        title = { Text(t("Настройки альбома", "Album settings"), fontSize = 16.sp, color = WebColors.Text) },
         text = {
             Column {
+                Text(t("Название", "Name"), color = WebColors.Muted, fontSize = 11.sp)
+                Spacer(Modifier.height(4.dp))
+                BasicTextField(
+                    value = name,
+                    onValueChange = { name = it.take(60) },
+                    singleLine = true,
+                    textStyle = TextStyle(color = WebColors.Text, fontSize = 14.sp),
+                    cursorBrush = SolidColor(WebColors.Accent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(38.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(WebColors.Panel2)
+                        .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp),
+                    decorationBox = { inner ->
+                        Box(contentAlignment = Alignment.CenterStart) { inner() }
+                    }
+                )
+                if (hint.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        hint,
+                        color = if (hintBad) WebColors.Bad else WebColors.Muted,
+                        fontSize = 11.5.sp
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
                 Row(
                     Modifier
                         .fillMaxWidth()
