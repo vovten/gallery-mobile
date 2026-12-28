@@ -858,10 +858,11 @@ class GalleryRepository(private val context: Context) {
         val raw = baseUrl.trim()
         if (raw.isEmpty()) return CheckResult(msgBadAddress(inSettings = true))
 
-        // Явно заданную схему не подменяем: человек знает, что делает.
-        // Без схемы — пробуем оба варианта, начиная с более вероятного.
+        // Явно заданную схему проверяем первой, но не считаем приговором:
+        // «http://» на сервере, который живёт только по https, — это не неверный
+        // логин. Без схемы — пробуем оба варианта, начиная с более вероятного.
         val explicit = raw.startsWith("http://") || raw.startsWith("https://")
-        val candidates = if (explicit) listOf(raw) else guessSchemes(raw)
+        val candidates = if (explicit) listOf(raw, flipScheme(raw)) else guessSchemes(raw)
 
         var firstErr: String? = null
         for (cand in candidates) {
@@ -875,8 +876,15 @@ class GalleryRepository(private val context: Context) {
 
             val api = buildProbeApi(base)
             // 1. по этому адресу вообще галерея?
+            // Заодно смотрим, куда нас привели переадресации: если сервер сам
+            // увёл с http на https, логиниться надо уже по конечному адресу —
+            // POST через редирект превращается в GET и получает «auth required».
+            var resolved = base
             val healthErr = try {
-                api.health()
+                val resp = api.healthRaw()
+                val finalUrl = resp.raw().request.url.toString()
+                val cut = finalUrl.indexOf("/api/health")
+                resolved = if (cut > 0) finalUrl.substring(0, cut + 1) else base
                 null
             } catch (e: HttpException) {
                 msgBadAddress(inSettings = true)
@@ -896,7 +904,8 @@ class GalleryRepository(private val context: Context) {
 
             // 2. логин. Вердикт окончательный: по второй схеме не стучимся,
             // иначе сами себе устроим минутную блокировку.
-            return loginCheck(api, user, pass, base)
+            val loginApi = if (resolved == base) api else buildProbeApi(resolved)
+            return loginCheck(loginApi, user, pass, resolved)
         }
         return CheckResult(firstErr ?: msgBadAddress(inSettings = true))
     }
@@ -932,6 +941,14 @@ class GalleryRepository(private val context: Context) {
             listOf("https://$raw", "http://$raw")
         }
     }
+
+    /** Та же схема наоборот: для «а вдруг сервер живёт только по другой». */
+    private fun flipScheme(u: String): String =
+        if (u.startsWith("http://")) {
+            "https://" + u.removePrefix("http://")
+        } else {
+            "http://" + u.removePrefix("https://")
+        }
 
     private fun buildProbeApi(base: String): GalleryApi {
         val client = okhttp3.OkHttpClient.Builder()

@@ -70,6 +70,13 @@ interface GalleryApi {
     @GET("api/health")
     suspend fun health(): Map<String, Any>
 
+    /**
+     * То же, но вместе с ответом целиком: по `raw().request.url` видно,
+     * куда нас в итоге привели переадресации (http → https).
+     */
+    @GET("api/health")
+    suspend fun healthRaw(): retrofit2.Response<Map<String, Any>>
+
     @GET("api/stats")
     suspend fun stats(): Stats
 

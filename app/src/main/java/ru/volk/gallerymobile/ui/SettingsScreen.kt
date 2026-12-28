@@ -150,11 +150,18 @@ fun SettingsScreen(
     var link by remember { mutableStateOf<LinkState>(LinkState.Idle) }
     var refreshing by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
+    // Пока шла проверка, данные могли измениться. Второй запрос поверх первого
+    // запрещён (сервер банит за частые логины), поэтому помечаем «надо ещё раз»
+    // и повторяем сразу после текущей.
+    var again by remember { mutableStateOf(false) }
 
     // отпечаток введённых данных, для которых получен результат проверки.
     // Нужен, чтобы отличать «результат по этим данным» от «результат по старым»:
     // иначе человек правит пароль, а внизу висит вердикт от предыдущей попытки.
-    val sig = "$base|${user.trim()}|$pass"
+    // Адрес в отпечатке — нормализованный: когда проверка удалась и поле
+    // переписывается в канонический вид ("домен" → "https://домен/"), это тот
+    // же самый адрес, и вердикт не должен из-за него пропадать.
+    val sig = "${Settings.normalizedBaseUrl(base)}|${user.trim()}|$pass"
     var resultSig by remember { mutableStateOf<String?>(null) }
     // отпечаток данных, по которым сервер уже отказал по логину/паролю:
     // повторно автоматически не проверяем — иначе сами себе устраиваем бан
@@ -176,19 +183,53 @@ fun SettingsScreen(
         }
         link = LinkState.Checking
         resultSig = null
-        val res = repo.testConnection(base, user.trim(), pass)
+        // Сторож: адрес может указывать в никуда, и тогда TCP-таймауты
+        // складываются в минуту молчания. «Проверяю…» обязано чем-то кончиться.
+        val res = try {
+            kotlinx.coroutines.withTimeoutOrNull(30_000) {
+                repo.testConnection(base, user.trim(), pass)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // Экран пересобрался и отменил проверку — иначе спиннер висел бы вечно.
+            link = LinkState.Idle
+            resultSig = null
+            throw e
+        }
+        if (res == null) {
+            val slow = t(
+                "Сервер не ответил за 30 секунд — проверьте адрес",
+                "The server did not answer in 30 seconds — check the address"
+            )
+            link = LinkState.Fail(slow)
+            resultSig = sig
+            return GalleryRepository.CheckResult(slow)
+        }
         link = if (res.ok) LinkState.Ok else LinkState.Fail(res.msg)
-        resultSig = sig
+        // Отпечаток считаем по адресу, которым реально пустили: поле сейчас
+        // перепишется в канонический вид, и вердикт должен остаться «свежим»,
+        // иначе внизу навсегда повиснет «Проверю через пару секунд…».
+        resultSig = if (res.ok && res.base.isNotBlank()) {
+            "${Settings.normalizedBaseUrl(res.base)}|${user.trim()}|$pass"
+        } else {
+            sig
+        }
         return res
     }
 
     suspend fun check() {
-        if (checking) return
+        if (checking) {
+            again = true
+            return
+        }
         checking = true
         try {
             doCheck()
         } finally {
             checking = false
+        }
+        if (again) {
+            again = false
+            check()
         }
     }
 
@@ -202,7 +243,10 @@ fun SettingsScreen(
     // Единый путь «проверить и, если пустило, сохранить». Вызывается и из
     // паузы в наборе, и по «Готово» на клавиатуре.
     suspend fun verifyAndSave() {
-        if (checking) return
+        if (checking) {
+            again = true
+            return
+        }
         checking = true
         try {
             val res = doCheck()
@@ -228,6 +272,10 @@ fun SettingsScreen(
         } finally {
             checking = false
         }
+        if (again) {
+            again = false
+            verifyAndSave()
+        }
     }
 
     // Одна проверка на «устоявшийся» ввод.
@@ -235,6 +283,9 @@ fun SettingsScreen(
     // Пока в поле кто-то печатает — в том числе стирает буквы — ни одного
     // запроса. Через 2 секунды тишины — ровно одна попытка входа.
     LaunchedEffect(typing, base, user, pass) {
+        // Прошлая проверка могла быть отменена пересборкой экрана: «Проверяю…»
+        // не имеет права жить само по себе.
+        if (link is LinkState.Checking && !checking) link = LinkState.Idle
         // Сравниваем в нормализованном виде, а не сырой текст поля: адрес
         // "gallery.local:8091" и "http://gallery.local:8091/" — одно и то же,
         // и без нормализации проверка крутилась бы на каждом переключении
