@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -322,7 +323,7 @@ fun SettingsScreen(
                 // не тратится на отдельную строку внизу.
                 Text(
                     "v" + appVersion(context),
-                    fontSize = 11.sp,
+                    fontSize = 13.sp,
                     color = WebColors.Muted
                 )
             }
@@ -470,6 +471,56 @@ fun SettingsScreen(
             backgroundColor = WebColors.Panel2,
             contentColor = WebColors.Accent,
             scale = true
+        )
+    }
+}
+
+/** Полоска занятого места на сервере: занято / всего / свободно. */
+@Composable
+private fun SpaceBar(used: Long, quota: Long) {
+    if (quota <= 0L) return
+    val frac = (used.toFloat() / quota.toFloat()).coerceIn(0f, 1f)
+    val pct = (frac * 100f).toInt()
+    val left = (quota - used).coerceAtLeast(0L)
+    // Цвет меняем заранее: у самой границы сервер начнёт отказывать в выгрузке,
+    // и лучше увидеть это до того, как файлы посыпятся ошибками.
+    val barColor = when {
+        frac >= 0.95f -> WebColors.Bad
+        frac >= 0.85f -> WebColors.AccentText
+        else -> WebColors.Accent
+    }
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                t("Место на сервере", "Server space"),
+                fontSize = 12.sp, color = WebColors.Muted
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                humanSize(used) + " " + t("из", "of") + " " + humanSize(quota),
+                fontSize = 12.sp, color = WebColors.Muted
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(WebColors.Line)
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(frac)
+                    .fillMaxHeight()
+                    .background(barColor)
+            )
+        }
+        Text(
+            t("занято %d%% · свободно ", "%d%% used · ").format(pct) + humanSize(left),
+            fontSize = 11.sp,
+            color = if (frac >= 0.85f) barColor else WebColors.Muted,
+            modifier = Modifier.padding(top = 2.dp)
         )
     }
 }
@@ -732,14 +783,6 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
             Text(t("Куда: ", "To: ") + st.folder, fontSize = 11.sp, color = WebColors.Muted)
         }
     } else {
-        Text(
-            t(
-                "Занято " + humanSize(used) + " из " + humanSize(quota) + " на сервере",
-                humanSize(used) + " of " + humanSize(quota) + " used on the server"
-            ),
-            fontSize = 12.sp,
-            color = WebColors.Muted
-        )
         if (st.folder.isNotBlank()) {
             Text(t("Куда: ", "To: ") + st.folder, fontSize = 11.sp, color = WebColors.Muted)
         }
@@ -759,6 +802,14 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
             Text(launcherError, fontSize = 11.sp, color = WebColors.Bad)
         }
     }
+
+    // ---------- место на сервере
+    // Показываем всегда, в том числе во время выгрузки: иначе непонятно,
+    // сколько ещё влезет и не пора ли освободить место.
+    SpaceBar(
+        used = maxOf(used, st.used),
+        quota = if (st.quota > 0) st.quota else quota
+    )
 
     // ---------- ошибки: списком и с копированием
     if (st.errors.isNotEmpty()) {
