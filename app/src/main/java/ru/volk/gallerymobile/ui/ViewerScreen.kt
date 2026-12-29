@@ -70,6 +70,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -1589,35 +1590,6 @@ internal fun HiddenEyeIcon(
  * material-icons-extended ради одной иконки в сборку не тянем, поэтому рисуем сами.
  * Счётчик — только если заметки уже есть: пустой значок ничего не сообщает.
  */
-/**
- * Треугольник со скруглёнными углами: у заливки `cornerPathEffect` не работает
- * (он только для обводки), поэтому углы срезаем сами квадратичными кривыми.
- */
-private fun roundedTrianglePath(a: Offset, b: Offset, c: Offset, r: Float): Path {
-    fun cut(p: Offset, q: Offset, s: Offset): Pair<Offset, Offset> {
-        val v1 = q - p
-        val v2 = s - p
-        val l1 = if (v1.getDistance() > 0f) v1.getDistance() else 1f
-        val l2 = if (v2.getDistance() > 0f) v2.getDistance() else 1f
-        val t1 = (r / l1).coerceAtMost(0.45f)
-        val t2 = (r / l2).coerceAtMost(0.45f)
-        return Pair(p + v1 * t1, p + v2 * t2)
-    }
-    val ab = cut(a, b, c)
-    val ba = cut(b, a, c)
-    val ca = cut(c, a, b)
-    return Path().apply {
-        moveTo(ab.first.x, ab.first.y)
-        lineTo(ba.first.x, ba.first.y)
-        quadraticBezierTo(b.x, b.y, ba.second.x, ba.second.y)
-        lineTo(ca.first.x, ca.first.y)
-        quadraticBezierTo(c.x, c.y, ca.second.x, ca.second.y)
-        lineTo(ab.second.x, ab.second.y)
-        quadraticBezierTo(a.x, a.y, ab.first.x, ab.first.y)
-        close()
-    }
-}
-
 @Composable
 private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
     Box(modifier) {
@@ -1627,29 +1599,36 @@ private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
             // тонкая линия и сильное скругление: облачко читается и в 21 dp,
             // и не выглядит тяжелее соседних значков
             val sw = w * 0.075f
-            val r = w * 0.30f
-            // облачко занимает верхние ~70 %: ниже остаётся место на хвостик,
-            // иначе клинышек выходил огрызком в пару пикселей
-            val bubbleBottom = h * 0.70f
-            drawRoundRect(
+            val r = w * 0.28f
+            // Всё облачко с хвостиком — ОДИН контур: тогда обводка общая, стык
+            // хвостика с нижней гранью исчезает, а вершина клина скругляется
+            // тем же `StrokeJoin.Round`. Отдельно залитый клин читался
+            // приклеенной точкой.
+            val left = sw / 2
+            val right = w - sw / 2
+            val top = sw / 2
+            val bottom = h * 0.70f
+            val contour = Path().apply {
+                moveTo(left + r, top)
+                lineTo(right - r, top)
+                quadraticBezierTo(right, top, right, top + r)
+                lineTo(right, bottom - r)
+                quadraticBezierTo(right, bottom, right - r, bottom)
+                // низ справа налево: до хвостика, вниз в вершину, обратно
+                lineTo(w * 0.52f, bottom)
+                lineTo(w * 0.20f, h - sw * 0.6f)
+                lineTo(w * 0.28f, bottom)
+                lineTo(left + r, bottom)
+                quadraticBezierTo(left, bottom, left, bottom - r)
+                lineTo(left, top + r)
+                quadraticBezierTo(left, top, left + r, top)
+                close()
+            }
+            drawPath(
+                contour,
                 color = Color.White,
-                topLeft = Offset(sw / 2, sw / 2),
-                size = Size(w - sw, bubbleBottom - sw / 2),
-                cornerRadius = CornerRadius(r, r),
-                style = Stroke(width = sw)
+                style = Stroke(width = sw, join = StrokeJoin.Round, cap = StrokeCap.Round)
             )
-            // хвостик — залитый клин со скруглёнными углами. Линия давала
-            // обрубленный стык с нижней границей облачка, поэтому углы
-            // скругляем сами, кривыми (у заливки pathEffect не работает).
-            // Радиус у вершины маленький: крупное скругление на конце тонкого
-            // клина читалось отдельной точкой, а не продолжением хвостика.
-            val tail = roundedTrianglePath(
-                Offset(w * 0.29f, bubbleBottom - sw * 0.15f),
-                Offset(w * 0.67f, bubbleBottom - sw * 0.15f),
-                Offset(w * 0.20f, h - sw * 0.15f),
-                w * 0.075f
-            )
-            drawPath(tail, color = Color.White)
         }
         if (count > 0) {
             // Кружок рисует фон, а не обрезка: `clip(CircleShape)` резал цифры
