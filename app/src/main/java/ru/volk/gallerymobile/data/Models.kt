@@ -157,7 +157,7 @@ data class KindCounts(
  */
 data class MemoryYear(
     @SerializedName("year") val year: Int = 0,
-    /** Сколько лет назад: 1 → «год назад», иначе «N г. назад». */
+    /** Сколько лет назад: 1 → «год назад», 2–4 → «года», 5+ → «лет». */
     @SerializedName("ago") val ago: Int = 0,
     @SerializedName("count") val count: Int = 0,
     @SerializedName("photos") val photos: List<Photo> = emptyList()

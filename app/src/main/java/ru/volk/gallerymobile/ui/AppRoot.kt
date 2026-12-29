@@ -2738,9 +2738,7 @@ private fun MemoryBand(
                         }
                     }
                     Text(
-                        (if (g.ago == 1) t("год назад", "1 year ago")
-                         else t(g.ago.toString() + " г. назад", g.ago.toString() + " y. ago")) +
-                            " · " + fmtNum(g.count),
+                        agoLabel(g.ago) + " · " + fmtNum(g.count),
                         color = WebColors.Muted,
                         fontSize = 11.sp,
                         maxLines = 1,
@@ -2750,6 +2748,19 @@ private fun MemoryBand(
             }
         }
     }
+}
+
+/**
+ * «Сколько лет назад» по-русски: 1 год, 2 года, 3 года, 4 года, 5 лет …
+ *
+ * Сокращение «г.» экономит два знака, но читается как дата. Исключение
+ * 11–14 — «лет», хотя последняя цифра там 1–4.
+ */
+private fun agoLabel(n: Int): String {
+    if (n == 1) return t("год назад", "1 year ago")
+    val tail = n % 100
+    val ru = if (tail in 11..14 || n % 10 !in 2..4) "лет" else "года"
+    return t("$n $ru назад", "$n years ago")
 }
 
 @OptIn(ExperimentalFoundationApi::class)
