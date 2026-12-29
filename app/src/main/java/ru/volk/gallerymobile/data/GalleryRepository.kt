@@ -243,6 +243,17 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /** Цифры воронки; пусто, если сервер не ответил — тогда цифр просто нет. */
+    suspend fun kindCounts(dir: String? = null, year: Int? = null,
+                           month: Int? = null, valbum: Long? = null): Map<String, Int> {
+        ensureAuth()
+        return try {
+            api.kindCounts(dir, year, month, valbum).counts
+        } catch (e: Exception) {
+            emptyMap()
+        }
+    }
+
     /** Заметки этого фото: пустой список, если сервер не ответил. */
     suspend fun notes(id: Long): List<PhotoNote> {
         if (ensureAuth() != null) return emptyList()

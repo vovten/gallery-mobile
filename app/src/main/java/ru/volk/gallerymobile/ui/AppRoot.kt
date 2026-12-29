@@ -599,6 +599,7 @@ private fun PhotosTab(
                     current = state.kind,
                     isAdmin = viewModel.isAdmin,
                     allowed = viewModel.funnelKinds,
+                    counts = viewModel.kindCounts,
                     onPick = { viewModel.setKind(it) }
                 )
                 Spacer(Modifier.width(14.dp))
@@ -1550,13 +1551,17 @@ private fun KindMenu(
     current: String,
     isAdmin: Boolean,
     allowed: List<String>,
+    /** Сколько файлов даст пункт при текущих фильтрах; пусто — цифр не будет. */
+    counts: Map<String, Int> = emptyMap(),
     onPick: (String) -> Unit
 ) {
     var open by remember { mutableStateOf(false) }
     // Тройка «код — подпись — иконка»: те же значки, что в меню веба,
     // чтобы пункт узнавался по картинке, а не только по слову.
     val all = listOf(
-        Triple("", t("Всё", "All"), R.drawable.ic_kind_all),
+        // «Всё» переименовано: пункт честно называет то, что показывает —
+        // все фото и видео, но без скрытых
+        Triple("", t("Фото и видео", "Photos and videos"), R.drawable.ic_kind_all),
         Triple("photo", t("Фото", "Photos"), R.drawable.ic_kind_photo),
         Triple("video", t("Видео", "Videos"), R.drawable.ic_kind_video),
         // скрытое по умолчанию видит только админ; пункт идёт перед избранным
@@ -1612,6 +1617,7 @@ private fun KindMenu(
                         )
                     },
                     text = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             name,
                             fontSize = 14.sp,
@@ -1623,6 +1629,17 @@ private fun KindMenu(
                                 else -> WebColors.Text
                             }
                         )
+                        // цифра справа: видно, что «Фото и видео» = «Фото» + «Видео»
+                        val n = counts[codeOf(code)]
+                        if (n != null) {
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                fmtCount(n),
+                                fontSize = 12.sp,
+                                color = WebColors.Muted
+                            )
+                        }
+                        }
                     },
                     // Галочек «что видят остальные» больше нет — от идеи отказались,
                     // воронка стала обычным выбором. Раздачей прав занимается
@@ -1642,6 +1659,17 @@ private fun KindMenu(
  * Сортировка — стандартная пиктограмма (три полоски).
  * Акцентная, когда порядок отличается от «сначала новые».
  */
+/** 26958 → «26 958»: разряды через узкий пробел, как в вебе. */
+private fun fmtCount(n: Int): String {
+    val s = n.toString()
+    val out = StringBuilder()
+    for ((i, ch) in s.withIndex()) {
+        if (i > 0 && (s.length - i) % 3 == 0) out.append('\u00A0')
+        out.append(ch)
+    }
+    return out.toString()
+}
+
 @Composable
 private fun SortMenu(current: String, onPick: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }

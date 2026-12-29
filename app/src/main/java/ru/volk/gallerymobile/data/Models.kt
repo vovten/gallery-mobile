@@ -146,6 +146,11 @@ data class Photo(
         }
 }
 
+/** Сколько файлов даст каждый пункт воронки при текущих фильтрах. */
+data class KindCounts(
+    @SerializedName("counts") val counts: Map<String, Int> = emptyMap()
+)
+
 data class PhotoPage(
     @SerializedName("items") val items: List<Photo> = emptyList(),
     @SerializedName("photos") val photos: List<Photo> = emptyList(),

@@ -98,6 +98,18 @@ interface GalleryApi {
         @Query("valbum") valbum: Long? = null
     ): PhotoPage
 
+    /**
+     * Цифры у пунктов воронки: «Фото и видео» = «Фото» + «Видео» без скрытых.
+     * Тот же набор фильтров, что у ленты, но без типа/скрытых/избранного.
+     */
+    @GET("api/kind_counts")
+    suspend fun kindCounts(
+        @Query("dir") dir: String? = null,
+        @Query("year") year: Int? = null,
+        @Query("month") month: Int? = null,
+        @Query("valbum") valbum: Long? = null
+    ): KindCounts
+
     @GET("api/photos/{id}")
     suspend fun photo(@Path("id") id: Long): Photo
 

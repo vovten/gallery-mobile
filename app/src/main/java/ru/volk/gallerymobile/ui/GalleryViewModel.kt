@@ -101,6 +101,11 @@ class GalleryViewModel : ViewModel() {
         private set
 
     var folders by mutableStateOf<List<Folder>>(emptyList())
+    /**
+     * Цифры у пунктов воронки. Пустая карта — сервер не ответил или идёт
+     * поиск: во время поиска цифры воронки к результату не относятся.
+     */
+    var kindCounts by mutableStateOf<Map<String, Int>>(emptyMap())
         private set
 
     var albums by mutableStateOf<List<Album>>(emptyList())
@@ -735,6 +740,17 @@ class GalleryViewModel : ViewModel() {
             }
             // Список папок — дети текущей папки (`?parent=`), как в вебе.
             val fdJob = async(Dispatchers.IO) { r.folders(state.dir.ifBlank { null }) }
+            // Цифры воронки: во время поиска их не показываем — они про весь
+            // раздел, а не про найденное, и путали бы с «найдено N».
+            val cntJob = async(Dispatchers.IO) {
+                if (state.query.isNotBlank()) emptyMap()
+                else r.kindCounts(
+                    dir = state.dir.ifBlank { null },
+                    year = state.year,
+                    month = state.month,
+                    valbum = state.album
+                )
+            }
             // Папки-альбомы меняются только сканом или выгрузкой, поэтому
             // дёргаем их один раз за сессию, а не на каждый выбор фильтра.
             val alJob = if (albums.isEmpty()) {
@@ -759,6 +775,7 @@ class GalleryViewModel : ViewModel() {
             timeline = tl
             timelineTotal = tl.sumOf { it.count }
             folders = fd
+            kindCounts = cntJob.await()
             if (al.isNotEmpty()) albums = al
             facetsLoading = false
         }
@@ -927,6 +944,7 @@ class GalleryViewModel : ViewModel() {
         canDelete = false
         timeline = emptyList()
         folders = emptyList()
+        kindCounts = emptyMap()
         albums = emptyList()
         vAlbums = emptyList()
         state = UiState()
