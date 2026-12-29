@@ -225,37 +225,6 @@ fun ViewerScreen(
                         bottom = 22.dp
                     )
             ) {
-                // Имя файла — первая строка шапки: сначала «что это», потом
-                // где и когда снято.
-                Text(
-                    current.displayTitle,
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .combinedClickable(
-                            onClick = {},
-                            onLongClick = {
-                                val cm = context.getSystemService(
-                                    android.content.Context.CLIPBOARD_SERVICE
-                                ) as android.content.ClipboardManager
-                                cm.setPrimaryClip(
-                                    android.content.ClipData.newPlainText(
-                                        "gallery-file", current.displayTitle
-                                    )
-                                )
-                                Toast.makeText(
-                                    context,
-                                    t("Скопировано в буфер", "Copied to clipboard"),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        )
-                        .padding(vertical = 1.dp, horizontal = 2.dp)
-                )
-                Spacer(Modifier.height(1.dp))
                 // Каталог — отдельной строкой: путь длинный, в общий список его не втиснуть.
                 // Тап по нему = «покажи мне эту папку»: уходим на главный экран с фильтром.
                 val folderPath = remember(current.id) {
@@ -339,6 +308,37 @@ fun ViewerScreen(
                     }
                 }
 
+                Spacer(Modifier.height(1.dp))
+                // Имя файла — между каталогом и метаданными: видно, что за файл,
+                // но «где он лежит» всё ещё выше.
+                Text(
+                    current.displayTitle,
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                val cm = context.getSystemService(
+                                    android.content.Context.CLIPBOARD_SERVICE
+                                ) as android.content.ClipboardManager
+                                cm.setPrimaryClip(
+                                    android.content.ClipData.newPlainText(
+                                        "gallery-file", current.displayTitle
+                                    )
+                                )
+                                Toast.makeText(
+                                    context,
+                                    t("Скопировано в буфер", "Copied to clipboard"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                        .padding(vertical = 1.dp, horizontal = 2.dp)
+                )
                 // Дата — такая же ссылка, как строка каталога ниже: тап переносит
                 // ленту на этот год и месяц. Год/месяц берём из ISO-даты файла:
                 // "2026-11-29T20:20:40+00:00" → (2026, 11).
@@ -991,6 +991,25 @@ private fun VideoPage(
         if (!active) exoPlayer?.pause()
     }
 
+    // Тяжёлый ролик (4K или ~50 Мбит/с) телефон почти наверняка не потянет.
+    // Задачу на перекодировку ставим сразу при открытии, не дожидаясь ошибки:
+    // пока человек смотрит сообщение и жмёт «Повторить», копия уже делается.
+    // Повторный вызов серверу не мешает — он видит «running»/«done» и молчит.
+    val heavyVideo = remember(photo.id) {
+        val px = (photo.w ?: 0).toLong() * (photo.h ?: 0).toLong()
+        val dur = photo.duration ?: 0.0
+        val mbps = if (dur > 0.5) (photo.size ?: 0L) * 8.0 / dur / 1_000_000.0 else 0.0
+        px >= 5_100_000L || mbps >= 30.0
+    }
+    LaunchedEffect(photo.id, active, heavyVideo) {
+        if (active && heavyVideo) {
+            // Полсекунды мало: свайп по ленте пролистывает ролики быстро, и каждый
+            // ставил бы задачу в очередь ffmpeg. Ждём, пока человек правда задержался.
+            delay(2500)
+            onBroken()
+        }
+    }
+
     // полоса прогресса: своего таймера хватает, слушатель на каждую миллисекунду не нужен
     LaunchedEffect(playing) {
         while (playing) {
@@ -1127,9 +1146,11 @@ private fun VideoPage(
                 }
             }
         } else if (!started && !playing && src != null) {
+            // маленькое кольцо по центру, как и при загрузке фото
             CircularProgressIndicator(
                 color = Color.White.copy(alpha = 0.8f),
-                strokeWidth = 2.dp
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(34.dp)
             )
         }
 
