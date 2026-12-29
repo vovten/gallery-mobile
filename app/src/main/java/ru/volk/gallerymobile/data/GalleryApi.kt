@@ -94,6 +94,8 @@ interface GalleryApi {
         @Query("fav") fav: Boolean? = null,
         /** true — только скрытые (админский список «спрятанного») */
         @Query("hidden") hidden: Boolean? = null,
+        /** true — только файлы с заметками (пункт воронки «С заметками») */
+        @Query("notes") notes: Boolean? = null,
         /** N — только файлы этого виртуального альбома */
         @Query("valbum") valbum: Long? = null,
         /** "all" — пункт «Всё»: с показом спрятанного (сервер даёт только админу) */
@@ -145,6 +147,7 @@ interface GalleryApi {
         @Query("sort") sort: String? = null,
         @Query("fav") fav: Boolean? = null,
         @Query("hidden") hidden: Boolean? = null,
+        @Query("notes") notes: Boolean? = null,
         @Query("valbum") valbum: Long? = null
     ): PhotoPage
 
@@ -162,6 +165,7 @@ interface GalleryApi {
         @Query("kind") kind: String? = null,
         @Query("fav") fav: Boolean? = null,
         @Query("hidden") hidden: Boolean? = null,
+        @Query("notes") notes: Boolean? = null,
         @Query("valbum") valbum: Long? = null,
         /** "all" — «Всё»: дерево лет тоже должно считать спрятанное */
         @Query("scope") scope: String? = null

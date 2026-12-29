@@ -28,7 +28,7 @@ import java.util.TimeZone
 
 /** Пункты воронки, которые админ включает поштучно ("all" — старшая галочка).
  *  "hidden" сюда не входит: «всё» скрытые не включает, это отдельная опт-ин галочка. */
-private val FUNNEL_SUB = listOf("photo", "video", "fav")
+private val FUNNEL_SUB = listOf("photo", "video", "fav", "notes")
 
 data class UiState(
     val loading: Boolean = false,
@@ -477,6 +477,10 @@ class GalleryViewModel : ViewModel() {
     private val hiddenParam: Boolean?
         get() = if (state.kind == "hidden") true else null
 
+    /** «С заметками» — четвёртый такой флаг: и снимки, и ролики с текстом. */
+    private val notesParam: Boolean?
+        get() = if (state.kind == "notes") true else null
+
     /**
      * «Всё» (kind=all) — буквально всё, включая спрятанное руками и моделями;
      * сервер отдаёт такой режим только админу. Пустой kind — «Фото и видео»:
@@ -521,6 +525,7 @@ class GalleryViewModel : ViewModel() {
                 kind = kindParam,
                 fav = favParam,
                 hidden = hiddenParam,
+                notes = notesParam,
                 // сортировку шлём только если она не «по умолчанию»: иначе
                 // в описательном поиске сервер должен держать релевантность
                 sort = state.sort.takeIf { it != "taken_desc" },
@@ -537,6 +542,7 @@ class GalleryViewModel : ViewModel() {
                 kind = kindParam,
                 fav = favParam,
                 hidden = hiddenParam,
+                notes = notesParam,
                 scope = scopeParam,
                 valbum = state.album,
                 day = dayParam,
@@ -949,6 +955,7 @@ class GalleryViewModel : ViewModel() {
                     kind = kindParam,
                     fav = favParam,
                     hidden = hiddenParam,
+                    notes = notesParam,
                     scope = scopeParam,
                     valbum = state.album
                 )
@@ -981,6 +988,7 @@ class GalleryViewModel : ViewModel() {
                         kind = kindParam,
                         fav = favParam,
                         hidden = hiddenParam,
+                        notes = notesParam,
                         scope = scopeParam,
                         valbum = state.album
                     )

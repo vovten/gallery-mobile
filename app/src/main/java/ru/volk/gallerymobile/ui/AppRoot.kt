@@ -848,6 +848,11 @@ private fun PhotosTab(
                                         "В избранном пока пусто — откройте файл и нажмите ♥",
                                         "No favorites yet — open a file and tap ♥"
                                     )
+                                } else if (state.kind == "notes") {
+                                    t(
+                                        "Заметок пока нет — откройте файл и добавьте текст",
+                                        "No notes yet — open a file and add text"
+                                    )
                                 } else {
                                     t("Ничего не найдено", "Nothing found")
                                 },
@@ -1623,6 +1628,7 @@ private fun rootCrumbText(kind: String): String = when (kind) {
     "video" -> t("Видео", "Videos")
     "hidden" -> t("Скрытые", "Hidden")
     "fav" -> t("Избранное", "Favorites")
+    "notes" -> t("С заметками", "With notes")
     // Корень называется «Галерея», а не «Фото и видео»: это имя всего
     // собрания, а не перечисление типов. Воронка зовёт этот же пункт так же.
     else -> t("Галерея", "Gallery")
@@ -1685,7 +1691,9 @@ private fun KindMenu(
         Triple("video", t("Видео", "Videos"), R.drawable.ic_kind_video),
         // скрытое по умолчанию видит только админ; пункт идёт перед избранным
         Triple("hidden", t("Скрытые", "Hidden"), R.drawable.ic_kind_hidden),
-        Triple("fav", t("Избранное", "Favorites"), R.drawable.ic_kind_fav)
+        Triple("fav", t("Избранное", "Favorites"), R.drawable.ic_kind_fav),
+        // файлы, у которых есть хоть одна заметка: их ищут глазами, а не по слову
+        Triple("notes", t("С заметками", "With notes"), R.drawable.ic_kind_notes)
     )
     // Код пункта в настройке: у «Всё» пустая строка, в настройке она зовётся "all".
     fun codeOf(kind: String) = if (kind.isBlank()) "all" else kind
