@@ -7,7 +7,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import android.app.Activity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -90,6 +92,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -169,6 +172,10 @@ fun AppRoot(viewModel: GalleryViewModel) {
     // делили одно окно с папками, и на управление альбомами оставалось
     // три строки. Открываются по очереди — иначе сетка уезжает вниз.
     var albumsOpen by rememberSaveable { mutableStateOf(false) }
+    // «назад» на главном экране: первый раз предупреждаем, второй — выходим.
+    // exitArmed живёт ровно столько, сколько висит подсказка.
+    var exitArmed by remember { mutableStateOf(false) }
+    var exitHint by remember { mutableStateOf(false) }
     val voiceLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -207,6 +214,28 @@ fun AppRoot(viewModel: GalleryViewModel) {
     Box(Modifier.fillMaxSize()) {
         // системная «назад» из настроек и админки — в галерею
         BackHandler(enabled = tab != Tab.PHOTOS) { tab = Tab.PHOTOS }
+
+        // Кнопка «назад» на телефоне закрывала приложение с одного нажатия:
+        // промах по «домой» стоил перезапуска и потерянного места в ленте.
+        // Теперь первый раз — подсказка по центру, второй в течение 1,4 с — выход.
+        val activity = context as? Activity
+        BackHandler(
+            enabled = tab == Tab.PHOTOS && hasAddress && !viewModel.mustChange
+        ) {
+            if (exitArmed) {
+                activity?.finish()
+            } else {
+                exitArmed = true
+                exitHint = true
+            }
+        }
+        LaunchedEffect(exitHint) {
+            if (exitHint) {
+                delay(1400)
+                exitHint = false
+                exitArmed = false
+            }
+        }
 
         // нижней панели больше нет: навигация целиком в тулбаре
         when {
@@ -357,6 +386,27 @@ fun AppRoot(viewModel: GalleryViewModel) {
         // считается не экраном, а сетью, поэтому работает и в диалогах,
         // и в настройках, и в админке.
         SavingOverlay()
+
+        // «Ещё раз — выход»: по центру поверх сетки. Тапы не пропускаем —
+        // иначе случайное касание во время подсказки открыло бы фото.
+        if (exitHint) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) { detectTapGestures { } },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    t("Ещё раз — выход", "Press again to exit"),
+                    color = WebColors.Text,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(WebColors.Panel.copy(alpha = 0.95f))
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                )
+            }
+        }
 
         val target = shareTarget
         if (target != null) {
