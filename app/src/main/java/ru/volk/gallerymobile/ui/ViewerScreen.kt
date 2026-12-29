@@ -871,7 +871,7 @@ private fun ZoomableImage(
                     CircularProgressIndicator(
                         color = Color.White.copy(alpha = 0.8f),
                         strokeWidth = 2.dp,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 },
                 error = {
@@ -889,7 +889,7 @@ private fun ZoomableImage(
             CircularProgressIndicator(
                 color = Color.White.copy(alpha = 0.8f),
                 strokeWidth = 2.dp,
-                modifier = Modifier.size(34.dp)
+                modifier = Modifier.size(28.dp)
             )
         }
     }

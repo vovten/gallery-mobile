@@ -66,6 +66,35 @@ object CrashLog {
         }
     }
 
+    /**
+     * Одна строка «что за версия у человека» при старте.
+     *
+     * Зачем: на вопрос «крутилка всё ещё большая» невозможно ответить, не зная,
+     * какой APK реально установлен. Пусть сервер это знает, а не я угадываю.
+     */
+    suspend fun hello(context: Context) {
+        val pm = context.packageManager
+        val ver: String
+        val code: String
+        try {
+            @Suppress("DEPRECATION")
+            val pi = pm.getPackageInfo(context.packageName, 0)
+            ver = pi.versionName ?: "?"
+            @Suppress("DEPRECATION")
+            val c = pi.versionCode
+            code = c.toString()
+        } catch (e: Exception) {
+            return
+        }
+        val text = "запуск: версия $ver ($code), android ${Build.VERSION.SDK_INT}, " +
+            "${Build.MANUFACTURER} ${Build.MODEL}"
+        try {
+            ApiFactory.api(context).clientLog(ClientLogRequest(text))
+        } catch (e: Exception) {
+            // сеть недоступна — не беда, следующая попытка при следующем запуске
+        }
+    }
+
     /** Что показать человеку в настройках: первая строка исключения. */
     fun lastLine(context: Context): String {
         val f = File(context.filesDir, FILE)

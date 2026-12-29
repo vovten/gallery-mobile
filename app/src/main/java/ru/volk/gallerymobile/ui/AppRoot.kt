@@ -182,7 +182,11 @@ fun AppRoot(viewModel: GalleryViewModel) {
     // Автопредложения залить фото больше нет: выгрузка включается только
     // галочкой в настройках, осознанно.
     LaunchedEffect(Unit) {
-        if (Settings.hasAddress(context)) { CrashLog.flush(context) }
+        if (Settings.hasAddress(context)) {
+            CrashLog.flush(context)
+            // версия — в журнал на сервере: иначе не понять, какой APK стоит
+            CrashLog.hello(context)
+        }
     }
 
     // пауза после конца ввода — величина из настроек (по умолчанию 1.5 с)

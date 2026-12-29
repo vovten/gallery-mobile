@@ -26,9 +26,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -53,8 +55,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.volk.gallerymobile.data.AdminScanConfig
+import ru.volk.gallerymobile.data.AdminSettings
+import ru.volk.gallerymobile.data.AdminTrashConfig
 import ru.volk.gallerymobile.data.AdminSettingsRequest
 import ru.volk.gallerymobile.data.FaceCluster
 import ru.volk.gallerymobile.data.GalleryRepository
@@ -70,39 +75,185 @@ import ru.volk.gallerymobile.data.ApiFactory
 
 /* ------------------------------------------------------------------ настройки */
 
-/** Глобальные ручки: задержка поиска и скрытие документов. Действуют на всех. */
+/* ------------------------------------------------------------------ настройки */
+
+/**
+ * Общие настройки: поиск, полное сканирование, документы, очистка корзины.
+ *
+ * Пояснения переехали в пиктограммку «i»: раньше это были абзацы серого
+ * текста, из-за которых вкладка выглядела как справка. Кнопок «Сохранить»
+ * здесь нет — значение сохраняется само через 900 мс после правки, а плашку
+ * «Сохранение…» по центру рисует перехватчик запросов (ui/Saving.kt).
+ */
 @Composable
 fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
-    var delay by remember { mutableStateOf("") }
+    /** Пока false — на экране ещё данные с сервера, автосохранение молчит. */
+    var ready by remember { mutableStateOf(false) }
+
+    var delayMs by remember { mutableStateOf("") }
+    var savedDelayMs by remember { mutableStateOf("") }
     var min by remember { mutableStateOf(0) }
     var max by remember { mutableStateOf(0) }
+
     var hideDocs by remember { mutableStateOf(false) }
-    var hiddenCount by remember { mutableStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
-    var scanBusy by remember { mutableStateOf(false) }
+    var docsThr by remember { mutableStateOf("") }
+    var savedDocsThr by remember { mutableStateOf("") }
+    var docsFlagged by remember { mutableStateOf(0) }
+
     var scanCfg by remember { mutableStateOf<AdminScanConfig?>(null) }
+    var scanAt by remember { mutableStateOf("04:00") }
+    var savedScanAt by remember { mutableStateOf("04:00") }
+    var scanBusy by remember { mutableStateOf(false) }
+
+    var trashCfg by remember { mutableStateOf<AdminTrashConfig?>(null) }
+    var trashAt by remember { mutableStateOf("05:00") }
+    var savedTrashAt by remember { mutableStateOf("05:00") }
+    var trashDays by remember { mutableStateOf("30") }
+    var savedTrashDays by remember { mutableStateOf("30") }
+
+    val timeRe = Regex("^([01]\\d|2[0-3]):[0-5]\\d$")
 
     suspend fun load() {
         loading = true
+        ready = false
         val (d, err) = repo.adminSettings()
-        loading = false
         if (d == null) {
+            loading = false
             error = err
             return
         }
+        val cfg = repo.adminScanConfig()
+        loading = false
         error = null
-        delay = d.searchDelayMs.toString()
+        delayMs = d.searchDelayMs.toString()
+        savedDelayMs = delayMs
         min = d.min
         max = d.max
         hideDocs = d.hideDocuments
-        hiddenCount = d.docsFlagged?.hidden ?: 0
-        scanCfg = repo.adminScanConfig()
+        docsThr = "%.2f".format(d.docsThreshold)
+        savedDocsThr = docsThr
+        docsFlagged = d.docsFlagged?.hidden ?: 0
+        scanCfg = cfg
+        scanAt = cfg?.at ?: "04:00"
+        savedScanAt = scanAt
+        trashCfg = cfg?.trash
+        cfg?.trash?.let { tc ->
+            trashAt = tc.at
+            savedTrashAt = tc.at
+            trashDays = tc.days.toString()
+            savedTrashDays = trashDays
+        }
+        ready = true
     }
 
     LaunchedEffect(Unit) { load() }
+
+    /** Сохранить расписание скана: что не передали — берём из текущего. */
+    suspend fun pushScan(mode: String? = null, every: Int? = null, at: String? = null) {
+        val cfg = scanCfg ?: return
+        val next = cfg.copy(
+            mode = mode ?: cfg.mode,
+            everySec = every ?: cfg.everySec,
+            at = at ?: scanAt
+        )
+        val (res, err) = repo.saveScanConfig(next, null)
+        if (res == null) {
+            onMsg(err ?: t("Ошибка", "Error"))
+            scanAt = savedScanAt
+            return
+        }
+        scanCfg = res
+        scanAt = res.at
+        savedScanAt = res.at
+    }
+
+    /** Сохранить расписание очистки корзины (блок trash уходит вместе со сканом). */
+    suspend fun pushTrash(
+        mode: String? = null,
+        every: Int? = null,
+        at: String? = null,
+        days: Int? = null
+    ) {
+        val tc = trashCfg ?: return
+        val cfg = scanCfg ?: return
+        val next = tc.copy(
+            mode = mode ?: tc.mode,
+            everySec = every ?: tc.everySec,
+            at = at ?: trashAt,
+            days = days ?: trashDays.toIntOrNull() ?: tc.days
+        )
+        val (res, err) = repo.saveScanConfig(cfg.copy(at = scanAt), next)
+        if (res == null) {
+            onMsg(err ?: t("Ошибка", "Error"))
+            trashAt = savedTrashAt
+            trashDays = savedTrashDays
+            return
+        }
+        scanCfg = res
+        res.trash?.let { r ->
+            trashCfg = r
+            trashAt = r.at
+            savedTrashAt = r.at
+            trashDays = r.days.toString()
+            savedTrashDays = trashDays
+        }
+    }
+
+    // Задержка поиска: пишем через паузу, при ошибке возвращаем прежнее число.
+    LaunchedEffect(delayMs, ready) {
+        if (!ready || delayMs == savedDelayMs) return@LaunchedEffect
+        val v = delayMs.toIntOrNull() ?: return@LaunchedEffect
+        if (v < min || v > max) return@LaunchedEffect
+        delay(900)
+        val (d, err) = repo.saveSettings(AdminSettingsRequest(searchDelayMs = v))
+        if (d == null) {
+            onMsg(err ?: t("Ошибка", "Error"))
+            delayMs = savedDelayMs
+        } else {
+            savedDelayMs = d.searchDelayMs.toString()
+            delayMs = savedDelayMs
+        }
+    }
+
+    // Порог документов — своя настройка, отдельно от порога мусора.
+    LaunchedEffect(docsThr, ready) {
+        if (!ready || docsThr == savedDocsThr) return@LaunchedEffect
+        val v = docsThr.replace(',', '.').toDoubleOrNull() ?: return@LaunchedEffect
+        if (v < -1.0 || v > 1.0) return@LaunchedEffect
+        delay(900)
+        val (d, err) = repo.saveSettings(AdminSettingsRequest(docsThreshold = v))
+        if (d == null) {
+            onMsg(err ?: t("Ошибка", "Error"))
+            docsThr = savedDocsThr
+        } else {
+            savedDocsThr = "%.2f".format(d.docsThreshold)
+            docsThr = savedDocsThr
+            docsFlagged = d.docsFlagged?.hidden ?: docsFlagged
+        }
+    }
+
+    LaunchedEffect(scanAt, ready) {
+        if (!ready || scanAt == savedScanAt || !timeRe.matches(scanAt)) return@LaunchedEffect
+        delay(900)
+        pushScan(at = scanAt)
+    }
+
+    LaunchedEffect(trashAt, ready) {
+        if (!ready || trashAt == savedTrashAt || !timeRe.matches(trashAt)) return@LaunchedEffect
+        delay(900)
+        pushTrash(at = trashAt)
+    }
+
+    LaunchedEffect(trashDays, ready) {
+        if (!ready || trashDays == savedTrashDays) return@LaunchedEffect
+        val v = trashDays.toIntOrNull() ?: return@LaunchedEffect
+        if (v < 1) return@LaunchedEffect
+        delay(900)
+        pushTrash(days = v)
+    }
 
     if (loading) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -123,58 +274,87 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             Spacer(Modifier.height(8.dp))
         }
 
-        AdminPanelTitle(t("Поиск", "Search"))
-        Text(
+        // ---------------------------------------------------------- поиск
+        AdminSectionTitle(
+            t("Поиск", "Search"),
             t(
-                "Сколько ждать после последней буквы. Допустимо $min–$max мс. Действует на всех.",
-                "How long to wait after the last letter. Allowed $min–$max ms. Applies to everyone."
-            ),
-            color = WebColors.Muted,
-            fontSize = 11.sp
-        )
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = delay,
-                onValueChange = { v -> delay = v.filter { it.isDigit() }.take(5) },
-                singleLine = true,
-                label = { Text(t("Задержка, мс", "Delay, ms"), fontSize = 11.sp) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.width(140.dp)
+                "Сколько ждать после последней буквы, прежде чем искать. " +
+                    "Допустимо $min–$max мс. Действует на всех.",
+                "How long to wait after the last letter before searching. " +
+                    "Allowed $min–$max ms. Applies to everyone."
             )
-            Spacer(Modifier.width(10.dp))
-            AdminButton(t("Сохранить", "Save"), !busy) {
-                val v = delay.toIntOrNull()
-                if (v == null) {
-                    onMsg(t("Нужно число", "A number is required"))
-                    return@AdminButton
-                }
-                busy = true
+        )
+        OutlinedTextField(
+            value = delayMs,
+            onValueChange = { v -> delayMs = v.filter { it.isDigit() }.take(5) },
+            singleLine = true,
+            label = { Text(t("Задержка, мс", "Delay, ms"), fontSize = 11.sp) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier
+                .width(150.dp)
+                .padding(top = 4.dp)
+        )
+
+        Spacer(Modifier.height(18.dp))
+
+        // ------------------------------------------------ полное сканирование
+        AdminSectionTitle(
+            t("Полное сканирование", "Full scan"),
+            t(
+                "Скан обходит все фото-корни: подхватывает новые файлы и убирает записи " +
+                    "удалённых. Идёт фоном, галереей можно пользоваться.",
+                "The scan walks every photo root: it picks up new files and drops records " +
+                    "of deleted ones. It runs in the background, the gallery stays usable."
+            )
+        )
+        val scanMode = scanCfg?.mode ?: "off"
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AdminChip(t("Выключено", "Off"), scanMode == "off") {
+                scope.launch { pushScan(mode = "off") }
+            }
+            AdminChip(t("Каждые N", "Every N"), scanMode == "interval") {
                 scope.launch {
-                    val (d, err) = repo.saveSettings(AdminSettingsRequest(searchDelayMs = v))
-                    busy = false
-                    if (d == null) onMsg(err ?: t("Ошибка", "Error"))
-                    else {
-                        delay = d.searchDelayMs.toString()
-                        onMsg(t("Задержка: ${d.searchDelayMs} мс", "Delay: ${d.searchDelayMs} ms"))
+                    pushScan(
+                        mode = "interval",
+                        every = scanCfg?.everySec?.takeIf { it > 0 } ?: 21600
+                    )
+                }
+            }
+            AdminChip(t("Каждый день", "Daily"), scanMode == "daily") {
+                scope.launch { pushScan(mode = "daily") }
+            }
+        }
+        if (scanMode == "interval") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                SCAN_EVERY_CHOICES.forEach { sec ->
+                    AdminChip(everyChipText(sec), scanCfg?.everySec == sec) {
+                        scope.launch { pushScan(mode = "interval", every = sec) }
                     }
                 }
             }
         }
-
-        Spacer(Modifier.height(18.dp))
-        AdminPanelTitle(t("Полное сканирование", "Full scan"))
-        Text(
-            t(
-                "Скан обходит все фото-корни: подхватывает новые файлы и убирает записи " +
-                    "удалённых. Идёт фоном, галереей можно пользоваться. Расписание " +
-                    "задаётся в веб-админке.",
-                "The scan walks every photo root: it picks up new files and drops records " +
-                    "of deleted ones. It runs in the background, the gallery stays usable. " +
-                    "The schedule is set in the web admin."
-            ),
-            color = WebColors.Muted,
-            fontSize = 11.sp
-        )
+        if (scanMode == "daily") {
+            OutlinedTextField(
+                value = scanAt,
+                onValueChange = { v -> scanAt = timeFilter(v) },
+                singleLine = true,
+                label = { Text(t("Время", "Time"), fontSize = 11.sp) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .width(120.dp)
+                    .padding(top = 6.dp)
+            )
+        }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             AdminButton(
                 if (scanBusy) t("Запускаю…", "Starting…") else t("🔍 Сканировать сейчас", "🔍 Scan now"),
@@ -189,11 +369,9 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 }
             }
         }
-
-        val whenText = scanWhenText(scanCfg)
-        if (whenText != null) {
+        scanWhenText(scanCfg)?.let {
             Text(
-                whenText,
+                it,
                 color = WebColors.Muted,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(top = 8.dp)
@@ -201,16 +379,26 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
         }
 
         Spacer(Modifier.height(18.dp))
-        AdminPanelTitle(t("Документы и мусор", "Documents and junk"))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+
+        // ------------------------------------------------------- документы
+        AdminSectionTitle(
+            t("Документы", "Documents"),
+            t(
+                "Сканы, фото бумаг, квитанции, схемы — всё, что не нужно видеть в ленте. " +
+                    "Галочка скрывает их у всех, порог задаёт, насколько уверенно модель " +
+                    "должна распознать документ. Разметка мусора — на вкладке «Мусор».",
+                "Scans, papers, receipts, schemes — anything you do not want in the feed. " +
+                    "The checkbox hides them for everyone, the threshold sets how sure the " +
+                    "model must be. Junk labelling lives on the “Junk” tab."
+            )
+        )
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(
                 checked = hideDocs,
                 onCheckedChange = { on ->
                     hideDocs = on
-                    busy = true
                     scope.launch {
                         val (d, err) = repo.saveSettings(AdminSettingsRequest(hideDocuments = on))
-                        busy = false
                         if (d == null) {
                             hideDocs = !on
                             onMsg(err ?: t("Ошибка", "Error"))
@@ -224,34 +412,197 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     }
                 }
             )
-            Column(Modifier.weight(1f)) {
-                Text(t("Скрывать документы", "Hide documents"), fontSize = 13.sp, color = WebColors.Text)
-                Text(
-                    if (hiddenCount > 0) {
-                        t(
-                            "Сканы, фото бумаг, квитанции, схемы. Сейчас распознано $hiddenCount фото.",
-                            "Scans, papers, receipts, schemes. $hiddenCount photos recognised so far."
-                        )
-                    } else {
-                        t(
-                            "Сканы, фото бумаг, квитанции, схемы. Действует на всех.",
-                            "Scans, papers, receipts, schemes. Applies to everyone."
-                        )
-                    },
-                    color = WebColors.Muted,
-                    fontSize = 11.sp
-                )
+            Text(t("Документы", "Documents"), fontSize = 13.sp, color = WebColors.Text)
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = docsThr,
+                onValueChange = { v ->
+                    docsThr = v.filter { it.isDigit() || it == '.' || it == ',' }.take(6)
+                },
+                singleLine = true,
+                label = { Text(t("Порог", "Threshold"), fontSize = 11.sp) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                modifier = Modifier.width(110.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                t("распознано $docsFlagged", "recognised $docsFlagged"),
+                color = WebColors.Muted,
+                fontSize = 11.sp
+            )
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        // ------------------------------------------- очистка корзины
+        AdminSectionTitle(
+            t("Очистка корзины", "Trash cleanup"),
+            t(
+                "Удалённые в галерее фото лежат в корзине на сервере и занимают место. " +
+                    "Здесь задаётся, когда её чистить и сколько дней хранить файлы: " +
+                    "старые удаляются безвозвратно, свежие остаются.",
+                "Photos deleted in the gallery sit in the server trash and take space. " +
+                    "Here you set when to clean it and how many days to keep files: " +
+                    "older ones are deleted for good, recent ones stay."
+            )
+        )
+        val trashMode = trashCfg?.mode ?: "off"
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AdminChip(t("Выключена", "Off"), trashMode == "off") {
+                scope.launch { pushTrash(mode = "off") }
+            }
+            AdminChip(t("Каждые N", "Every N"), trashMode == "interval") {
+                scope.launch {
+                    pushTrash(
+                        mode = "interval",
+                        every = trashCfg?.everySec?.takeIf { it > 0 } ?: 604800
+                    )
+                }
+            }
+            AdminChip(t("Каждый день", "Daily"), trashMode == "daily") {
+                scope.launch { pushTrash(mode = "daily") }
             }
         }
+        if (trashMode == "interval") {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                TRASH_EVERY_CHOICES.forEach { sec ->
+                    AdminChip(everyChipText(sec), trashCfg?.everySec == sec) {
+                        scope.launch { pushTrash(mode = "interval", every = sec) }
+                    }
+                }
+            }
+        }
+        if (trashMode == "daily") {
+            OutlinedTextField(
+                value = trashAt,
+                onValueChange = { v -> trashAt = timeFilter(v) },
+                singleLine = true,
+                label = { Text(t("Время", "Time"), fontSize = 11.sp) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .width(120.dp)
+                    .padding(top = 6.dp)
+            )
+        }
+        OutlinedTextField(
+            value = trashDays,
+            onValueChange = { v -> trashDays = v.filter { it.isDigit() }.take(4) },
+            singleLine = true,
+            label = { Text(t("Хранить, дней", "Keep, days"), fontSize = 11.sp) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier
+                .width(130.dp)
+                .padding(top = 8.dp)
+        )
+        trashWhenText(trashCfg)?.let {
+            Text(
+                it,
+                color = WebColors.Muted,
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+        val lastPurge = trashCfg?.last ?: 0.0
         Text(
-            t(
-                "Порог и разметка «мусора» — на вкладке «Мусор».",
-                "The junk threshold and labelling live on the “Junk” tab."
-            ),
+            if (lastPurge > 0) {
+                t(
+                    "Прошлая очистка: ${dateShort(lastPurge)} · убрано ${trashCfg?.lastFiles ?: 0} файлов.",
+                    "Last cleanup: ${dateShort(lastPurge)} · ${trashCfg?.lastFiles ?: 0} files removed."
+                )
+            } else {
+                t("Ещё ни разу не запускалась.", "Has not run yet.")
+            },
             color = WebColors.Muted,
             fontSize = 11.sp,
-            modifier = Modifier.padding(top = 10.dp)
+            modifier = Modifier.padding(top = 4.dp)
         )
+    }
+}
+
+/** Чипы интервала для скана: чаще получаса NAS не выдержит. */
+private val SCAN_EVERY_CHOICES = listOf(1800, 3600, 10800, 21600, 43200, 86400)
+
+/** Чипы интервала для очистки корзины. */
+private val TRASH_EVERY_CHOICES = listOf(3600, 10800, 86400, 604800)
+
+/** «6 ч» / «30 мин» / «сутки» — подпись чипа частоты. */
+internal fun everyChipText(sec: Int): String {
+    if (sec == 86400) return t("сутки", "day")
+    if (sec == 604800) return t("неделя", "week")
+    val m = sec / 60
+    return if (m % 60 == 0) t("${m / 60} ч", "${m / 60} h") else t("$m мин", "$m min")
+}
+
+/** В поле времени пускаем только цифры и двоеточие, не длиннее ЧЧ:ММ. */
+internal fun timeFilter(v: String): String {
+    val clean = v.filter { it.isDigit() || it == ':' }.take(5)
+    return clean
+}
+
+/** Пиктограммка «i»: пояснение по нажатию вместо абзаца текста на экране. */
+@Composable
+internal fun InfoDot(text: String, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(
+        modifier
+            .size(20.dp)
+            .clip(CircleShape)
+            .background(WebColors.AccentSoft)
+            .border(1.dp, WebColors.Accent, CircleShape)
+            .clickable { open = true },
+        contentAlignment = Alignment.Center
+    ) {
+        Text("i", color = WebColors.AccentText, fontSize = 11.sp)
+    }
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            confirmButton = {
+                TextButton(onClick = { open = false }) { Text(t("Понятно", "Got it")) }
+            },
+            text = { Text(text, fontSize = 13.sp) }
+        )
+    }
+}
+
+/** Заголовок раздела с «i» справа. */
+@Composable
+internal fun AdminSectionTitle(text: String, hint: String) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text,
+            color = WebColors.Text,
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f)
+        )
+        InfoDot(hint)
+    }
+}
+
+/** «каждые 6 ч» / «каждый день в 05:00» / «выключена» для очистки корзины. */
+internal fun trashWhenText(cfg: AdminTrashConfig?): String? {
+    if (cfg == null) return null
+    if (cfg.mode == "off") return t("Сейчас: очистка выключена.", "Now: cleanup is off.")
+    if (cfg.mode == "daily") {
+        return t("Сейчас: каждый день в ${cfg.at}.", "Now: every day at ${cfg.at}.")
+    }
+    if (cfg.everySec <= 0) return null
+    val m = cfg.everySec / 60
+    return if (m % 60 == 0) {
+        t("Сейчас: каждые ${m / 60} ч.", "Now: every ${m / 60} h.")
+    } else {
+        t("Сейчас: каждые $m мин.", "Now: every $m min.")
     }
 }
 
@@ -283,6 +634,8 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     var counts by remember { mutableStateOf<TrashCounts?>(null) }
     var hideOn by remember { mutableStateOf(true) }
     var threshold by remember { mutableStateOf("") }
+    /** Что сейчас лежит на сервере: по нему понимаем, есть ли что сохранять. */
+    var thrSaved by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -302,11 +655,34 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
         total = d.total
         counts = d.counts
         hideOn = d.hideOn
-        d.threshold?.let { if (threshold.isBlank()) threshold = "%.2f".format(it) }
+        d.threshold?.let { v ->
+            val txt = "%.2f".format(v)
+            if (threshold.isBlank()) {
+                threshold = txt
+                thrSaved = txt
+            }
+        }
         photos = if (reset) d.photos else photos + d.photos
     }
 
     LaunchedEffect(view, applied, key) { load(true) }
+
+    // Порог мусора сохраняется сам, как и всё остальное в админке: это значение,
+    // а не действие, кнопка «Сохранить» тут лишняя.
+    LaunchedEffect(threshold) {
+        if (thrSaved.isBlank() || threshold == thrSaved) return@LaunchedEffect
+        val v = threshold.replace(',', '.').toDoubleOrNull() ?: return@LaunchedEffect
+        if (v < -1.0 || v > 1.0) return@LaunchedEffect
+        delay(900)
+        val (_, err) = repo.saveSettings(AdminSettingsRequest(docThreshold = v))
+        if (err != null) {
+            onMsg(err)
+            threshold = thrSaved
+        } else {
+            thrSaved = threshold
+            key++
+        }
+    }
 
     Column(Modifier.fillMaxSize()) {
         // ---- счётчики и подсказка про автоскрытие
@@ -370,23 +746,16 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 modifier = Modifier.width(100.dp)
             )
             Spacer(Modifier.width(8.dp))
-            AdminButton(t("Сохранить", "Save"), !busy) {
-                val v = threshold.replace(',', '.').toDoubleOrNull()
-                if (v == null) {
-                    onMsg(t("Порог: нужно число", "Threshold: a number is required"))
-                    return@AdminButton
-                }
-                busy = true
-                scope.launch {
-                    val (_, err) = repo.saveSettings(AdminSettingsRequest(docThreshold = v))
-                    busy = false
-                    if (err != null) onMsg(err)
-                    else {
-                        onMsg(t("Порог сохранён: $v", "Threshold saved: $v"))
-                        key++
-                    }
-                }
-            }
+            InfoDot(
+                t(
+                    "Порог сохраняется сам, через паузу после правки: чем выше значение, " +
+                        "тем увереннее модель должна быть, чтобы спрятать фото. Обучение " +
+                        "идёт по вашим меткам — отметьте несколько фото как мусор.",
+                    "The threshold saves itself after a pause: the higher it is, the more " +
+                        "sure the model must be to hide a photo. Training uses your labels — " +
+                        "mark a few photos as junk."
+                )
+            )
             Spacer(Modifier.weight(1f))
             AdminButton(t("Убрать похожий мусор", "Remove similar junk"), !busy) {
                 busy = true
@@ -966,6 +1335,16 @@ private fun FaceCard(
     // отправляем сразу, не дожидаясь конца паузы.
     var busyName by remember(cluster.id) { mutableStateOf(false) }
     var busyBirth by remember(cluster.id) { mutableStateOf(false) }
+    // Где сейчас курсор. Пока в поле печатают, ответ сервера НЕ переписывает
+    // текст: иначе хвостовая запятая («Петя,» → ждём «Пётр») исчезала из поля
+    // на автосохранении через 900 мс, и второй псевдоним было не набрать.
+    var nameFocused by remember(cluster.id) { mutableStateOf(false) }
+    var birthFocused by remember(cluster.id) { mutableStateOf(false) }
+
+    // «Петя,» и «Петя» — одно и то же имя: запятая без второго слова это
+    // ещё не изменение, а недопечатанный псевдоним.
+    fun norm(v: String): String =
+        v.split(',').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
 
     suspend fun pushName(raw: String) {
         if (busyName) return
@@ -975,8 +1354,13 @@ private fun FaceCard(
         if (d == null) {
             onMsg(err ?: t("Ошибка", "Error"))
         } else {
-            text = if (d.aliases.isNotEmpty()) d.aliases.joinToString(", ") else (d.name ?: "")
-            saved = text
+            val fresh = if (d.aliases.isNotEmpty()) d.aliases.joinToString(", ") else (d.name ?: "")
+            saved = fresh
+            // Пока шёл запрос, человек мог продолжить печатать — тогда серверный
+            // ответ не должен затирать ввод. Вове это и мешало: буквы исчезали
+            // прямо во время набора. Пока поле в фокусе, не переписываем его
+            // вообще: сервер нормализует запятые, и из «Петя,» делал «Петя».
+            if (!nameFocused && norm(text) == norm(raw)) text = fresh
             onSaved(d.name ?: "", d.aliases)
         }
     }
@@ -988,7 +1372,7 @@ private fun FaceCard(
         busyBirth = false
         if (d != null) {
             birthSaved = birthFmt(d.birth)
-            birthText = birthSaved
+            if (!birthFocused) birthText = birthSaved
             onMsg(
                 if (d.birth.isBlank()) t("Дата рождения стёрта", "Birthday cleared")
                 else t("Дата рождения сохранена", "Birthday saved")
@@ -1040,7 +1424,9 @@ private fun FaceCard(
             onValueChange = { text = it.take(200) },
             singleLine = true,
             label = { Text(t("Имя", "Name"), fontSize = 11.sp) },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { nameFocused = it.isFocused }
         )
         OutlinedTextField(
             value = birthText,
@@ -1052,7 +1438,9 @@ private fun FaceCard(
                 keyboardType = KeyboardType.Number,
                 imeAction = ImeAction.Done
             ),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { birthFocused = it.isFocused }
         )
         // Пауза после набора — и на сервер: печатать дату долго, каждый символ ни к чему.
         LaunchedEffect(birthText) {
@@ -1064,7 +1452,7 @@ private fun FaceCard(
         // как и остальные настройки. Здесь только честный статус.
         // Пока идёт отправка — «сохраняю…», в покое подписи нет вовсе
         // (подсказка «изменения сохраняются сами» только мешала).
-        if (text.trim() != saved.trim()) {
+        if (norm(text) != norm(saved)) {
             Text(
                 t("сохраняю…", "saving…"),
                 color = WebColors.Muted,
@@ -1074,7 +1462,7 @@ private fun FaceCard(
         }
         // Автосохранение имени: та же пауза, что у даты и у настроек.
         LaunchedEffect(text) {
-            if (text.trim() == saved.trim()) return@LaunchedEffect
+            if (norm(text) == norm(saved)) return@LaunchedEffect
             kotlinx.coroutines.delay(900)
             pushName(text.trim())
         }
@@ -1126,6 +1514,12 @@ internal fun scanWhenText(cfg: AdminScanConfig?): String? {
     } else {
         t("Сейчас: каждые $m мин.", "Now: every $m min.")
     }
+}
+
+/** epoch-секунды → «28.12 05:30» по часам телефона. */
+internal fun dateShort(epoch: Double): String {
+    return java.text.SimpleDateFormat("dd.MM HH:mm", java.util.Locale.getDefault())
+        .format(java.util.Date((epoch * 1000).toLong()))
 }
 
 /** Кнопка-действие панелей; неактивная — серая и не нажимается. */
