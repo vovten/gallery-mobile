@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
@@ -103,6 +104,10 @@ fun ViewerScreen(
     onShare: (Photo) -> Unit = {},
     /** Показывать ли корзину. Сервер сам проверит права, но обычному глазу нечего видеть. */
     canDelete: Boolean = false,
+    /** Глазик «скрыть от всех»: право выдаётся галочкой в учётке. */
+    canHide: Boolean = false,
+    /** Карандаш правки даты — только админ: это не про медиа, а про метаданные. */
+    canEditDate: Boolean = false,
     /** Сам запрос на удаление: null — успех, иначе текст ошибки. */
     onDelete: suspend (Photo) -> String? = { null },
     /** Фото удалено — надо убрать его из ленты и решить, что показывать дальше. */
@@ -220,7 +225,7 @@ fun ViewerScreen(
                     // отдельно в углу и не съедают строку у имени файла.
                     .padding(
                         start = 16.dp,
-                        end = if (canDelete) 88.dp else 16.dp,
+                        end = if (canDelete || canHide) 88.dp else 16.dp,
                         top = 10.dp,
                         bottom = 22.dp
                     )
@@ -390,7 +395,7 @@ fun ViewerScreen(
                         }
                         // Карандаш — только админу и отдельным тапом: иначе он
                         // открывал бы переход по дате вместо правки.
-                        if (canDelete && current.dateLong != null) {
+                        if (canEditDate && current.dateLong != null) {
                             Spacer(Modifier.width(10.dp))
                             Icon(
                                 Icons.Filled.Edit,
@@ -429,7 +434,7 @@ fun ViewerScreen(
 
             // Кнопки админа — отдельным слоем в правом верхнем углу: строки шапки
             // больше не тратят на них целую линию, и город с каталогом стоят плотно.
-            if (canDelete) {
+            if (canHide || canDelete) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -437,9 +442,10 @@ fun ViewerScreen(
                         .padding(top = 10.dp, end = 16.dp)
                         .then(swallowTaps)
                 ) {
-                    // глазик: зачёркнут — файл скрыт от всех, кроме админа
+                    // глазик: зачёркнут — файл скрыт от всех, кроме админа.
+                    // Право личное: у обычного человека его может и не быть.
                 val hideBusy = remember(current.id) { mutableStateOf(false) }
-                HiddenEyeIcon(
+                if (canHide) HiddenEyeIcon(
                     hidden = current.hidden,
                     modifier = Modifier
                         .size(24.dp)
@@ -469,8 +475,8 @@ fun ViewerScreen(
                             })
                         }
                 )
-                Spacer(Modifier.width(16.dp))
-                Icon(
+                if (canHide && canDelete) Spacer(Modifier.width(16.dp))
+                if (canDelete) Icon(
                     Icons.Filled.Delete,
                     contentDescription = t("Удалить", "Delete"),
                     tint = Color(0xFFFF6B6B),
@@ -867,12 +873,19 @@ private fun ZoomableImage(
                         translationY = offset.y
                     ),
                 loading = {
-                    // маленькое кольцо по центру, а не на весь экран
-                    CircularProgressIndicator(
-                        color = Color.White.copy(alpha = 0.8f),
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(28.dp)
-                    )
+                    // Маленькое кольцо ровно по центру кадра. Оборачиваем в
+                    // fillMaxSize-бокс: слот Coil кладёт содержимое от левого
+                    // верхнего угла, и кольцо без этого «уезжало» вверх.
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(
+                            color = Color.White.copy(alpha = 0.8f),
+                            strokeWidth = 2.dp,
+                            // requiredSize, а не size: слот загрузки Coil меряет
+                            // содержимое с минимальным размером всего кадра, и
+                            // size() честно растягивался на весь экран
+                            modifier = Modifier.requiredSize(28.dp)
+                        )
+                    }
                 },
                 error = {
                     // Битый файл или сервер не отдал его — говорим прямо,

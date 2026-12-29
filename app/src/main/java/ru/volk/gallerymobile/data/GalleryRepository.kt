@@ -253,6 +253,20 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Попросить сервер перекодировать ролик. Возвращает состояние
+     * (done/running/fail), при сетевой ошибке — "fail": экран скажет
+     * «попробуйте позже», и это будет правдой.
+     */
+    suspend fun ensureVideoFix(id: Long): String {
+        ensureAuth()?.let { return "fail" }
+        return try {
+            (api.videoFixStart(id).state ?: "running")
+        } catch (e: Exception) {
+            "fail"
+        }
+    }
+
     /** Скрыть файл от всех или вернуть обратно (только админ). null — успех. */
     suspend fun setHidden(id: Long, on: Boolean): String? {
         ensureAuth()?.let { return it }
@@ -597,6 +611,37 @@ class GalleryRepository(private val context: Context) {
     }
 
     /**
+     * Сохранить расписания: скан целиком и, если передали, очистку корзины.
+     * Блок trash уходит отдельным объектом — сервер не трогает его, когда
+     * блока нет, поэтому правка скана не сбрасывает срок хранения.
+     */
+    suspend fun saveScanConfig(
+        scan: AdminScanConfig,
+        trash: AdminTrashConfig?
+    ): Pair<AdminScanConfig?, String?> {
+        ensureAuth()?.let { return null to it }
+        val body = mutableMapOf<String, Any>(
+            "mode" to scan.mode,
+            "every" to scan.everySec,
+            "at" to scan.at,
+            "tz" to scan.tz
+        )
+        if (trash != null) {
+            body["trash"] = mapOf(
+                "mode" to trash.mode,
+                "every" to trash.everySec,
+                "at" to trash.at,
+                "days" to trash.days
+            )
+        }
+        return try {
+            api.saveScanConfig(body) to null
+        } catch (e: Exception) {
+            null to adminFailure(e, t("Не удалось сохранить расписание: ", "Could not save the schedule: "))
+        }
+    }
+
+    /**
      * Запустить полный скан вручную. 409 («уже идёт») считаем успехом: работа
      * делается, просто не нами.
      */
@@ -612,6 +657,19 @@ class GalleryRepository(private val context: Context) {
         } catch (e: Exception) {
             false to adminFailure(e, t("Не удалось запустить скан: ",
                                        "Could not start the scan: "))
+        }
+    }
+
+    /**
+     * Процент полного скана. Ошибку глотаем в null: это опрос раз в секунду,
+     * и падать из-за одного таймаута незачем — просто спросим ещё раз.
+     */
+    suspend fun scanProgress(): ScanProgress? {
+        ensureAuth()?.let { return null }
+        return try {
+            api.scanState()
+        } catch (e: Exception) {
+            null
         }
     }
 

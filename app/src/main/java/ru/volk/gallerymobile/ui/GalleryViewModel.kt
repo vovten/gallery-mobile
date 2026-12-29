@@ -119,6 +119,14 @@ class GalleryViewModel : ViewModel() {
     var isAdmin by mutableStateOf(false)
         private set
 
+    /** Право скрывать фото: админ или отдельная галочка в учётке. Глазик в просмотре. */
+    var canHide by mutableStateOf(false)
+        private set
+
+    /** Право удалять фото (файл уезжает в корзину на сервере). Корзина в просмотре. */
+    var canDelete by mutableStateOf(false)
+        private set
+
     /**
      * Какие пункты воронки показывать обычному пользователю. Админ видит все
      * и может выключать их галочками; список хранится на сервере глобально.
@@ -173,6 +181,10 @@ class GalleryViewModel : ViewModel() {
             if (info == null) return@launch // спросить не удалось: оставляем как было
             info.user?.isAdmin?.let { isAdmin = it }
             info.user?.mustChange?.let { mustChange = it }
+            // Права на медиа сервер отдаёт готовыми: админ всегда true,
+            // обычному человеку — по галочке в карточке учётки.
+            canHide = info.user?.isAdmin == true || info.canHide
+            canDelete = info.user?.isAdmin == true || info.canDelete
             info.funnelKinds?.takeIf { it.isNotEmpty() }?.let { funnelKinds = it }
         }
     }
@@ -464,6 +476,25 @@ class GalleryViewModel : ViewModel() {
      * поиск, воронку, папку и альбом. Иначе легко попасть в пустоту: в этом
      * месяце нет роликов, а воронка осталась на «Видео».
      */
+    /**
+     * Из просмотра файла: искать всё, что снято в этом городе.
+     *
+     * Место ищется на сервере вместе с именами файлов, поэтому достаточно
+     * положить город в строку поиска. Папку, альбом и дату сбрасываем: иначе
+     * поиск пойдёт «внутри» случайного месяца и вернёт пустоту.
+     */
+    fun openPlaceFromViewer(place: String) {
+        val q = place.trim()
+        if (q.isEmpty()) return
+        state = state.copy(
+            dir = "", year = null, month = null,
+            album = null, albumTitle = "",
+            query = q, kind = ""
+        )
+        reloadFacets()
+        refresh(reset = true)
+    }
+
     fun openDateFromViewer(year: Int, month: Int) {
         if (month !in 1..12) return
         state = state.copy(
@@ -704,6 +735,14 @@ class GalleryViewModel : ViewModel() {
      * отрисовки сердечко «залипает». Если запрос не прошёл — возвращаем как было.
      * Возвращает новое состояние или null, если сервер не ответил.
      */
+    /** Телефон не смог проиграть ролик — просим сервер сделать совместимую копию. */
+    fun requestVideoFix(id: Long) {
+        val r = repo ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { r.ensureVideoFix(id) }
+        }
+    }
+
     suspend fun toggleFavorite(photo: Photo): Boolean? {
         val r = repo ?: return null
         val want = !photo.fav
@@ -823,6 +862,8 @@ class GalleryViewModel : ViewModel() {
         ApiFactory.invalidate()
         // вошли под другим человеком — админские кнопки гасим сразу, не ждём /api/me
         isAdmin = false
+        canHide = false
+        canDelete = false
         timeline = emptyList()
         folders = emptyList()
         albums = emptyList()

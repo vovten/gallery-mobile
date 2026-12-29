@@ -68,9 +68,12 @@ object ApiFactory {
                 "POST", "PUT", "PATCH", "DELETE" -> true
                 else -> false
             }
+            // Скан и обучение по мусору — не «сохранение»: у них своя жизнь,
+            // процент у кнопки. Плашка «Сохранение…» на них врала про смысл.
             val quiet = path.startsWith("/api/upload/") ||
                 path == "/api/login" || path == "/api/logout" ||
-                path == "/api/password" || path == "/api/client-log"
+                path == "/api/password" || path == "/api/client-log" ||
+                path == "/api/scan" || path == "/api/admin/trash/train"
             if (!writes || quiet) return chain.proceed(req)
             val delete = path.contains("delete") || path.contains("trash")
             ru.volk.gallerymobile.ui.Saving.begin(

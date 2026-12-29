@@ -75,8 +75,6 @@ import ru.volk.gallerymobile.data.ApiFactory
 
 /* ------------------------------------------------------------------ настройки */
 
-/* ------------------------------------------------------------------ настройки */
-
 /**
  * Общие настройки: поиск, полное сканирование, документы, очистка корзины.
  *
@@ -107,6 +105,9 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     var scanAt by remember { mutableStateOf("04:00") }
     var savedScanAt by remember { mutableStateOf("04:00") }
     var scanBusy by remember { mutableStateOf(false) }
+    // Процент полного скана у кнопки: скан идёт фоном, плашка «Сохранение…»
+    // здесь врала бы — человек ждал бы её конца вместо самой работы.
+    var scanPct by remember { mutableStateOf<Int?>(null) }
 
     var trashCfg by remember { mutableStateOf<AdminTrashConfig?>(null) }
     var trashAt by remember { mutableStateOf("05:00") }
@@ -135,7 +136,7 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
         hideDocs = d.hideDocuments
         docsThr = "%.2f".format(d.docsThreshold)
         savedDocsThr = docsThr
-        docsFlagged = d.docsFlagged?.hidden ?: 0
+        docsFlagged = d.docsFlagged?.docs ?: 0
         scanCfg = cfg
         scanAt = cfg?.at ?: "04:00"
         savedScanAt = scanAt
@@ -231,7 +232,7 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
         } else {
             savedDocsThr = "%.2f".format(d.docsThreshold)
             docsThr = savedDocsThr
-            docsFlagged = d.docsFlagged?.hidden ?: docsFlagged
+            docsFlagged = d.docsFlagged?.docs ?: docsFlagged
         }
     }
 
@@ -356,16 +357,40 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             )
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val pctNow = scanPct
             AdminButton(
-                if (scanBusy) t("Запускаю…", "Starting…") else t("🔍 Сканировать сейчас", "🔍 Scan now"),
+                when {
+                    pctNow != null -> t("Сканирую… $pctNow %", "Scanning… $pctNow %")
+                    scanBusy -> t("Запускаю…", "Starting…")
+                    else -> t("🔍 Сканировать сейчас", "🔍 Scan now")
+                },
                 !scanBusy
             ) {
                 scanBusy = true
+                scanPct = 0
                 scope.launch {
                     val (ok, err) = repo.scanNow()
+                    if (!ok) {
+                        scanBusy = false
+                        scanPct = null
+                        onMsg(err ?: t("Ошибка", "Error"))
+                        return@launch
+                    }
+                    // Скан живёт на сервере: спрашиваем процент, пока он идёт.
+                    // Предохранитель — час: больше полный скан не длится, а
+                    // вечный опрос оставил бы кнопку занятой навсегда.
+                    var guard = 0
+                    while (guard < 4000) {
+                        delay(900)
+                        guard++
+                        val p = repo.scanProgress() ?: continue
+                        scanPct = p.pct
+                        if (!p.running) break
+                    }
                     scanBusy = false
-                    if (ok) onMsg(t("Скан запущен", "The scan has started"))
-                    else onMsg(err ?: t("Ошибка", "Error"))
+                    scanPct = null
+                    onMsg(t("Скан завершён", "Scan finished"))
+                    load()
                 }
             }
         }
@@ -381,16 +406,17 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
         Spacer(Modifier.height(18.dp))
 
         // ------------------------------------------------------- документы
-        AdminSectionTitle(
-            t("Документы", "Documents"),
+        // Заголовок «Документы» здесь был лишним: под ним сразу идёт
+        // «Скрыть документы» — масло масляное, поэтому оставлено пояснение.
+        Text(
             t(
-                "Сканы, фото бумаг, квитанции, схемы — всё, что не нужно видеть в ленте. " +
-                    "Галочка скрывает их у всех, порог задаёт, насколько уверенно модель " +
-                    "должна распознать документ. Разметка мусора — на вкладке «Мусор».",
-                "Scans, papers, receipts, schemes — anything you do not want in the feed. " +
-                    "The checkbox hides them for everyone, the threshold sets how sure the " +
-                    "model must be. Junk labelling lives on the “Junk” tab."
-            )
+                "Сканы и фото бумаг: квитанции, бланки, схемы, распечатки. " +
+                    "Порог — насколько уверенно модель должна их узнать.",
+                "Scans and photos of papers: receipts, forms, schemes, printouts. " +
+                    "The threshold is how sure the model must be."
+            ),
+            color = WebColors.Muted,
+            fontSize = 11.sp
         )
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(
@@ -412,7 +438,7 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     }
                 }
             )
-            Text(t("Документы", "Documents"), fontSize = 13.sp, color = WebColors.Text)
+            Text(t("Скрыть документы", "Hide documents"), fontSize = 13.sp, color = WebColors.Text)
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
@@ -559,7 +585,6 @@ internal fun InfoDot(text: String, modifier: Modifier = Modifier) {
             .size(20.dp)
             .clip(CircleShape)
             .background(WebColors.AccentSoft)
-            .border(1.dp, WebColors.Accent, CircleShape)
             .clickable { open = true },
         contentAlignment = Alignment.Center
     ) {
@@ -633,6 +658,9 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     var total by remember { mutableStateOf(0) }
     var counts by remember { mutableStateOf<TrashCounts?>(null) }
     var hideOn by remember { mutableStateOf(true) }
+    // Отдельная галочка: «похожий мусор» — не документы, у каждого свой флаг.
+    var junkOn by remember { mutableStateOf(true) }
+    var junkBusy by remember { mutableStateOf(false) }
     var threshold by remember { mutableStateOf("") }
     /** Что сейчас лежит на сервере: по нему понимаем, есть ли что сохранять. */
     var thrSaved by remember { mutableStateOf("") }
@@ -655,6 +683,7 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
         total = d.total
         counts = d.counts
         hideOn = d.hideOn
+        junkOn = d.hideOn
         d.threshold?.let { v ->
             val txt = "%.2f".format(v)
             if (threshold.isBlank()) {
@@ -757,6 +786,43 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 )
             )
             Spacer(Modifier.weight(1f))
+        }
+        // Галочка отдельная от документов: раньше один переключатель прятал и
+        // сканы бумаг, и просто мусор — два разных дела в одном флаге.
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = junkOn,
+                enabled = !junkBusy,
+                onCheckedChange = { on ->
+                    junkOn = on
+                    junkBusy = true
+                    scope.launch {
+                        val (d, err) = repo.saveSettings(AdminSettingsRequest(hideJunk = on))
+                        junkBusy = false
+                        if (d == null) {
+                            junkOn = !on
+                            onMsg(err ?: t("Ошибка", "Error"))
+                        } else {
+                            junkOn = d.hideJunk
+                            key++
+                            onMsg(
+                                if (d.hideJunk) t("Мусор прячется", "Junk is hidden")
+                                else t("Мусор показывается", "Junk is shown")
+                            )
+                        }
+                    }
+                }
+            )
+            Text(
+                t("Прятать похожий мусор", "Hide similar junk"),
+                fontSize = 13.sp,
+                color = WebColors.Text
+            )
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             AdminButton(t("Убрать похожий мусор", "Remove similar junk"), !busy) {
                 busy = true
                 trainHint = t("Считаю…", "Calculating…")
@@ -1386,7 +1452,7 @@ private fun FaceCard(
         Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(WebColors.Panel)
-            .border(1.dp, if (cluster.name.isNullOrBlank()) WebColors.Line else WebColors.Accent, RoundedCornerShape(8.dp))
+            .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
             // hasFocus на всей карточке: переход из «Имя» в «День рождения» —
             // это всё ещё работа с этой карточкой
             .onFocusChanged {
@@ -1488,7 +1554,6 @@ internal fun AdminChip(text: String, active: Boolean, onClick: () -> Unit) {
         Modifier
             .clip(RoundedCornerShape(7.dp))
             .background(if (active) WebColors.AccentSoft else WebColors.Panel2)
-            .border(1.dp, if (active) WebColors.Accent else WebColors.Line, RoundedCornerShape(7.dp))
             .clickable { onClick() }
             .padding(horizontal = 9.dp, vertical = 4.dp)
     ) {
@@ -1529,7 +1594,6 @@ internal fun AdminButton(text: String, enabled: Boolean, onClick: () -> Unit) {
         Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(if (enabled) WebColors.AccentSoft else WebColors.Panel2)
-            .border(1.dp, if (enabled) WebColors.Accent else WebColors.Line, RoundedCornerShape(8.dp))
             .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {

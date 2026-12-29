@@ -191,11 +191,22 @@ interface GalleryApi {
     suspend fun adminScanConfig(): AdminScanConfig
 
     /**
+     * Сохранить расписания: скан и (необязательно) очистку корзины. Блок trash
+     * уходит только когда его прислали, иначе сервер его не трогает.
+     */
+    @POST("api/admin/scan_config")
+    suspend fun saveScanConfig(@Body body: Map<String, @JvmSuppressWildcards Any>): AdminScanConfig
+
+    /**
      * Запустить полный скан фото-корней (только админ). 409 значит «уже идёт» —
      * это не ошибка, а честный ответ сервера.
      */
     @POST("api/scan")
     suspend fun scanNow(): Map<String, Any>
+
+    /** Состояние полного скана: идёт ли и сколько процентов пройдено. */
+    @GET("api/scan")
+    suspend fun scanState(): ScanProgress
 
     /** Сетка разметки мусора. view: all | marked | unmarked | hidden | visible. */
     @GET("api/admin/trash")
@@ -250,6 +261,19 @@ interface GalleryApi {
     /** Избранное — личное, доступно любому вошедшему. */
     @POST("api/favorite")
     suspend fun favorite(@Body body: FavoriteRequest): FavoriteResponse
+
+    /**
+     * Попросить сервер перекодировать ролик в совместимый вид. Нужно для файлов,
+     * которые телефон не тянет (4K на 50 Мбит/с и подобное): сам он такой
+     * формат не воспроизведёт никогда, а перекодированную копию сервер отдаст
+     * по тому же адресу.
+     */
+    @POST("api/video/fix")
+    suspend fun videoFixStart(@Query("id") id: Long): VideoFixState
+
+    /** Состояние перекодировки: done / running / fail / none. */
+    @GET("api/video/fix")
+    suspend fun videoFixState(@Query("id") id: Long): VideoFixState
 
     /** Пакетное удаление выделенных файлов (админ). */
     @POST("api/admin/photos/delete")

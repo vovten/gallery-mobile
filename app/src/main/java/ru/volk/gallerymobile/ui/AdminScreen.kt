@@ -424,6 +424,9 @@ private fun UserEditor(
     var isAdmin by remember { mutableStateOf(user.isAdmin) }
     var disabled by remember { mutableStateOf(user.disabled) }
     var albumsOnly by remember { mutableStateOf(user.albumsOnly) }
+    // Личные права на медиа: без админки, только глазик и корзина в просмотре.
+    var canHide by remember { mutableStateOf(user.canHide) }
+    var canDelete by remember { mutableStateOf(user.canDelete) }
     // заливка с телефона: галочка + квота в гигабайтах (0 — как у всех)
     var phoneUpload by remember { mutableStateOf(user.phoneUpload) }
     var phoneQuotaGb by remember {
@@ -533,7 +536,9 @@ private fun UserEditor(
                     lastName = lastName.trim(),
                     birth = birth.trim(),
                     phoneUpload = phoneUpload,
-                    phoneQuota = phoneQuotaGb.toLong() * GB
+                    phoneQuota = phoneQuotaGb.toLong() * GB,
+                    canHide = canHide,
+                    canDelete = canDelete
                 )
             } else {
                 AdminUserRequest(
@@ -551,7 +556,9 @@ private fun UserEditor(
                     lastName = lastName.trim(),
                     birth = birth.trim(),
                     phoneUpload = phoneUpload,
-                    phoneQuota = phoneQuotaGb.toLong() * GB
+                    phoneQuota = phoneQuotaGb.toLong() * GB,
+                    canHide = canHide,
+                    canDelete = canDelete
                 )
             }
             val (data, err) = repo.adminUser(req)
@@ -824,6 +831,18 @@ private fun UserEditor(
             !busy && !isAdmin,
             hint = if (isAdmin) t("Администратор видит всё", "Administrators see everything") else null
         ) { albumsOnly = it; dirty = true }
+        // Коротко и без полных прав: человек получает только две пиктограммы
+        // в просмотре — глазик и корзину. Админу галочки не нужны.
+        CheckRow(
+            t("Может скрывать фото", "Can hide photos"),
+            canHide, !busy && !isAdmin,
+            hint = if (isAdmin) t("Администратор может всё", "Administrators can do everything") else null
+        ) { canHide = it; dirty = true }
+        CheckRow(
+            t("Может удалять фото", "Can delete photos"),
+            canDelete, !busy && !isAdmin,
+            hint = if (isAdmin) t("Администратор может всё", "Administrators can do everything") else null
+        ) { canDelete = it; dirty = true }
 
         Spacer(Modifier.height(10.dp))
         SectionLabel(t("Фото с телефона", "Photos from phone"))

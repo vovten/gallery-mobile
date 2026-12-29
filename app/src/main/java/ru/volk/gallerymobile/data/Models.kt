@@ -352,6 +352,10 @@ data class LoginResponse(
     @SerializedName("expires_in") val expiresIn: Long = 0,
     @SerializedName("roots") val roots: List<String> = emptyList(),
     @SerializedName("can_scan") val canScan: Boolean = false,
+    // Права на медиа: админ — всегда да, обычному человеку выдаются галочкой
+    // в его карточке. От них зависят корзина и глазик в просмотре.
+    @SerializedName("can_hide") val canHide: Boolean = false,
+    @SerializedName("can_delete") val canDelete: Boolean = false,
     // Какие пункты воронки разрешены обычным пользователям ("all", "photo",
     // "video", "fav"). null — сервер старый и не знает про настройку.
     @SerializedName("funnel_kinds") val funnelKinds: List<String>? = null
@@ -361,6 +365,14 @@ data class LoginRequest(
     @SerializedName("username") val username: String,
     @SerializedName("password") val password: String,
     @SerializedName("remember") val remember: Boolean = true
+)
+
+/** Прогресс полного скана: клиенты опрашивают его вместо плашки «Сохранение…». */
+data class ScanProgress(
+    @SerializedName("running") val running: Boolean = false,
+    @SerializedName("pct") val pct: Int = 0,
+    @SerializedName("seen") val seen: Int = 0,
+    @SerializedName("expect") val expect: Int = 0
 )
 
 data class Stats(
@@ -503,6 +515,9 @@ data class AdminUser(
     @SerializedName("must_change") val mustChange: Boolean = false,
     /** Разрешена ли заливка фото и видео с телефона. */
     @SerializedName("phone_upload") val phoneUpload: Boolean = false,
+    /** Личные права на медиа: скрывать и удалять фото без админских полномочий. */
+    @SerializedName("can_hide") val canHide: Boolean = false,
+    @SerializedName("can_delete") val canDelete: Boolean = false,
     /** Квота в байтах; 0 — «как у всех» (20 ГБ на сервере). */
     @SerializedName("phone_quota") val phoneQuota: Long = 0,
     /** Мини-фото владельца: обложка лица из «Людей» с тем же именем. */
@@ -549,6 +564,8 @@ data class AdminSettings(
     @SerializedName("min") val min: Int = 0,
     @SerializedName("max") val max: Int = 0,
     @SerializedName("hide_documents") val hideDocuments: Boolean = false,
+    // Отдельный флаг: «похожий мусор» — не документы, у него своя галочка.
+    @SerializedName("hide_junk") val hideJunk: Boolean = true,
     @SerializedName("docs_threshold") val docsThreshold: Double = 0.0,
     @SerializedName("trash_threshold") val trashThreshold: Double = 0.0,
     @SerializedName("docs_flagged") val docsFlagged: DocsFlagged? = null
@@ -587,13 +604,17 @@ data class AdminTrashConfig(
 
 /** Сколько фото уже распознано как документы — подсказка рядом с галочкой. */
 data class DocsFlagged(
-    @SerializedName("hidden") val hidden: Int = 0
+    @SerializedName("hidden") val hidden: Int = 0,
+    // Только документы: мусор живёт в своей вкладке, в строке про документы
+    // его число было лишним и путало.
+    @SerializedName("docs") val docs: Int = 0
 )
 
 /** PATCH-подобный запрос: null-поля не отправляются, сервер меняет только присланное. */
 data class AdminSettingsRequest(
     @SerializedName("search_delay_ms") val searchDelayMs: Int? = null,
     @SerializedName("hide_documents") val hideDocuments: Boolean? = null,
+    @SerializedName("hide_junk") val hideJunk: Boolean? = null,
     @SerializedName("doc_threshold") val docThreshold: Double? = null,
     @SerializedName("docs_threshold") val docsThreshold: Double? = null,
     @SerializedName("funnel_kinds") val funnelKinds: List<String>? = null
@@ -624,6 +645,8 @@ data class TrashResponse(
     val photos: List<TrashPhoto> = emptyList(),
     val counts: TrashCounts? = null,
     @SerializedName("hide_on") val hideOn: Boolean = true,
+    // Галочка «скрыть документы» — отдельно от мусора.
+    @SerializedName("docs_on") val docsOn: Boolean = false,
     val threshold: Double? = null
 )
 
@@ -718,7 +741,11 @@ data class AdminUserRequest(
     /** Разрешить заливку с телефона; null — не трогать. */
     @SerializedName("phone_upload") val phoneUpload: Boolean? = null,
     /** Квота в байтах; 0 — как у всех. */
-    @SerializedName("phone_quota") val phoneQuota: Long? = null
+    @SerializedName("phone_quota") val phoneQuota: Long? = null,
+    /** Право скрывать фото; null — не трогать. */
+    @SerializedName("can_hide") val canHide: Boolean? = null,
+    /** Право удалять фото; null — не трогать. */
+    @SerializedName("can_delete") val canDelete: Boolean? = null
 )
 
 /**

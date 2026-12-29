@@ -295,7 +295,9 @@ fun AppRoot(viewModel: GalleryViewModel) {
                     shareTarget = p
                     shareResult = null
                 },
-                canDelete = viewModel.isAdmin,
+                canDelete = viewModel.canDelete,
+                canHide = viewModel.canHide,
+                canEditDate = viewModel.isAdmin,
                 onDelete = { p -> viewModel.delete(p) },
                 onToggleFav = { p -> viewModel.toggleFavorite(p) },
                 onToggleHidden = { p -> viewModel.toggleHidden(p) },
