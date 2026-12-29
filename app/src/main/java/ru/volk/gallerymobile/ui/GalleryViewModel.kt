@@ -330,7 +330,13 @@ class GalleryViewModel : ViewModel() {
         }
     }
 
-    fun refresh(reset: Boolean = true) {
+    /**
+     * @param ignoreSimilar тап по воронке или сортировке — это выбор по всей
+     * библиотеке. Такой запрос обязан идти в обычную ленту, даже если режим
+     * «похожих» почему-то ещё не снят: раньше при рассинхроне экран оставался
+     * с подборкой и помогала только перезагрузка.
+     */
+    fun refresh(reset: Boolean = true, ignoreSimilar: Boolean = false) {
         val r = repo ?: return
         // заодно перечитываем права: админ мог изменить учётку, пока экран открыт
         reloadMe()
@@ -348,7 +354,7 @@ class GalleryViewModel : ViewModel() {
             }
             authError = null
             val offset = if (reset) 0 else state.photos.size
-            val page = withContext(Dispatchers.IO) { loadPage(r, offset) }
+            val page = withContext(Dispatchers.IO) { loadPage(r, offset, ignoreSimilar) }
             if (page == null) {
                 state = state.copy(
                     loading = false,
@@ -464,8 +470,12 @@ class GalleryViewModel : ViewModel() {
             state.year == null && state.month == null && state.day.isBlank() &&
             state.kind.isBlank() && similarId == null && memories.isNotEmpty()
 
-    private suspend fun loadPage(r: GalleryRepository, offset: Int) =
-        if (similarId != null) {
+    private suspend fun loadPage(
+        r: GalleryRepository,
+        offset: Int,
+        ignoreSimilar: Boolean = false
+    ) =
+        if (!ignoreSimilar && similarId != null) {
             r.similar(id = similarId!!, limit = PAGE, offset = offset)
         } else if (state.query.isNotEmpty()) {
             r.search(
@@ -545,27 +555,21 @@ class GalleryViewModel : ViewModel() {
 
     /** Фильтр по типу: всё / только фото / только видео / избранное. */
     fun setKind(code: String) {
-        // Тап по «Фото и видео» из режима «похожих» ничего не меняет в kind,
-        // и без явной перезагрузки на экране оставались соседи — со стороны
-        // выглядело как «кнопка не работает».
-        val wasSimilar = dropSimilar()
-        if (state.kind == code) {
-            if (wasSimilar) refresh(reset = true)
-            return
-        }
-        state = state.copy(kind = code)
+        // Тап по воронке — всегда выбор по всей библиотеке. «Фото и видео»
+        // не меняет kind, и раньше ранний выход оставлял на экране подборку
+        // похожих; поэтому режим снимаем и грузим ленту принудительно.
+        dropSimilar()
+        if (state.kind != code) { state = state.copy(kind = code) }
         reloadFacets()
-        refresh(reset = true)
+        refresh(reset = true, ignoreSimilar = true)
     }
 
     fun setSort(code: String) {
-        val wasSimilar = dropSimilar()
-        if (state.sort == code) {
-            if (wasSimilar) refresh(reset = true)
-            return
-        }
-        state = state.copy(sort = code)
-        refresh(reset = true)
+        // сортировка в «похожих» не работает: сервер отдаёт свой порядок.
+        // Значит тап — это тоже выход в обычную ленту.
+        dropSimilar()
+        if (state.sort != code) { state = state.copy(sort = code) }
+        refresh(reset = true, ignoreSimilar = true)
     }
 
     /** Папка: повторный тап по той же снимает фильтр. */
