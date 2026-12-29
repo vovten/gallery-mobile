@@ -527,11 +527,11 @@ class GalleryViewModel : ViewModel() {
      * Любой фильтр выключает «похожие»: соседи считаются по всей библиотеке,
      * и включённая папка с годом только делали бы вид, что фильтруют.
      */
-    private fun dropSimilar() {
-        if (similarId != null) {
-            similarId = null
-            similarName = ""
-        }
+    private fun dropSimilar(): Boolean {
+        if (similarId == null) return false
+        similarId = null
+        similarName = ""
+        return true
     }
 
     fun setQuery(text: String) {
@@ -545,16 +545,25 @@ class GalleryViewModel : ViewModel() {
 
     /** Фильтр по типу: всё / только фото / только видео / избранное. */
     fun setKind(code: String) {
-        dropSimilar()
-        if (state.kind == code) return
+        // Тап по «Фото и видео» из режима «похожих» ничего не меняет в kind,
+        // и без явной перезагрузки на экране оставались соседи — со стороны
+        // выглядело как «кнопка не работает».
+        val wasSimilar = dropSimilar()
+        if (state.kind == code) {
+            if (wasSimilar) refresh(reset = true)
+            return
+        }
         state = state.copy(kind = code)
         reloadFacets()
         refresh(reset = true)
     }
 
     fun setSort(code: String) {
-        dropSimilar()
-        if (state.sort == code) return
+        val wasSimilar = dropSimilar()
+        if (state.sort == code) {
+            if (wasSimilar) refresh(reset = true)
+            return
+        }
         state = state.copy(sort = code)
         refresh(reset = true)
     }
