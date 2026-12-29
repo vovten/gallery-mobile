@@ -225,6 +225,37 @@ fun ViewerScreen(
                         bottom = 22.dp
                     )
             ) {
+                // Имя файла — первая строка шапки: сначала «что это», потом
+                // где и когда снято.
+                Text(
+                    current.displayTitle,
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                val cm = context.getSystemService(
+                                    android.content.Context.CLIPBOARD_SERVICE
+                                ) as android.content.ClipboardManager
+                                cm.setPrimaryClip(
+                                    android.content.ClipData.newPlainText(
+                                        "gallery-file", current.displayTitle
+                                    )
+                                )
+                                Toast.makeText(
+                                    context,
+                                    t("Скопировано в буфер", "Copied to clipboard"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                        .padding(vertical = 1.dp, horizontal = 2.dp)
+                )
+                Spacer(Modifier.height(1.dp))
                 // Каталог — отдельной строкой: путь длинный, в общий список его не втиснуть.
                 // Тап по нему = «покажи мне эту папку»: уходим на главный экран с фильтром.
                 val folderPath = remember(current.id) {
@@ -386,37 +417,6 @@ fun ViewerScreen(
                         }
                     }
                 }
-                // Имя файла — последняя строка шапки. Внизу ему не место: там
-                // кнопки, и подпись то терялась среди них, то уезжала под кадр.
-                Spacer(Modifier.height(1.dp))
-                Text(
-                    current.displayTitle,
-                    color = Color.White.copy(alpha = 0.92f),
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .combinedClickable(
-                            onClick = {},
-                            onLongClick = {
-                                val cm = context.getSystemService(
-                                    android.content.Context.CLIPBOARD_SERVICE
-                                ) as android.content.ClipboardManager
-                                cm.setPrimaryClip(
-                                    android.content.ClipData.newPlainText(
-                                        "gallery-file", current.displayTitle
-                                    )
-                                )
-                                Toast.makeText(
-                                    context,
-                                    t("Скопировано в буфер", "Copied to clipboard"),
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            }
-                        )
-                        .padding(vertical = 1.dp, horizontal = 2.dp)
-                )
                 current.score?.takeIf { it > 0 }?.let {
                     Spacer(Modifier.height(1.dp))
                     Text(
@@ -867,9 +867,11 @@ private fun ZoomableImage(
                         translationY = offset.y
                     ),
                 loading = {
+                    // маленькое кольцо по центру, а не на весь экран
                     CircularProgressIndicator(
                         color = Color.White.copy(alpha = 0.8f),
-                        strokeWidth = 2.dp
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(34.dp)
                     )
                 },
                 error = {
@@ -884,7 +886,11 @@ private fun ZoomableImage(
                 success = { SubcomposeAsyncImageContent() }
             )
         } else {
-            CircularProgressIndicator(color = Color.White.copy(alpha = 0.8f), strokeWidth = 2.dp)
+            CircularProgressIndicator(
+                color = Color.White.copy(alpha = 0.8f),
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(34.dp)
+            )
         }
     }
 }

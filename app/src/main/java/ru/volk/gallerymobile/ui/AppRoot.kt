@@ -50,7 +50,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material3.CircularProgressIndicator
@@ -301,6 +300,14 @@ fun AppRoot(viewModel: GalleryViewModel) {
                     // «покажи папку» — уходим из просмотра на главный экран с фильтром
                     viewModel.openFolderFromViewer(path)
                     viewing = null
+                },
+                onVideoFix = { id -> viewModel.requestVideoFix(id) },
+                onOpenPlace = { place ->
+                    // «покажи всё оттуда» — уходим из просмотра в ленту с поиском по городу
+                    viewModel.openPlaceFromViewer(place)
+                    searchText = place
+                    viewing = null
+                    tab = Tab.PHOTOS
                 },
                 onOpenDate = { year, month ->
                     // «покажи этот день» — лента переезжает на год и месяц файла
@@ -775,14 +782,8 @@ private fun PhotosTab(
                 }
             }
 
-            PullRefreshIndicator(
-                refreshing = refreshing,
-                state = pullState,
-                modifier = Modifier.align(Alignment.TopCenter),
-                backgroundColor = WebColors.Panel2,
-                contentColor = WebColors.Accent,
-                scale = true
-            )
+            // кольцо по центру вместо кольца у кромки экрана
+            RefreshSpinner(rememberHeldRefreshing(refreshing))
         }
 
         // ---------------- панель действий над выделенным (как в Google Фото)

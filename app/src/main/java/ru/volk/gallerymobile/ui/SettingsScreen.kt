@@ -31,7 +31,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.material.icons.Icons
@@ -527,14 +526,7 @@ fun SettingsScreen(
             }
         }
 
-        PullRefreshIndicator(
-            refreshing = refreshing,
-            state = pullState,
-            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
-            backgroundColor = WebColors.Panel2,
-            contentColor = WebColors.Accent,
-            scale = true
-        )
+        RefreshSpinner(rememberHeldRefreshing(refreshing))
     }
 }
 

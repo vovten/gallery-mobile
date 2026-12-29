@@ -64,7 +64,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.ExperimentalMaterialApi
-import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
 import androidx.compose.ui.layout.ContentScale
@@ -255,12 +254,8 @@ fun AdminScreen(onBack: () -> Unit, onChanged: () -> Unit = {}) {
                         }
                     )
                 }
-                PullRefreshIndicator(
-                    refreshing = loading,
-                    state = pull,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    contentColor = WebColors.Accent
-                )
+                // своё кольцо штатного индикатора не рисуем: по центру экрана
+                RefreshSpinner(rememberHeldRefreshing(loading))
             }
         }
     }
