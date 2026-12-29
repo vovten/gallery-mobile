@@ -733,6 +733,8 @@ data class DupItem(
     val w: Int? = null,
     val h: Int? = null,
     val kind: String? = null,
+    // фото уже скрыто раньше: файл на месте, из галереи пропало
+    val hidden: Boolean = false,
     val ts: Double? = null,
     val thumb: String = ""
 )

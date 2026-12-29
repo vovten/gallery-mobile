@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -65,6 +66,8 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var ask by remember { mutableStateOf(false) }
+    // отдельное подтверждение для «Скрыть»: удаление и скрытие — разные вещи
+    var hideAsk by remember { mutableStateOf(false) }
     // размеры отмеченных, которых нет в загруженных страницах: приходят
     // вместе с серверным набором «все дубли»
     var sizes by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
@@ -206,6 +209,15 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             )
             SmallBtn(
                 label = if (sel.isEmpty()) {
+                    t("Скрыть", "Hide")
+                } else {
+                    t("Скрыть (${sel.size})", "Hide (${sel.size})")
+                },
+                enabled = sel.isNotEmpty() && !busy,
+                onClick = { hideAsk = true }
+            )
+            SmallBtn(
+                label = if (sel.isEmpty()) {
                     t("Удалить", "Delete")
                 } else {
                     t("Удалить (${sel.size})", "Delete (${sel.size})")
@@ -253,6 +265,57 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 Spacer(Modifier.height(18.dp))
             }
         }
+    }
+
+    if (hideAsk) {
+        AlertDialog(
+            onDismissRequest = { hideAsk = false },
+            title = { Text(t("Скрыть отмеченные фото?", "Hide the selected photos?")) },
+            text = {
+                Text(
+                    t(
+                        "Выбрано ${sel.size} шт. (${fmtSizeRu(pickedBytes())})." +
+                            " Файлы останутся на NAS — просто пропадут из галереи.",
+                        "${sel.size} files (${fmtSizeRu(pickedBytes())}) will stay on the NAS and just disappear from the gallery."
+                    ),
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    hideAsk = false
+                    busy = true
+                    val ids = sel.toList()
+                    scope.launch {
+                        var done = 0
+                        var firstErr: String? = null
+                        ids.chunked(200).forEach { part ->
+                            progress = t("Скрываю… $done из ${ids.size}",
+                                         "Hiding… $done of ${ids.size}")
+                            val err = repo.setHiddenMany(part, true)
+                            if (err != null) {
+                                if (firstErr == null) firstErr = err
+                            } else {
+                                done += part.size
+                            }
+                        }
+                        progress = null
+                        busy = false
+                        if (firstErr != null) {
+                            onMsg(firstErr + t(" (успело $done)", " (done $done)"))
+                        } else {
+                            onMsg(t("Скрыто: $done", "Hidden: $done"))
+                        }
+                        sel = emptySet()
+                        sizes = emptyMap()
+                        load(true)
+                    }
+                }) { Text(t("Скрыть", "Hide"), color = WebColors.Text) }
+            },
+            dismissButton = {
+                TextButton(onClick = { hideAsk = false }) { Text(t("Отмена", "Cancel")) }
+            }
+        )
     }
 
     if (ask) {
@@ -348,6 +411,7 @@ private fun DupGroupCard(
                         thumb = it.thumb,
                         size = it.size,
                         picked = it.id in sel,
+                        hidden = it.hidden,
                         modifier = Modifier.weight(1f),
                         onClick = { onToggle(it.id) }
                     )
@@ -365,6 +429,7 @@ private fun DupThumb(
     thumb: String,
     size: Long,
     picked: Boolean,
+    hidden: Boolean,
     modifier: Modifier,
     onClick: () -> Unit
 ) {
@@ -388,7 +453,9 @@ private fun DupThumb(
             model = src,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .alpha(if (hidden) 0.45f else 1f)
         )
         Text(
             fmtSizeRu(size),
@@ -401,6 +468,19 @@ private fun DupThumb(
                 .background(WebColors.Bg.copy(alpha = 0.72f))
                 .padding(horizontal = 4.dp, vertical = 1.dp)
         )
+        if (hidden) {
+            Text(
+                t("скрыто", "hidden"),
+                color = WebColors.Text,
+                fontSize = 9.sp,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(WebColors.Accent.copy(alpha = 0.75f))
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            )
+        }
         if (picked) {
             Text(
                 "✕",
