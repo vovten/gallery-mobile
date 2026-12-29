@@ -1547,11 +1547,14 @@ private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
             // тонкая линия и сильное скругление: облачко читается и в 21 dp,
             // и не выглядит тяжелее соседних значков
             val sw = w * 0.075f
-            val r = w * 0.34f
+            val r = w * 0.30f
+            // облачко занимает верхние ~70 %: ниже остаётся место на хвостик,
+            // иначе клинышек выходил огрызком в пару пикселей
+            val bubbleBottom = h * 0.70f
             drawRoundRect(
                 color = Color.White,
                 topLeft = Offset(sw / 2, sw / 2),
-                size = Size(w - sw, h - sw * 2.6f),
+                size = Size(w - sw, bubbleBottom - sw / 2),
                 cornerRadius = CornerRadius(r, r),
                 style = Stroke(width = sw)
             )
@@ -1559,10 +1562,10 @@ private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
             // обрубленный стык с нижней границей облачка, поэтому углы
             // скругляем сами, кривыми (у заливки pathEffect не работает).
             val tail = roundedTrianglePath(
-                Offset(w * 0.27f, h - sw * 2.2f),
-                Offset(w * 0.52f, h - sw * 2.2f),
-                Offset(w * 0.235f, h - sw * 0.45f),
-                w * 0.11f
+                Offset(w * 0.30f, bubbleBottom - sw * 0.2f),
+                Offset(w * 0.64f, bubbleBottom - sw * 0.2f),
+                Offset(w * 0.25f, h - sw * 0.35f),
+                w * 0.10f
             )
             drawPath(tail, color = Color.White)
         }
