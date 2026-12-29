@@ -452,11 +452,17 @@ fun ViewerScreen(
                             )
                         }
                         if (meta.isNotEmpty()) {
+                            // Одна строка без переноса: иначе «Мб» уезжал на
+                            // вторую строку, строка становилась выше, и весь
+                            // блок метаданных дёргался вверх (дефект 29.12).
                             Text(
                                 (if (current.dateLong != null) " · " else "") +
                                     meta.joinToString(" · "),
                                 color = Color.White.copy(alpha = 0.72f),
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                         }
                     }
@@ -1337,7 +1343,9 @@ private fun VideoPage(
                 Canvas(Modifier.size(64.dp)) {
                     val w = size.width
                     val h = size.height
-                    val sw = w * 0.10f
+                    // штрих вдвое тоньше: два шеврона должны читаться как
+                    // подсказка у края, а не как жирная клякса
+                    val sw = w * 0.05f
                     // два шеврона: тот же контур, сдвинутый вправо
                     for (i in 0..1) {
                         val dx = w * 0.16f * i
