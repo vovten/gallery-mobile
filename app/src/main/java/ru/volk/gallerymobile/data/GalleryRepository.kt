@@ -822,6 +822,25 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Группы дубликатов. Первый вызов считает сервис поиска (~4 с), дальше
+     * галерея отдаёт из своего кэша, поэтому листать страницы дёшево.
+     */
+    suspend fun duplicates(offset: Int = 0, limit: Int = 40, t: Double = 0.999):
+        Pair<DupResponse?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            val r = api.duplicates(t = t, limit = limit, offset = offset)
+            if (r.error != null && r.groups.isEmpty()) {
+                null to r.error
+            } else {
+                r to null
+            }
+        } catch (e: Exception) {
+            null to adminFailure(e, t("Не удалось найти дубликаты: ", "Could not find duplicates: "))
+        }
+    }
+
     /** label: 1 — мусор, 0 — оставить, null — снять метку. */
     suspend fun trashLabel(id: Long, label: Int?): Pair<TrashLabelResponse?, String?> {
         ensureAuth()?.let { return null to it }

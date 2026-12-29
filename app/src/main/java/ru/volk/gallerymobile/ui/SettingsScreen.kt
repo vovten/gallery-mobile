@@ -403,13 +403,15 @@ fun SettingsScreen(
                 // узнаётся и без подписи; для чтения с экрана подпись в семантике.
                 Box(
                     Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(8.dp))
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(7.dp))
                         .clickable { doLogout() }
                         .semantics { contentDescription = logoutLabel },
                     contentAlignment = Alignment.Center
                 ) {
-                    LogoutIcon(WebColors.Bad)
+                    // Обычный цвет, не красный: в шапке красное пятно читается
+                    // как авария, а выход — рядовое действие.
+                    LogoutIcon(WebColors.Muted, Modifier.size(19.dp))
                 }
                 Spacer(Modifier.width(8.dp))
                 // Коротко и в углу: при разговоре видно сборку, а место на экране
@@ -570,8 +572,10 @@ fun SettingsScreen(
  * (сборка идёт офлайн).
  */
 @Composable
-private fun LogoutIcon(tint: Color) {
-    Canvas(Modifier.size(22.dp)) {
+private fun LogoutIcon(tint: Color, mod: Modifier = Modifier.size(22.dp)) {
+    // имя параметра не size: внутри Canvas(size) у DrawScope своё поле size,
+    // и обращение к нему затеняется — компилятор ругается на width()
+    Canvas(mod) {
         val w = size.width
         val h = size.height
         val sw = w * 0.10f

@@ -725,6 +725,42 @@ data class TrashResponse(
     val threshold: Double? = null
 )
 
+/** Одно фото внутри группы дубликатов: миниатюра, размер, дата. */
+data class DupItem(
+    val id: Long = 0,
+    val name: String? = null,
+    val size: Long = 0,
+    val w: Int? = null,
+    val h: Int? = null,
+    val kind: String? = null,
+    val ts: Double? = null,
+    val thumb: String = ""
+)
+
+/**
+ * Группа почти одинаковых кадров. extra_bytes — сколько освободится, если
+ * в группе оставить один файл (сумма минус самый крупный).
+ */
+data class DupGroup(
+    val n: Int = 0,
+    @SerializedName("extra_bytes") val extraBytes: Long = 0,
+    val items: List<DupItem> = emptyList()
+)
+
+/** Ответ /api/duplicates: страница групп плюс общие цифры по всему архиву. */
+data class DupResponse(
+    val ok: Boolean = false,
+    val threshold: Double = 0.999,
+    @SerializedName("total_groups") val totalGroups: Int = 0,
+    @SerializedName("total_photos") val totalPhotos: Int = 0,
+    val extra: Int = 0,
+    @SerializedName("extra_bytes") val extraBytes: Long = 0,
+    val groups: List<DupGroup> = emptyList(),
+    val limit: Int = 0,
+    val offset: Int = 0,
+    val error: String? = null
+)
+
 /** Поставить/снять метку: label = 1 мусор, 0 оставить, null — снять. */
 data class TrashLabelRequest(
     val id: Long,

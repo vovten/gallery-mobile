@@ -325,6 +325,14 @@ interface GalleryApi {
     suspend fun videoFixState(@Query("id") id: Long): VideoFixState
 
     /** Пакетное удаление выделенных файлов (админ). */
+    /** Группы почти одинаковых фото: считает сервис поиска, отдаёт галерея. */
+    @GET("api/duplicates")
+    suspend fun duplicates(
+        @Query("t") t: Double,
+        @Query("limit") limit: Int,
+        @Query("offset") offset: Int
+    ): DupResponse
+
     @POST("api/admin/photos/delete")
     suspend fun deletePhotos(@Body body: ManyRequest): ManyResponse
 

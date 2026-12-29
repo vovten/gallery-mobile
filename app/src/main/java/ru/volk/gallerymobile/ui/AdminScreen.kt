@@ -96,6 +96,8 @@ enum class AdminTab(val label: String) {
     // Люди идут первыми: имена на фото правят чаще, чем разметку мусора
     FACES(t("Люди", "People")),
     TRASH(t("Мусор", "Junk")),
+    // Уборка копий — рядом с мусором: и то и другое про «что лишнее на диске»
+    DUPS(t("Дубли", "Dups")),
     OTHER(t("Прочее", "Other"))
 }
 
@@ -236,6 +238,7 @@ fun AdminScreen(onBack: () -> Unit, onChanged: () -> Unit = {}) {
                             onRetry = { scope.launch { reload() } }
                         )
                         AdminTab.TRASH -> AdminTrashPane(repo = repo) { message = it }
+                        AdminTab.DUPS -> AdminDupsPane(repo = repo) { message = it }
                         AdminTab.FACES -> AdminFacesPane(repo = repo) { message = it }
                         AdminTab.OTHER -> AdminSettingsPane(repo = repo) { message = it }
                     }
