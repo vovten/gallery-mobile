@@ -764,7 +764,9 @@ private fun PhotosTab(
                                 day = viewModel.memoriesDay,
                                 total = viewModel.memoriesTotal,
                                 years = viewModel.memories,
-                                onOpen = { d, y -> viewModel.openMemoryDay(d, y) }
+                                open = viewModel.memsOpen,
+                                onOpen = { d, y -> viewModel.openMemoryDay(d, y) },
+                                onOpenChange = { viewModel.changeMemsOpen(it) }
                             )
                         }
                     }
@@ -2628,7 +2630,9 @@ private fun MemoryBand(
     day: String,
     total: Int,
     years: List<MemoryYear>,
-    onOpen: (String, Int?) -> Unit
+    open: Boolean,
+    onOpen: (String, Int?) -> Unit,
+    onOpenChange: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     Column(
@@ -2637,9 +2641,18 @@ private fun MemoryBand(
             .clip(RoundedCornerShape(12.dp))
             .background(WebColors.Panel)
             .border(1.dp, WebColors.Line, RoundedCornerShape(12.dp))
-            .padding(10.dp)
+            .padding(horizontal = 10.dp, vertical = if (open) 10.dp else 8.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                // свёрнутая полка — одна строка, тап по ней разворачивает
+                .then(
+                    if (open) Modifier
+                    else Modifier.clickable { onOpenChange(true) }
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Text(
                 t("В этот день · ", "On this day · ") + Lang.dayLabel(day),
                 color = WebColors.Text,
@@ -2649,17 +2662,38 @@ private fun MemoryBand(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
-            Text(
-                t("Все ", "All ") + fmtNum(total),
-                color = WebColors.Muted,
-                fontSize = 12.sp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
-                    .clickable { onOpen(day, null) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-            )
+            if (!open) {
+                Text(
+                    "▸ " + fmtNum(total),
+                    color = WebColors.Muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                )
+            } else {
+                Text(
+                    t("Все ", "All ") + fmtNum(total),
+                    color = WebColors.Muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
+                        .clickable { onOpen(day, null) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+                // крестик: свернуть, но оставить строку — вернуть одним тапом
+                Box(
+                    Modifier
+                        .padding(start = 4.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable { onOpenChange(false) }
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                ) {
+                    Text("✕", color = WebColors.Muted, fontSize = 13.sp)
+                }
+            }
         }
+        // свёрнутая полка на этом заканчивается: только строка заголовка
+        if (!open) return
         Spacer(Modifier.height(8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(years, key = { it.year }) { g ->

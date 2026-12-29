@@ -23,6 +23,7 @@ object Settings {
     private const val KEY_PHONE_BAD_VER = "phone_bad_ver"
     private const val KEY_PHONE_DIRS = "phone_dirs"
     private const val KEY_PHONE_OWNER = "phone_owner"
+    private const val KEY_MEMS_OPEN = "mems_open"
 
     // Умолчаний нет намеренно: чужой сервер в чужом приложении — это либо
     // мёртвый адрес, либо чужие данные. Пока не настроено — говорим об этом.
@@ -77,6 +78,14 @@ object Settings {
 
     fun setThemeMode(context: Context, value: String) {
         prefs(context).edit().putString(KEY_THEME, value).apply()
+    }
+
+    /** Полка «В этот день» развёрнута? По умолчанию да: это подарок, не докука. */
+    fun memsOpen(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_MEMS_OPEN, true)
+
+    fun setMemsOpen(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_MEMS_OPEN, value).apply()
     }
 
     /** "ru" | "en" */

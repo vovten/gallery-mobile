@@ -20,6 +20,11 @@ class GalleryRepository(private val context: Context) {
     /** Есть ли адрес — от этого зависит, показывать ли экран настройки. */
     fun hasAddress(): Boolean = Settings.hasAddress(context)
 
+    /** Свёрнута ли полка «В этот день». Вкус устройства, на сервер не ходим. */
+    fun memsOpen(): Boolean = Settings.memsOpen(context)
+
+    fun setMemsOpen(value: Boolean) = Settings.setMemsOpen(context, value)
+
     /** Логин, если токена ещё нет. Возвращает текст ошибки или null. */
     suspend fun ensureAuth(): String? {
         if (TokenStore.token != null) return null

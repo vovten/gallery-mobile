@@ -126,6 +126,15 @@ class GalleryViewModel : ViewModel() {
     var memoriesTotal by mutableStateOf(0)
         private set
 
+    /** Полка развёрнута: крестик сворачивает её в одну строку, строка — обратно. */
+    var memsOpen by mutableStateOf(true)
+        private set
+
+    fun changeMemsOpen(value: Boolean) {
+        memsOpen = value
+        repo?.setMemsOpen(value)
+    }
+
     /** Виртуальные альбомы (подборки), а не папки: отдельное поле. */
     var vAlbums by mutableStateOf<List<VAlbum>>(emptyList())
         private set
@@ -193,6 +202,7 @@ class GalleryViewModel : ViewModel() {
     fun attach(repository: GalleryRepository) {
         if (repo == null) {
             repo = repository
+            memsOpen = repository.memsOpen()
             // Пока адреса нет, грузить нечего: экран покажет инструкцию.
             // А вот плохой логин/пароль — это уже ошибка входа, её надо
             // показать в ленте, поэтому проверяем только адрес.
