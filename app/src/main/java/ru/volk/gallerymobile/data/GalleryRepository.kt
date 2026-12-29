@@ -14,6 +14,11 @@ class GalleryRepository(private val context: Context) {
 
     private val api get() = ApiFactory.api(context)
 
+    /** Строка в журнал на сервере: диагностика действий в интерфейсе. */
+    suspend fun note(text: String) {
+        CrashLog.note(context, text)
+    }
+
     /** Настроено ли подключение — нужно до любых сетевых вызовов. */
     fun isConfigured(): Boolean = Settings.isConfigured(context)
 

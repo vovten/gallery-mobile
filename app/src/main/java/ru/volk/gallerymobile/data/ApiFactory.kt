@@ -87,6 +87,22 @@ object ApiFactory {
         }
     }
 
+    /** Версия приложения из манифеста: уходит в каждом запросе как X-Client. */
+    @Volatile private var verCached: String? = null
+
+    private fun verName(ctx: Context): String {
+        verCached?.let { return it }
+        val v = try {
+            @Suppress("DEPRECATION")
+            val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+            pi.versionName ?: "?"
+        } catch (e: Exception) {
+            "?"
+        }
+        verCached = v
+        return v
+    }
+
     @Volatile private var cachedBase: String? = null
     @Volatile private var cachedApi: GalleryApi? = null
 
@@ -111,6 +127,16 @@ object ApiFactory {
                 // а файл считался сломанным.
                 .writeTimeout(180, TimeUnit.SECONDS)
                 .addInterceptor(SavingInterceptor)
+                // Версия — в каждом запросе: по журналу сервера сразу видно,
+                // какая сборка стоит на телефоне (жалобы «не работает» без этого
+                // не отличить от старого APK).
+                .addInterceptor { chain ->
+                    chain.proceed(
+                        chain.request().newBuilder()
+                            .header("X-Client", "gallerymobile/" + verName(context.applicationContext))
+                            .build()
+                    )
+                }
                 .addInterceptor { chain ->
                     val req = chain.request()
                     val token = TokenStore.token

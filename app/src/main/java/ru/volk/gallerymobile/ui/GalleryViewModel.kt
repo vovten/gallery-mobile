@@ -235,6 +235,15 @@ class GalleryViewModel : ViewModel() {
      * перезапуска». Часто дёргать незачем, поэтому есть защёлка по времени;
      * возвращение в приложение (onResume) просит без задержки.
      */
+    /**
+     * След действия в журнале сервера. По нему видно, дошёл ли тап до
+     * обработчика: без этого «кнопка не работает» и «тап не дошёл» — одно и то же.
+     */
+    private fun note(text: String) {
+        val r = repo ?: return
+        viewModelScope.launch(Dispatchers.IO) { r.note(text) }
+    }
+
     fun reloadMe(minGapMs: Long = 15_000L) {
         val now = System.currentTimeMillis()
         if (minGapMs > 0 && now - meAt < minGapMs) return
@@ -351,6 +360,7 @@ class GalleryViewModel : ViewModel() {
         reloadMe()
         if (state.loading && !force) {
             // «показать ещё» ждёт текущий ответ: для него важен offset
+            note("refresh → очередь (reset=$reset)")
             pendingReset = reset
             return
         }
@@ -362,6 +372,7 @@ class GalleryViewModel : ViewModel() {
             pendingReset = null
         }
         val gen = ++feedGen
+        note("refresh старт: no=$ignoreSimilar reset=$reset force=$force")
         feedJob = viewModelScope.launch {
             state = state.copy(loading = true, error = null)
             val auth = withContext(Dispatchers.IO) { r.ensureAuth() }
@@ -580,6 +591,7 @@ class GalleryViewModel : ViewModel() {
         // Тап по воронке — всегда выбор по всей библиотеке. «Фото и видео»
         // не меняет kind, и раньше ранний выход оставлял на экране подборку
         // похожих; поэтому режим снимаем и грузим ленту принудительно.
+        note("воронка: «$code» similar=${similarId != null} loading=${state.loading}")
         dropSimilar()
         if (state.kind != code) { state = state.copy(kind = code) }
         reloadFacets()
@@ -699,6 +711,7 @@ class GalleryViewModel : ViewModel() {
     }
 
     fun exitSimilar() {
+        note("показать всё: loading=${state.loading} similar=${similarId != null}")
         similarId = null
         similarName = ""
         refresh(reset = true, force = true)
@@ -896,7 +909,14 @@ class GalleryViewModel : ViewModel() {
 
     /** Домой — самый полный сброс: папка, год, месяц, поиск, сортировка. */
     fun goHome() {
-        if (state.dir.isBlank() && state.year == null && state.month == null &&
+        // «Домой» — это в том числе выход из «похожих». Раньше ранний выход
+        // смотрел только на фильтры: в подборке они пусты, и домик не делал
+        // ничего, хотя на экране были чужие соседи.
+        note("домик: similar=${similarId != null} loading=${state.loading} " +
+            "dir=${state.dir.ifBlank { "-" }} kind=${state.kind.ifBlank { "-" }}")
+        val wasSimilar = dropSimilar()
+        if (!wasSimilar &&
+            state.dir.isBlank() && state.year == null && state.month == null &&
             state.query.isEmpty() && state.sort == "taken_desc" && state.kind.isBlank() &&
             state.album == null
         ) return

@@ -95,6 +95,21 @@ object CrashLog {
         }
     }
 
+    /**
+     * Короткая заметка о действии человека — в тот же журнал на сервере.
+     *
+     * Нужна для жалоб вида «кнопка не работает»: по журналу сервера видно
+     * только запросы, а «тап был, но обработчик не позвали» и «тап не дошёл
+     * до экрана» выглядят одинаково. Одна строка на действие решает спор.
+     */
+    suspend fun note(context: Context, text: String) {
+        try {
+            ApiFactory.api(context).clientLog(ClientLogRequest(text.take(500)))
+        } catch (e: Exception) {
+            // сеть недоступна — не беда, это диагностика, а не данные
+        }
+    }
+
     /** Что показать человеку в настройках: первая строка исключения. */
     fun lastLine(context: Context): String {
         val f = File(context.filesDir, FILE)
