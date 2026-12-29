@@ -16,12 +16,14 @@ import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Folder
 import ru.volk.gallerymobile.data.GalleryRepository
 import ru.volk.gallerymobile.data.LoginResponse
+import ru.volk.gallerymobile.data.MemoryYear
 import ru.volk.gallerymobile.data.MonthEntry
 import ru.volk.gallerymobile.data.Photo
 import ru.volk.gallerymobile.data.PhotoNote
 import ru.volk.gallerymobile.data.ShareResponse
 import ru.volk.gallerymobile.data.YearEntry
 import ru.volk.gallerymobile.data.VAlbum
+import java.util.TimeZone
 
 /** Пункты воронки, которые админ включает поштучно ("all" — старшая галочка).
  *  "hidden" сюда не входит: «всё» скрытые не включает, это отдельная опт-ин галочка. */
@@ -42,6 +44,11 @@ data class UiState(
     val dir: String = "",
     val year: Int? = null,
     val month: Int? = null,
+    /**
+     * «В этот день»: MM-DD. Отдельно от года — это одно и то же число
+     * в разных годах, поэтому у него свой параметр и своя крошка.
+     */
+    val day: String = "",
     /** Виртуальный альбом: null — обычная лента, иначе только его файлы. */
     val album: Long? = null,
     val albumTitle: String = "",
@@ -109,6 +116,14 @@ class GalleryViewModel : ViewModel() {
         private set
 
     var albums by mutableStateOf<List<Album>>(emptyList())
+        private set
+
+    /** Полка «В этот день»: годы с этим числом. Пусто — полки нет. */
+    var memories by mutableStateOf<List<MemoryYear>>(emptyList())
+        private set
+    var memoriesDay by mutableStateOf("")
+        private set
+    var memoriesTotal by mutableStateOf(0)
         private set
 
     /** Виртуальные альбомы (подборки), а не папки: отдельное поле. */
@@ -330,7 +345,11 @@ class GalleryViewModel : ViewModel() {
                 // Полоса годов считается отдельным запросом. После выгрузки
                 // с телефона она оставалась старой: счётчик «найдено» рос,
                 // а в фильтре по датам висели прежние числа.
-                if (reset) reloadFacets()
+                if (reset) {
+                    reloadFacets()
+                    // полка живёт на главной и меняется вместе с днём
+                    loadMemories()
+                }
                 state = state.copy(
                     loading = false,
                     photos = merged,
@@ -405,6 +424,24 @@ class GalleryViewModel : ViewModel() {
     private val scopeParam: String?
         get() = if (state.kind == "all") "all" else null
 
+    /** «В этот день» — только вместе с днём; пояс нужен серверу (он в UTC). */
+    private val dayParam: String?
+        get() = state.day.takeIf { it.isNotBlank() }
+
+    private val tzParam: Int?
+        get() = if (state.day.isNotBlank()) {
+            (TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000)
+        } else null
+
+    /**
+     * Полку показываем только на «чистой» главной: при поиске, папке, годе,
+     * месяце, альбоме или дне она была бы шумом и не отвечала бы фильтру.
+     */
+    val memoriesVisible: Boolean
+        get() = state.dir.isBlank() && state.query.isBlank() && state.album == null &&
+            state.year == null && state.month == null && state.day.isBlank() &&
+            state.kind.isBlank() && memories.isNotEmpty()
+
     private suspend fun loadPage(r: GalleryRepository, offset: Int) =
         if (state.query.isNotEmpty()) {
             r.search(
@@ -434,7 +471,9 @@ class GalleryViewModel : ViewModel() {
                 fav = favParam,
                 hidden = hiddenParam,
                 scope = scopeParam,
-                valbum = state.album
+                valbum = state.album,
+                day = dayParam,
+                tz = tzParam
             )
         }
 
@@ -561,6 +600,46 @@ class GalleryViewModel : ViewModel() {
             year = year, month = month
         )
         reloadFacets()
+        refresh(reset = true)
+    }
+
+    /**
+     * Полка «В этот день»: что снимали в это же число в прошлые годы.
+     * Пояс отдаём явно — сервер живёт в UTC и без него день съезжает.
+     */
+    fun loadMemories() {
+        val r = repo ?: return
+        if (!memoriesVisible && memories.isNotEmpty()) {
+            // условия исчезли — полку не показываем, но снимки не выбрасываем:
+            // вернувшись на главную, человек не должен ждать загрузку заново
+            return
+        }
+        val tz = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000
+        viewModelScope.launch {
+            val m = withContext(Dispatchers.IO) { r.memories(tz) }
+            val years = m?.years ?: emptyList()
+            memories = years
+            memoriesDay = m?.day.orEmpty()
+            memoriesTotal = m?.total ?: 0
+        }
+    }
+
+    /** Тап по карточке года (или «Все»): лента этого дня, можно с годом. */
+    fun openMemoryDay(day: String, year: Int?) {
+        if (day.isBlank()) return
+        state = state.copy(
+            day = day, year = year, month = null,
+            dir = "", album = null, albumTitle = "",
+            query = "", kind = ""
+        )
+        reloadFacets()
+        refresh(reset = true)
+    }
+
+    /** Крошка дня: вернуть обычную ленту. */
+    fun clearDay() {
+        if (state.day.isBlank()) return
+        state = state.copy(day = "", year = null, month = null)
         refresh(reset = true)
     }
 
@@ -962,6 +1041,9 @@ class GalleryViewModel : ViewModel() {
         kindCounts = emptyMap()
         albums = emptyList()
         vAlbums = emptyList()
+        memories = emptyList()
+        memoriesDay = ""
+        memoriesTotal = 0
         authError = null
         state = UiState()
     }

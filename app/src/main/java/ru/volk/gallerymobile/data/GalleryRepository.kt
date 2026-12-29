@@ -172,14 +172,16 @@ class GalleryRepository(private val context: Context) {
         fav: Boolean? = null,
         hidden: Boolean? = null,
         valbum: Long? = null,
-        scope: String? = null
+        scope: String? = null,
+        day: String? = null,
+        tz: Int? = null
     ): PhotoPage? {
         if (ensureAuth() != null) return null
         return try {
             api.photos(
                 limit = limit, offset = offset, sort = sort,
                 dir = dir, year = year, month = month, kind = kind, fav = fav,
-                hidden = hidden, valbum = valbum, scope = scope
+                hidden = hidden, valbum = valbum, scope = scope, day = day, tz = tz
             )
         } catch (e: HttpException) {
             if (e.code() == 401) {
@@ -188,7 +190,7 @@ class GalleryRepository(private val context: Context) {
                     api.photos(
                         limit = limit, offset = offset, sort = sort,
                         dir = dir, year = year, month = month, kind = kind, fav = fav,
-                        hidden = hidden, valbum = valbum, scope = scope
+                        hidden = hidden, valbum = valbum, scope = scope, day = day, tz = tz
                     )
                 } catch (e2: Exception) {
                     null
@@ -219,6 +221,16 @@ class GalleryRepository(private val context: Context) {
                 dir = dir, year = year, month = month, kind = kind, sort = sort,
                 fav = fav, hidden = hidden, valbum = valbum
             )
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Полка «В этот день». Пояс обязателен: сервер живёт в UTC. */
+    suspend fun memories(tz: Int): MemoriesResponse? {
+        if (ensureAuth() != null) return null
+        return try {
+            api.memories(tz)
         } catch (e: Exception) {
             null
         }

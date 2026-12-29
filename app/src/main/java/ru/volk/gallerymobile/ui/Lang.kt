@@ -51,6 +51,16 @@ object Lang {
         "${month(month1)} $day, $year"
     }
 
+    /** «29 декабря» из MM-DD: число и месяц в родительном падеже. */
+    fun dayLabel(mmdd: String): String {
+        val parts = mmdd.split("-")
+        val m = parts.getOrNull(0)?.toIntOrNull() ?: return ""
+        val d = parts.getOrNull(1)?.toIntOrNull() ?: return ""
+        if (m !in 1..12) return ""
+        return if (isRu) "$d ${MONTHS_GEN_RU.getOrElse(m - 1) { m.toString() }}"
+        else "${MONTHS_EN[m - 1]} $d"
+    }
+
     /** «21.12.2026» — одинаково в обеих локалях, но на всякий случай здесь. */
     fun months(): List<String> = if (isRu) MONTHS_RU else MONTHS_EN
 }

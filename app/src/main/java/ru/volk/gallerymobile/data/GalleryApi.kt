@@ -97,8 +97,16 @@ interface GalleryApi {
         /** N — только файлы этого виртуального альбома */
         @Query("valbum") valbum: Long? = null,
         /** "all" — пункт «Всё»: с показом спрятанного (сервер даёт только админу) */
-        @Query("scope") scope: String? = null
+        @Query("scope") scope: String? = null,
+        /** «В этот день»: MM-DD, одно число в разных годах. */
+        @Query("day") day: String? = null,
+        /** Пояс смотрящего в минутах: день на сервере считается в UTC. */
+        @Query("tz") tz: Int? = null
     ): PhotoPage
+
+    /** Полка «В этот день»: что снимали в это же число в прошлые годы. */
+    @GET("api/memories")
+    suspend fun memories(@Query("tz") tz: Int): MemoriesResponse
 
     /**
      * Цифры у пунктов воронки: «Фото и видео» = «Фото» + «Видео» без скрытых.

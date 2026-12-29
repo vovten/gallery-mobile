@@ -115,6 +115,7 @@ import ru.volk.gallerymobile.R
 import ru.volk.gallerymobile.data.Album
 import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Folder
+import ru.volk.gallerymobile.data.MemoryYear
 import ru.volk.gallerymobile.data.MonthEntry
 import ru.volk.gallerymobile.data.Photo
 import ru.volk.gallerymobile.data.CrashLog
@@ -756,6 +757,18 @@ private fun PhotosTab(
                         )
                     }
 
+                    // «В этот день»: полка под шапкой, только на чистой главной
+                    if (viewModel.memoriesVisible) {
+                        item(key = "mems", span = { GridItemSpan(maxLineSpan) }) {
+                            MemoryBand(
+                                day = viewModel.memoriesDay,
+                                total = viewModel.memoriesTotal,
+                                years = viewModel.memories,
+                                onOpen = { d, y -> viewModel.openMemoryDay(d, y) }
+                            )
+                        }
+                    }
+
                     if (state.photos.isEmpty()) {
                         item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                             Text(
@@ -1300,12 +1313,14 @@ private fun FilterHeader(
                 dir = state.dir,
                 year = state.year,
                 month = state.month,
+                day = state.day,
                 albumTitle = state.albumTitle,
                 kind = state.kind,
                 onRoot = { viewModel.setDir("") },
                 onPickDir = { viewModel.setDir(it) },
                 onClearYear = { viewModel.clearYear() },
                 onClearMonth = { viewModel.clearMonth() },
+                onClearDay = { viewModel.clearDay() },
                 onClearAlbum = { viewModel.closeAlbum() }
             )
         }
@@ -1442,12 +1457,14 @@ private fun Crumbs(
     dir: String,
     year: Int?,
     month: Int?,
+    day: String,
     albumTitle: String,
     kind: String,
     onRoot: () -> Unit,
     onPickDir: (String) -> Unit,
     onClearYear: () -> Unit,
     onClearMonth: () -> Unit,
+    onClearDay: () -> Unit,
     onClearAlbum: () -> Unit
 ) {
     // Крошки показывали только последнюю папку: уйдя на два уровня вглубь,
@@ -1488,6 +1505,11 @@ private fun Crumbs(
                     onClearMonth()
                 }
             }
+        }
+        // «В этот день»: своя крошка, потому что это число, а не месяц.
+        if (day.isNotBlank()) {
+            CrumbSep("›")
+            CrumbLink(Lang.dayLabel(day) + " ✕", bold = true) { onClearDay() }
         }
     }
 }
@@ -2591,6 +2613,90 @@ internal fun Chip(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, color = fg, fontSize = 13.sp, maxLines = 1)
+    }
+}
+
+/**
+ * «В этот день»: карточка на год, внутри до шести миниатюр.
+ *
+ * Тап по карточке — лента этого числа в этом году, «Все» — все годы.
+ * Полку рисуем только на главной без фильтров: под папкой или в поиске
+ * она не соответствует тому, что человек видит в сетке.
+ */
+@Composable
+private fun MemoryBand(
+    day: String,
+    total: Int,
+    years: List<MemoryYear>,
+    onOpen: (String, Int?) -> Unit
+) {
+    val context = LocalContext.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(WebColors.Panel)
+            .border(1.dp, WebColors.Line, RoundedCornerShape(12.dp))
+            .padding(10.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                t("В этот день · ", "On this day · ") + Lang.dayLabel(day),
+                color = WebColors.Text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                t("Все ", "All ") + fmtNum(total),
+                color = WebColors.Muted,
+                fontSize = 12.sp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
+                    .clickable { onOpen(day, null) }
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(years, key = { it.year }) { g ->
+                Column(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(WebColors.Panel2)
+                        .clickable { onOpen(day, g.year) }
+                ) {
+                    Row {
+                        g.photos.forEach { p ->
+                            val src = ApiFactory.absolute(context, p.thumb ?: p.full)
+                            Box(Modifier.size(58.dp).background(WebColors.Panel2)) {
+                                if (src != null) {
+                                    AsyncImage(
+                                        model = ImageRequest.Builder(context)
+                                            .data(src).crossfade(true).build(),
+                                        contentDescription = p.displayTitle,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        (if (g.ago == 1) t("год назад", "1 year ago")
+                         else t(g.ago.toString() + " г. назад", g.ago.toString() + " y. ago")) +
+                            " · " + fmtNum(g.count),
+                        color = WebColors.Muted,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                    )
+                }
+            }
+        }
     }
 }
 

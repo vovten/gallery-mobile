@@ -151,6 +151,25 @@ data class KindCounts(
     @SerializedName("counts") val counts: Map<String, Int> = emptyMap()
 )
 
+/**
+ * «В этот день»: один год и до шести снимков этого числа.
+ * Считается на сервере в поясе смотрящего, поэтому day приходит готовым.
+ */
+data class MemoryYear(
+    @SerializedName("year") val year: Int = 0,
+    /** Сколько лет назад: 1 → «год назад», иначе «N г. назад». */
+    @SerializedName("ago") val ago: Int = 0,
+    @SerializedName("count") val count: Int = 0,
+    @SerializedName("photos") val photos: List<Photo> = emptyList()
+)
+
+data class MemoriesResponse(
+    /** MM-DD — то же число, по которому искали. */
+    @SerializedName("day") val day: String = "",
+    @SerializedName("years") val years: List<MemoryYear> = emptyList(),
+    @SerializedName("total") val total: Int = 0
+)
+
 data class PhotoPage(
     @SerializedName("items") val items: List<Photo> = emptyList(),
     @SerializedName("photos") val photos: List<Photo> = emptyList(),
