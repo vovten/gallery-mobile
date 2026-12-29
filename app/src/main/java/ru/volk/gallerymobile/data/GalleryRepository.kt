@@ -171,14 +171,15 @@ class GalleryRepository(private val context: Context) {
         kind: String? = null,
         fav: Boolean? = null,
         hidden: Boolean? = null,
-        valbum: Long? = null
+        valbum: Long? = null,
+        scope: String? = null
     ): PhotoPage? {
         if (ensureAuth() != null) return null
         return try {
             api.photos(
                 limit = limit, offset = offset, sort = sort,
                 dir = dir, year = year, month = month, kind = kind, fav = fav,
-                hidden = hidden, valbum = valbum
+                hidden = hidden, valbum = valbum, scope = scope
             )
         } catch (e: HttpException) {
             if (e.code() == 401) {
@@ -187,7 +188,7 @@ class GalleryRepository(private val context: Context) {
                     api.photos(
                         limit = limit, offset = offset, sort = sort,
                         dir = dir, year = year, month = month, kind = kind, fav = fav,
-                        hidden = hidden, valbum = valbum
+                        hidden = hidden, valbum = valbum, scope = scope
                     )
                 } catch (e2: Exception) {
                     null
@@ -234,10 +235,10 @@ class GalleryRepository(private val context: Context) {
 
     suspend fun timeline(dir: String? = null, q: String? = null, kind: String? = null,
                          fav: Boolean? = null, hidden: Boolean? = null,
-                         valbum: Long? = null): List<YearEntry> {
+                         valbum: Long? = null, scope: String? = null): List<YearEntry> {
         ensureAuth()
         return try {
-            api.timeline(dir, q, kind, fav, hidden, valbum).years
+            api.timeline(dir, q, kind, fav, hidden, valbum, scope).years
         } catch (e: Exception) {
             emptyList()
         }

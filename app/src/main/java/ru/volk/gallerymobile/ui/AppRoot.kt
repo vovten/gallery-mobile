@@ -1558,10 +1558,14 @@ private fun KindMenu(
     var open by remember { mutableStateOf(false) }
     // Тройка «код — подпись — иконка»: те же значки, что в меню веба,
     // чтобы пункт узнавался по картинке, а не только по слову.
+    // Первый пункт у админа — «Фото и видео» (без скрытого), у обычного
+    // пользователя он же и есть «Всё»: скрытое ему не выдаётся по правам.
+    val defLabel = if (isAdmin) t("Фото и видео", "Photos and videos") else t("Всё", "All")
+    val defIcon = if (isAdmin) R.drawable.ic_kind_media else R.drawable.ic_kind_all
     val all = listOf(
-        // «Всё» переименовано: пункт честно называет то, что показывает —
-        // все фото и видео, но без скрытых
-        Triple("", t("Фото и видео", "Photos and videos"), R.drawable.ic_kind_all),
+        Triple("", defLabel, defIcon),
+        // «Всё» с показом спрятанного — только админу
+        Triple("all", t("Всё", "All"), R.drawable.ic_kind_all),
         Triple("photo", t("Фото", "Photos"), R.drawable.ic_kind_photo),
         Triple("video", t("Видео", "Videos"), R.drawable.ic_kind_video),
         // скрытое по умолчанию видит только админ; пункт идёт перед избранным
@@ -1581,7 +1585,11 @@ private fun KindMenu(
     }
     // Обычный пользователь видит только разрешённые пункты. Если сервер старый
     // и ничего не прислал, allowed = ["all"] → разрешено всё.
-    val options = if (isAdmin) all else all.filter { enabled(codeOf(it.first)) }
+    // «Всё» с показом спрятанного — только админу: обычному пользователю
+    // скрытое недоступно, и пункт был бы копией первого
+    val options = if (isAdmin) all else all.filter {
+        it.first != "all" && enabled(codeOf(it.first))
+    }
     Box {
         Icon(
             painterResource(R.drawable.ic_filter),
@@ -1630,7 +1638,7 @@ private fun KindMenu(
                             }
                         )
                         // цифра справа: видно, что «Фото и видео» = «Фото» + «Видео»
-                        val n = counts[codeOf(code)]
+                        val n = counts[if (code.isEmpty()) "visible" else code]
                         if (n != null) {
                             Spacer(Modifier.width(10.dp))
                             Text(

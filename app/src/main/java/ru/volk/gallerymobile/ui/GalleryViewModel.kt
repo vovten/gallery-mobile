@@ -397,6 +397,14 @@ class GalleryViewModel : ViewModel() {
     private val hiddenParam: Boolean?
         get() = if (state.kind == "hidden") true else null
 
+    /**
+     * «Всё» (kind=all) — буквально всё, включая спрятанное руками и моделями;
+     * сервер отдаёт такой режим только админу. Пустой kind — «Фото и видео»:
+     * обычная лента без скрытого.
+     */
+    private val scopeParam: String?
+        get() = if (state.kind == "all") "all" else null
+
     private suspend fun loadPage(r: GalleryRepository, offset: Int) =
         if (state.query.isNotEmpty()) {
             r.search(
@@ -425,6 +433,7 @@ class GalleryViewModel : ViewModel() {
                 kind = kindParam,
                 fav = favParam,
                 hidden = hiddenParam,
+                scope = scopeParam,
                 valbum = state.album
             )
         }
@@ -735,6 +744,7 @@ class GalleryViewModel : ViewModel() {
                     kind = kindParam,
                     fav = favParam,
                     hidden = hiddenParam,
+                    scope = scopeParam,
                     valbum = state.album
                 )
             }
@@ -766,6 +776,7 @@ class GalleryViewModel : ViewModel() {
                         kind = kindParam,
                         fav = favParam,
                         hidden = hiddenParam,
+                        scope = scopeParam,
                         valbum = state.album
                     )
                 }

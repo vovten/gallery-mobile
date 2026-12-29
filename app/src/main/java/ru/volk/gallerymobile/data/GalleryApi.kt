@@ -95,7 +95,9 @@ interface GalleryApi {
         /** true — только скрытые (админский список «спрятанного») */
         @Query("hidden") hidden: Boolean? = null,
         /** N — только файлы этого виртуального альбома */
-        @Query("valbum") valbum: Long? = null
+        @Query("valbum") valbum: Long? = null,
+        /** "all" — пункт «Всё»: с показом спрятанного (сервер даёт только админу) */
+        @Query("scope") scope: String? = null
     ): PhotoPage
 
     /**
@@ -144,7 +146,9 @@ interface GalleryApi {
         @Query("kind") kind: String? = null,
         @Query("fav") fav: Boolean? = null,
         @Query("hidden") hidden: Boolean? = null,
-        @Query("valbum") valbum: Long? = null
+        @Query("valbum") valbum: Long? = null,
+        /** "all" — «Всё»: дерево лет тоже должно считать спрятанное */
+        @Query("scope") scope: String? = null
     ): Timeline
 
     /** Альбомы = папки верхнего уровня. */
