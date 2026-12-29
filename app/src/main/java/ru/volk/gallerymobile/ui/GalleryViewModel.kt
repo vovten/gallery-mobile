@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -204,6 +205,10 @@ class GalleryViewModel : ViewModel() {
     /** Когда последний раз читали /api/me — защёлка против лишних запросов. */
     private var meAt = 0L
     private var pendingReset: Boolean? = null
+    /** Номер поколения запроса ленты: по нему отбрасываем устаревшие ответы. */
+    private var feedGen = 0
+    /** Текущий запрос ленты — его можно бросить, когда человек выбрал другое. */
+    private var feedJob: Job? = null
 
     /** Месяцы выбранного года (пустой список, если год не выбран). */
     val currentMonths: List<MonthEntry>
@@ -336,17 +341,32 @@ class GalleryViewModel : ViewModel() {
      * «похожих» почему-то ещё не снят: раньше при рассинхроне экран оставался
      * с подборкой и помогала только перезагрузка.
      */
-    fun refresh(reset: Boolean = true, ignoreSimilar: Boolean = false) {
+    fun refresh(
+        reset: Boolean = true,
+        ignoreSimilar: Boolean = false,
+        force: Boolean = false
+    ) {
         val r = repo ?: return
         // заодно перечитываем права: админ мог изменить учётку, пока экран открыт
         reloadMe()
-        if (state.loading) {
-            pendingReset = pendingReset ?: reset
+        if (state.loading && !force) {
+            // «показать ещё» ждёт текущий ответ: для него важен offset
+            pendingReset = reset
             return
         }
-        viewModelScope.launch {
+        if (force) {
+            // «Последний тап побеждает»: выбор фильтра не встаёт в очередь к
+            // запросу, который уже не нужен. Раньше тап во время загрузки молча
+            // откладывался, и экран выглядел мёртвым до перезапуска приложения.
+            feedJob?.cancel()
+            pendingReset = null
+        }
+        val gen = ++feedGen
+        feedJob = viewModelScope.launch {
             state = state.copy(loading = true, error = null)
             val auth = withContext(Dispatchers.IO) { r.ensureAuth() }
+            // пока ждали — человек выбрал другое: этот ответ уже не нужен
+            if (gen != feedGen) { return@launch }
             if (auth != null) {
                 authError = auth
                 state = state.copy(loading = false, error = auth)
@@ -355,6 +375,7 @@ class GalleryViewModel : ViewModel() {
             authError = null
             val offset = if (reset) 0 else state.photos.size
             val page = withContext(Dispatchers.IO) { loadPage(r, offset, ignoreSimilar) }
+            if (gen != feedGen) { return@launch }
             if (page == null) {
                 state = state.copy(
                     loading = false,
@@ -423,9 +444,10 @@ class GalleryViewModel : ViewModel() {
                     } else null
                 )
             }
+            if (gen != feedGen) { return@launch }
             pendingReset?.let {
                 pendingReset = null
-                refresh(it)
+                refresh(it, ignoreSimilar = ignoreSimilar)
             }
         }
     }
@@ -550,7 +572,7 @@ class GalleryViewModel : ViewModel() {
         if (q == state.query) return
         state = state.copy(query = q)
         reloadFacets()
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     /** Фильтр по типу: всё / только фото / только видео / избранное. */
@@ -561,7 +583,7 @@ class GalleryViewModel : ViewModel() {
         dropSimilar()
         if (state.kind != code) { state = state.copy(kind = code) }
         reloadFacets()
-        refresh(reset = true, ignoreSimilar = true)
+        refresh(reset = true, ignoreSimilar = true, force = true)
     }
 
     fun setSort(code: String) {
@@ -569,7 +591,7 @@ class GalleryViewModel : ViewModel() {
         // Значит тап — это тоже выход в обычную ленту.
         dropSimilar()
         if (state.sort != code) { state = state.copy(sort = code) }
-        refresh(reset = true, ignoreSimilar = true)
+        refresh(reset = true, ignoreSimilar = true, force = true)
     }
 
     /** Папка: повторный тап по той же снимает фильтр. */
@@ -598,7 +620,7 @@ class GalleryViewModel : ViewModel() {
         // заход в папку всегда выводит из альбома: это два разных разреза ленты
         state = state.copy(dir = path, year = null, month = null, album = null, albumTitle = "")
         reloadFacets()
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     /**
@@ -616,7 +638,7 @@ class GalleryViewModel : ViewModel() {
             query = "", kind = ""
         )
         reloadFacets()
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     /**
@@ -643,7 +665,7 @@ class GalleryViewModel : ViewModel() {
             query = q, kind = ""
         )
         reloadFacets()
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     fun openDateFromViewer(year: Int, month: Int) {
@@ -655,7 +677,7 @@ class GalleryViewModel : ViewModel() {
             year = year, month = month
         )
         reloadFacets()
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     /**
@@ -673,13 +695,13 @@ class GalleryViewModel : ViewModel() {
             album = null, albumTitle = "",
             query = "", kind = ""
         )
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     fun exitSimilar() {
         similarId = null
         similarName = ""
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     /**
@@ -713,7 +735,7 @@ class GalleryViewModel : ViewModel() {
             query = "", kind = ""
         )
         reloadFacets()
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     /** Крошка дня: вернуть обычную ленту. */
@@ -721,7 +743,7 @@ class GalleryViewModel : ViewModel() {
         dropSimilar()
         if (state.day.isBlank()) return
         state = state.copy(day = "", year = null, month = null)
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     /** Подняться на уровень выше. */
@@ -737,28 +759,28 @@ class GalleryViewModel : ViewModel() {
         } else {
             state = state.copy(year = year, month = null)
         }
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     fun clearYear() {
         dropSimilar()
         if (state.year == null) return
         state = state.copy(year = null, month = null)
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     /** Месяц: повторный тап снимает. */
     fun toggleMonth(month: Int) {
         if (state.year == null) return
         state = state.copy(month = if (state.month == month) null else month)
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     fun clearMonth() {
         dropSimilar()
         if (state.month == null) return
         state = state.copy(month = null)
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     // ---------------- виртуальные альбомы (подборки)
@@ -780,7 +802,7 @@ class GalleryViewModel : ViewModel() {
             dir = "", year = null, month = null
         )
         reloadFacets()
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     /** Выйти из альбома — обратно ко всем фото. */
@@ -788,7 +810,7 @@ class GalleryViewModel : ViewModel() {
         if (state.album == null) return
         state = state.copy(album = null, albumTitle = "")
         reloadFacets()
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     /** Создать альбом: (новый альбом, ошибка). Список обновляем при успехе. */
@@ -809,7 +831,7 @@ class GalleryViewModel : ViewModel() {
         if (err == null) {
             loadVAlbums()
             // добавили в альбом, который сейчас открыт, — состав поменялся
-            if (state.album == albumId) refresh(reset = true)
+            if (state.album == albumId) refresh(reset = true, force = true)
         }
         return err
     }
@@ -883,7 +905,7 @@ class GalleryViewModel : ViewModel() {
             sort = "taken_desc", kind = "", album = null, albumTitle = ""
         )
         reloadFacets()
-        refresh(reset = true)
+        refresh(reset = true, force = true)
     }
 
     /** Годы, папки и альбомы для полос фильтров. */
@@ -1149,7 +1171,7 @@ class GalleryViewModel : ViewModel() {
         vAlbums = emptyList()
         state = UiState()
         reloadFacets()
-        refresh(reset = true)
+        refresh(reset = true, force = true)
         loadMe()
         loadVAlbums()
     }
