@@ -202,7 +202,7 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 label = if (busy) {
                     t("Считаю…", "Counting…")
                 } else {
-                    t("Отметить все дубли", "Mark all duplicates")
+                    t("Отметить дубли", "Mark duplicates")
                 },
                 enabled = groups.isNotEmpty() && !busy,
                 onClick = { pickAllGroups() }

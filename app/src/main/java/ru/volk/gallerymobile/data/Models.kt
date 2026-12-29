@@ -49,7 +49,13 @@ data class Photo(
      */
     @SerializedName("place") val place: String? = null,
     @SerializedName("lat") val lat: Double? = null,
-    @SerializedName("lon") val lon: Double? = null
+    @SerializedName("lon") val lon: Double? = null,
+    /**
+     * Можно ли скрыть/удалить именно этот файл. В своём личном каталоге
+     * сервер разрешает и то и другое каждому — каталог создаётся с учёткой.
+     */
+    @SerializedName("can_hide") val canHide: Boolean = false,
+    @SerializedName("can_delete") val canDelete: Boolean = false
 ) {
     val displayTitle: String get() = title ?: name ?: "Без названия"
 

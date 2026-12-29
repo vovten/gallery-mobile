@@ -188,6 +188,10 @@ fun ViewerScreen(
     }
 
     val current = list.getOrNull(pager.currentPage) ?: start
+    // Права складываются: галочка в учётке даёт их на всё, а свой личный
+    // каталог человек убирает сам — сервер это разрешает каждому.
+    val canDeleteNow = canDelete || current.canDelete
+    val canHideNow = canHide || current.canHide
     val pageScope = rememberCoroutineScope()
     val context = LocalContext.current
 
@@ -265,7 +269,7 @@ fun ViewerScreen(
                     // отдельно в углу и не съедают строку у имени файла.
                     .padding(
                         start = 16.dp,
-                        end = if (canDelete || canHide) 88.dp else 16.dp,
+                        end = if (canDeleteNow || canHideNow) 88.dp else 16.dp,
                         top = 10.dp,
                         bottom = 22.dp
                     )
@@ -481,7 +485,7 @@ fun ViewerScreen(
 
             // Кнопки админа — отдельным слоем в правом верхнем углу: строки шапки
             // больше не тратят на них целую линию, и город с каталогом стоят плотно.
-            if (canHide || canDelete) {
+            if (canHideNow || canDeleteNow) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -492,7 +496,7 @@ fun ViewerScreen(
                     // глазик: зачёркнут — файл скрыт от всех, кроме админа.
                     // Право личное: у обычного человека его может и не быть.
                 val hideBusy = remember(current.id) { mutableStateOf(false) }
-                if (canHide) HiddenEyeIcon(
+                if (canHideNow) HiddenEyeIcon(
                     hidden = current.hidden,
                     modifier = Modifier
                         .size(24.dp)
@@ -522,8 +526,8 @@ fun ViewerScreen(
                             })
                         }
                 )
-                if (canHide && canDelete) Spacer(Modifier.width(16.dp))
-                if (canDelete) Icon(
+                if (canHideNow && canDeleteNow) Spacer(Modifier.width(16.dp))
+                if (canDeleteNow) Icon(
                     Icons.Filled.Delete,
                     contentDescription = t("Удалить", "Delete"),
                     tint = Color(0xFFFF6B6B),

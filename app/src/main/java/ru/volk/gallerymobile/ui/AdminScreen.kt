@@ -428,6 +428,10 @@ private fun UserEditor(
     val scope = rememberCoroutineScope()
 
     var name by remember { mutableStateOf(if (isNew) "" else user.username) }
+    // Логин существующей учётки — отдельное поле: меняется только кнопкой
+    // с подтверждением, автопояск здесь недопустим (это вход, а не подпись).
+    var loginText by remember(user.id) { mutableStateOf(if (isNew) "" else user.username) }
+    var loginAsk by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf("") }
     var passVisible by remember { mutableStateOf(false) }
     var isAdmin by remember { mutableStateOf(user.isAdmin) }
@@ -664,6 +668,28 @@ private fun UserEditor(
         }
     }
 
+    /** Смена логина: отдельный жест и подтверждение — по нему человек входит. */
+    fun changeLogin() {
+        if (saving || isNew) return
+        val want = loginText.trim()
+        if (want.isEmpty() || want == user.username) return
+        scope.launch {
+            saving = true
+            val (data, err) = repo.adminUser(
+                AdminUserRequest(action = "update", id = user.id, username = want)
+            )
+            saving = false
+            if (data == null) {
+                error = err
+                loginText = user.username
+            } else {
+                error = null
+                savedText = t("логин изменён", "login changed")
+                onDone(t("Логин изменён", "Login changed"))
+            }
+        }
+    }
+
     fun remove() {
         if (busy) return
         scope.launch {
@@ -708,11 +734,35 @@ private fun UserEditor(
             Spacer(Modifier.height(8.dp))
         } else {
             Text(
-                t("создан ${user.createdText}", "created ${user.createdText}"),
+                t("Создан: ${user.createdText}", "Created: ${user.createdText}"),
                 color = WebColors.Muted,
                 fontSize = 12.sp
             )
             Spacer(Modifier.height(8.dp))
+
+            // Логин правится явно: автосохранение по буквам сломало бы вход.
+            OutlinedTextField(
+                value = loginText,
+                onValueChange = { loginText = it },
+                label = { Text(t("Логин", "Login"), fontSize = 11.sp, color = WebColors.Muted) },
+                singleLine = true,
+                enabled = !busy && !saving,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                modifier = Modifier.fillMaxWidth()
+            )
+            val loginChanged = loginText.trim().isNotEmpty() &&
+                loginText.trim() != user.username
+            TextButton(
+                onClick = { loginAsk = true },
+                enabled = loginChanged && !saving && !busy
+            ) {
+                Text(
+                    t("Изменить логин", "Change login"),
+                    fontSize = 13.sp,
+                    color = if (loginChanged) WebColors.Accent else WebColors.Muted
+                )
+            }
+            Spacer(Modifier.height(4.dp))
         }
 
         // Вкладки: общие настройки учётки и отдельно — родные и близкие.
@@ -1098,6 +1148,39 @@ private fun UserEditor(
                 }) {
                     Text(t("Скопировать", "Copy"))
                 }
+            }
+        )
+    }
+
+    // Подтверждение смены логина: старый перестанет работать сразу.
+    if (loginAsk) {
+        AlertDialog(
+            onDismissRequest = { if (!saving) loginAsk = false },
+            title = { Text(t("Изменить логин?", "Change the login?")) },
+            text = {
+                Text(
+                    t(
+                        "Входить нужно будет по логину «${loginText.trim()}»." +
+                            " Старый «${user.username}» работать перестанет." +
+                            " Пароль и фото остаются на месте.",
+                        "You will sign in as “${loginText.trim()}”." +
+                            " The old “${user.username}” stops working." +
+                            " Password and photos stay."
+                    ),
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { loginAsk = false; changeLogin() },
+                    enabled = !saving
+                ) { Text(t("Изменить", "Change"), color = WebColors.Accent) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { loginText = user.username; loginAsk = false },
+                    enabled = !saving
+                ) { Text(t("Отмена", "Cancel")) }
             }
         )
     }
