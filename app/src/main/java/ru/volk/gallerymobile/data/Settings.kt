@@ -131,6 +131,21 @@ object Settings {
         prefs(context).edit().remove(KEY_TOKEN).remove(KEY_TOKEN_EXP).apply()
     }
 
+    /**
+     * Выйти из учётной записи: забываем пароль и сессию, адрес и логин оставляем.
+     * Их вводить заново незачем, а пароль — это и есть «вход»: без него ни один
+     * запрос не уйдёт. Экран настроек при этом остаётся открытым — другого
+     * места для входа в приложении нет.
+     */
+    fun logout(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_PASS)
+            .remove(KEY_TOKEN)
+            .remove(KEY_TOKEN_EXP)
+            .apply()
+        TokenStore.clear()
+    }
+
     private fun normalize(raw: String): String {
         var v = raw.trim()
         if (v.isEmpty()) return ""

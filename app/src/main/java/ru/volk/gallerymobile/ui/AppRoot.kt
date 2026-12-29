@@ -278,6 +278,13 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 },
                 onDelayChanged = {
                     searchDelay = Settings.searchDelayMs(context)
+                },
+                // Вышли из аккаунта: остаёмся в настройках (вводить пароль
+                // больше негде), а лента под этим человеком гасится.
+                onLogout = {
+                    viewModel.loggedOut()
+                    searchText = ""
+                    viewing = null
                 }
             )
         }

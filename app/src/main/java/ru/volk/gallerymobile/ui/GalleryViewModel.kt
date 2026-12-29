@@ -945,6 +945,27 @@ class GalleryViewModel : ViewModel() {
         reloadFacets()
     }
 
+    /**
+     * Человек вышел из аккаунта: гасим всё, что было загружено под ним, но
+     * никуда не стучимся — пароля ведь уже нет, любой запрос вернул бы 401.
+     */
+    fun loggedOut() {
+        ApiFactory.invalidate()
+        isAdmin = false
+        albumsOnly = false
+        phoneUpload = false
+        canHide = false
+        canDelete = false
+        mustChange = false
+        timeline = emptyList()
+        folders = emptyList()
+        kindCounts = emptyMap()
+        albums = emptyList()
+        vAlbums = emptyList()
+        authError = null
+        state = UiState()
+    }
+
     fun resetAndRefresh() {
         ApiFactory.invalidate()
         // вошли под другим человеком — админские кнопки гасим сразу, не ждём /api/me

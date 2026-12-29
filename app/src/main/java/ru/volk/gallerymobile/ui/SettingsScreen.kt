@@ -70,6 +70,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -116,7 +117,9 @@ fun SettingsScreen(
     onCredsChanged: () -> Unit = {},
     onDelayChanged: () -> Unit = {},
     /** Включили выгрузку — сервер выдал личную папку, ленту надо перечитать. */
-    onUploadEnabled: () -> Unit = {}
+    onUploadEnabled: () -> Unit = {},
+    /** Вышли из аккаунта: чистим ленту и всё, что было загружено под человеком. */
+    onLogout: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val repo = remember { GalleryRepository(context) }
@@ -520,6 +523,38 @@ fun SettingsScreen(
                 steps = 36
             )
 
+            Spacer(Modifier.height(14.dp))
+
+            // ---------- выход из аккаунта
+            // Пароль стирается, адрес и логин остаются. Строка стоит в самом
+            // низу основных настроек: выход — редкое действие, но искать его
+            // в подвале из трёх экранов не должно быть нужно.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable {
+                        Settings.logout(context)
+                        pass = ""
+                        savedPass = ""
+                        // «только что был отказ по этой паре» больше не про что
+                        failAuthSig = null
+                        link = LinkState.Idle
+                        resultSig = null
+                        onLogout()
+                    }
+                    .padding(vertical = 12.dp, horizontal = 12.dp)
+            ) {
+                LogoutIcon(WebColors.Bad)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    t("Выйти", "Log out"),
+                    fontSize = 15.sp,
+                    color = WebColors.Bad
+                )
+            }
+
             Spacer(Modifier.height(8.dp))
             } else {
                 PhoneUploadSection(context, onUploadEnabled)
@@ -527,6 +562,29 @@ fun SettingsScreen(
         }
 
         RefreshSpinner(rememberHeldRefreshing(refreshing))
+    }
+}
+
+/**
+ * Пиктограмма выхода: приоткрытая дверь и стрелка наружу — тот же знак,
+ * что у кнопки «Выйти» в вебе. Рисуем сами: material-icons-extended
+ * в проекте нет, и добавлять зависимость ради одной иконки нельзя
+ * (сборка идёт офлайн).
+ */
+@Composable
+private fun LogoutIcon(tint: Color) {
+    Canvas(Modifier.size(22.dp)) {
+        val w = size.width
+        val h = size.height
+        val sw = w * 0.10f
+        // дверь: три стороны рамки, правая открыта
+        drawLine(tint, Offset(w * 0.12f, h * 0.10f), Offset(w * 0.12f, h * 0.90f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.12f, h * 0.10f), Offset(w * 0.48f, h * 0.10f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.12f, h * 0.90f), Offset(w * 0.48f, h * 0.90f), sw, StrokeCap.Round)
+        // стрелка наружу
+        drawLine(tint, Offset(w * 0.44f, h * 0.50f), Offset(w * 0.90f, h * 0.50f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.70f, h * 0.29f), Offset(w * 0.90f, h * 0.50f), sw, StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.70f, h * 0.71f), Offset(w * 0.90f, h * 0.50f), sw, StrokeCap.Round)
     }
 }
 
