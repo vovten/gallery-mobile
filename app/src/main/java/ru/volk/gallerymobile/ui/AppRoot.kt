@@ -1573,7 +1573,9 @@ private fun rootCrumbText(kind: String): String = when (kind) {
     "video" -> t("Видео", "Videos")
     "hidden" -> t("Скрытые", "Hidden")
     "fav" -> t("Избранное", "Favorites")
-    else -> t("Фото и видео", "Photos and videos")
+    // Корень называется «Галерея», а не «Фото и видео»: это имя всего
+    // собрания, а не перечисление типов. Воронка зовёт этот же пункт так же.
+    else -> t("Галерея", "Gallery")
 }
 
 @Composable
@@ -1620,7 +1622,10 @@ private fun KindMenu(
     // чтобы пункт узнавался по картинке, а не только по слову.
     // Первый пункт у админа — «Фото и видео» (без скрытого), у обычного
     // пользователя он же и есть «Всё»: скрытое ему не выдаётся по правам.
-    val defLabel = if (isAdmin) t("Фото и видео", "Photos and videos") else t("Всё", "All")
+    // Один и тот же пункт у всех зовётся «Галерея»: у админа это «всё, кроме
+    // спрятанного», у обычного человека — всё, что ему видно. Разные слова
+    // для одного состояния только путали.
+    val defLabel = t("Галерея", "Gallery")
     val defIcon = if (isAdmin) R.drawable.ic_kind_media else R.drawable.ic_kind_all
     val all = listOf(
         Triple("", defLabel, defIcon),
