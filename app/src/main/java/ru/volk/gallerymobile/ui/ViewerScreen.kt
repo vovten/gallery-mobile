@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
@@ -1508,6 +1509,35 @@ internal fun HiddenEyeIcon(
  * material-icons-extended ради одной иконки в сборку не тянем, поэтому рисуем сами.
  * Счётчик — только если заметки уже есть: пустой значок ничего не сообщает.
  */
+/**
+ * Треугольник со скруглёнными углами: у заливки `cornerPathEffect` не работает
+ * (он только для обводки), поэтому углы срезаем сами квадратичными кривыми.
+ */
+private fun roundedTrianglePath(a: Offset, b: Offset, c: Offset, r: Float): Path {
+    fun cut(p: Offset, q: Offset, s: Offset): Pair<Offset, Offset> {
+        val v1 = q - p
+        val v2 = s - p
+        val l1 = if (v1.getDistance() > 0f) v1.getDistance() else 1f
+        val l2 = if (v2.getDistance() > 0f) v2.getDistance() else 1f
+        val t1 = (r / l1).coerceAtMost(0.45f)
+        val t2 = (r / l2).coerceAtMost(0.45f)
+        return Pair(p + v1 * t1, p + v2 * t2)
+    }
+    val ab = cut(a, b, c)
+    val ba = cut(b, a, c)
+    val ca = cut(c, a, b)
+    return Path().apply {
+        moveTo(ab.first.x, ab.first.y)
+        lineTo(ba.first.x, ba.first.y)
+        quadraticBezierTo(b.x, b.y, ba.second.x, ba.second.y)
+        lineTo(ca.first.x, ca.first.y)
+        quadraticBezierTo(c.x, c.y, ca.second.x, ca.second.y)
+        lineTo(ab.second.x, ab.second.y)
+        quadraticBezierTo(a.x, a.y, ab.first.x, ab.first.y)
+        close()
+    }
+}
+
 @Composable
 private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
     Box(modifier) {
@@ -1521,34 +1551,45 @@ private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
             drawRoundRect(
                 color = Color.White,
                 topLeft = Offset(sw / 2, sw / 2),
-                size = Size(w - sw, h - sw * 3.0f),
+                size = Size(w - sw, h - sw * 2.6f),
                 cornerRadius = CornerRadius(r, r),
                 style = Stroke(width = sw)
             )
-            // хвостик короче и мягче прежнего — только намёк на облачко
-            drawLine(
-                color = Color.White,
-                start = Offset(w * 0.34f, h - sw * 2.2f),
-                end = Offset(w * 0.30f, h - sw * 0.7f),
-                strokeWidth = sw,
-                cap = StrokeCap.Round
+            // хвостик — залитый клин со скруглёнными углами. Линия давала
+            // обрубленный стык с нижней границей облачка, поэтому углы
+            // скругляем сами, кривыми (у заливки pathEffect не работает).
+            val tail = roundedTrianglePath(
+                Offset(w * 0.27f, h - sw * 2.2f),
+                Offset(w * 0.52f, h - sw * 2.2f),
+                Offset(w * 0.235f, h - sw * 0.45f),
+                w * 0.11f
             )
+            drawPath(tail, color = Color.White)
         }
         if (count > 0) {
+            // Кружок рисует фон, а не обрезка: `clip(CircleShape)` резал цифры
+            // по краям, и «99+» выглядел обкусанным. Высота фиксированная,
+            // ширина тянется под число — для двух-трёх знаков выходит пилюля.
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 6.dp, y = (-6).dp)
-                    .size(13.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF8FB6FF)),
+                    .offset(x = 7.dp, y = (-7).dp)
+                    .height(14.dp)
+                    .widthIn(min = 14.dp)
+                    .background(
+                        Color(0xFF8FB6FF),
+                        shape = RoundedCornerShape(percent = 50)
+                    )
+                    .padding(horizontal = 3.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     if (count > 99) "99+" else count.toString(),
                     color = Color(0xFF0B0D12),
                     fontSize = 8.sp,
-                    fontWeight = FontWeight.Bold
+                    lineHeight = 8.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1
                 )
             }
         }
