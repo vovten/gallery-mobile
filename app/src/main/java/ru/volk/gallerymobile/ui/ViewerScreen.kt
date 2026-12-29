@@ -925,7 +925,9 @@ fun ViewerScreen(
                 NoteIcon(
                     count = noteCounts[current.id] ?: 0,
                     modifier = Modifier
-                        .size(24.dp)
+                        // чуть меньше сердца и стрелки и без «хвостатой» иконки:
+                        // облачко скруглённое, тонкое, чтобы не спорить с ними
+                        .size(21.dp)
                         .pointerInput(current.id) {
                             detectTapGestures(onTap = {
                                 noteError = null
@@ -1512,19 +1514,22 @@ private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val sw = w * 0.085f
+            // тонкая линия и сильное скругление: облачко читается и в 21 dp,
+            // и не выглядит тяжелее соседних значков
+            val sw = w * 0.075f
+            val r = w * 0.34f
             drawRoundRect(
                 color = Color.White,
                 topLeft = Offset(sw / 2, sw / 2),
-                size = Size(w - sw, h - sw * 3.2f),
-                cornerRadius = CornerRadius(w * 0.24f, w * 0.24f),
+                size = Size(w - sw, h - sw * 3.0f),
+                cornerRadius = CornerRadius(r, r),
                 style = Stroke(width = sw)
             )
-            // хвостик вниз-влево: без него это просто прямоугольник
+            // хвостик короче и мягче прежнего — только намёк на облачко
             drawLine(
                 color = Color.White,
-                start = Offset(w * 0.32f, h - sw * 2.6f),
-                end = Offset(w * 0.26f, h - sw * 0.6f),
+                start = Offset(w * 0.34f, h - sw * 2.2f),
+                end = Offset(w * 0.30f, h - sw * 0.7f),
                 strokeWidth = sw,
                 cap = StrokeCap.Round
             )
@@ -1533,8 +1538,8 @@ private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = 7.dp, y = (-7).dp)
-                    .size(15.dp)
+                    .offset(x = 6.dp, y = (-6).dp)
+                    .size(13.dp)
                     .clip(CircleShape)
                     .background(Color(0xFF8FB6FF)),
                 contentAlignment = Alignment.Center
@@ -1542,7 +1547,7 @@ private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
                 Text(
                     if (count > 99) "99+" else count.toString(),
                     color = Color(0xFF0B0D12),
-                    fontSize = 9.sp,
+                    fontSize = 8.sp,
                     fontWeight = FontWeight.Bold
                 )
             }

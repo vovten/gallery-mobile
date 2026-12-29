@@ -135,6 +135,17 @@ class GalleryViewModel : ViewModel() {
     var albumsOnly by mutableStateOf(false)
         private set
 
+    /** Выгрузка с телефона включена — значит, своя папка на диске есть. */
+    var phoneUpload by mutableStateOf(false)
+        private set
+
+    /**
+     * Показывать ли папки. «Только альбомы» без выгрузки — папок нет вовсе.
+     * С выгрузкой у человека появляется его собственный каталог, его надо видеть.
+     */
+    val showFolders: Boolean
+        get() = !albumsOnly || phoneUpload
+
     /**
      * Какие пункты воронки показывать обычному пользователю. Админ видит все
      * и может выключать их галочками; список хранится на сервере глобально.
@@ -192,6 +203,7 @@ class GalleryViewModel : ViewModel() {
             // Права на медиа сервер отдаёт готовыми: админ всегда true,
             // обычному человеку — по галочке в карточке учётки.
             albumsOnly = info.user?.albumsOnly == true && info.user?.isAdmin != true
+            phoneUpload = info.user?.phoneUpload == true
             canHide = info.user?.isAdmin == true || info.canHide
             canDelete = info.user?.isAdmin == true || info.canDelete
             info.funnelKinds?.takeIf { it.isNotEmpty() }?.let { funnelKinds = it }
@@ -887,6 +899,7 @@ class GalleryViewModel : ViewModel() {
         // вошли под другим человеком — админские кнопки гасим сразу, не ждём /api/me
         isAdmin = false
         albumsOnly = false
+        phoneUpload = false
         canHide = false
         canDelete = false
         timeline = emptyList()

@@ -311,7 +311,7 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 },
                 onVideoFix = { id -> viewModel.requestVideoFix(id) },
                 // «только альбомы»: строка «📁 каталог» вела бы в пустую ленту
-                showFolder = !viewModel.albumsOnly,
+                showFolder = viewModel.showFolders,
                 onOpenPlace = { place ->
                     // «покажи всё оттуда» — уходим из просмотра в ленту с поиском по городу
                     viewModel.openPlaceFromViewer(place)
@@ -608,7 +608,7 @@ private fun PhotosTab(
                 )
                 // «только альбомы»: папок на диске у человека нет, панель была бы
                 // пустой — кнопку не показываем вовсе
-                if (!viewModel.albumsOnly) {
+                if (viewModel.showFolders) {
                     Spacer(Modifier.width(14.dp))
                     FoldersToggle(
                         open = foldersOpen,
@@ -1264,7 +1264,7 @@ private fun FilterHeader(
         // окно папок — тоже часть прокручиваемого блока, уезжает вместе с датами.
         // Подборки переехали в своё окно 🖼: в общем на них оставалось три строки,
         // а альбомы — это то, что правят руками чаще всего.
-        if (foldersOpen && !viewModel.albumsOnly) {
+        if (foldersOpen && viewModel.showFolders) {
             FolderPanel(
                 dir = state.dir,
                 folders = viewModel.folders,

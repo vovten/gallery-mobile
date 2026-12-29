@@ -334,7 +334,12 @@ data class UserInfo(
      * «Только альбомы»: у человека нет доступа к папкам на диске — лента
      * строится исключительно по альбомам, которые ему открыли.
      */
-    @SerializedName("albums_only") val albumsOnly: Boolean = false
+    @SerializedName("albums_only") val albumsOnly: Boolean = false,
+    /**
+     * Выгрузка с телефона включена: у человека есть своя папка на диске,
+     * поэтому папки ему показываем даже при «только альбомы».
+     */
+    @SerializedName("phone_upload") val phoneUpload: Boolean = false
 )
 
 /** Смена своего пароля: старый (временный) и новый. */
