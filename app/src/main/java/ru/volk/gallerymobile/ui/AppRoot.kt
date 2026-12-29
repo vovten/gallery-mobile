@@ -327,6 +327,12 @@ fun AppRoot(viewModel: GalleryViewModel) {
                     viewing = null
                     tab = Tab.PHOTOS
                 },
+                onSimilar = { p ->
+                    // «похожие» — уходим из просмотра в ленту соседей
+                    viewModel.openSimilar(p)
+                    viewing = null
+                    tab = Tab.PHOTOS
+                },
                 onOpenDate = { year, month ->
                     // «покажи этот день» — лента переезжает на год и месяц файла
                     viewModel.openDateFromViewer(year, month)
@@ -1318,12 +1324,14 @@ private fun FilterHeader(
                 day = state.day,
                 albumTitle = state.albumTitle,
                 kind = state.kind,
+                similarName = viewModel.similarName,
                 onRoot = { viewModel.setDir("") },
                 onPickDir = { viewModel.setDir(it) },
                 onClearYear = { viewModel.clearYear() },
                 onClearMonth = { viewModel.clearMonth() },
                 onClearDay = { viewModel.clearDay() },
-                onClearAlbum = { viewModel.closeAlbum() }
+                onClearAlbum = { viewModel.closeAlbum() },
+                onClearSimilar = { viewModel.exitSimilar() }
             )
         }
 
@@ -1462,12 +1470,14 @@ private fun Crumbs(
     day: String,
     albumTitle: String,
     kind: String,
+    similarName: String,
     onRoot: () -> Unit,
     onPickDir: (String) -> Unit,
     onClearYear: () -> Unit,
     onClearMonth: () -> Unit,
     onClearDay: () -> Unit,
-    onClearAlbum: () -> Unit
+    onClearAlbum: () -> Unit,
+    onClearSimilar: () -> Unit
 ) {
     // Крошки показывали только последнюю папку: уйдя на два уровня вглубь,
     // человек не видел, откуда пришёл. Теперь вся цепочка от корня диска,
@@ -1507,6 +1517,14 @@ private fun Crumbs(
                     onClearMonth()
                 }
             }
+        }
+        // «Похожие на …»: режим, а не фильтр — крестик возвращает всю ленту
+        if (similarName.isNotBlank()) {
+            CrumbSep("›")
+            CrumbLink(
+                t("Похожие на «", "Similar to «") + similarName + "» ✕",
+                bold = true
+            ) { onClearSimilar() }
         }
         // «В этот день»: своя крошка, потому что это число, а не месяц.
         if (day.isNotBlank()) {

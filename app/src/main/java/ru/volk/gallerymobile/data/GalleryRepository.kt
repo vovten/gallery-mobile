@@ -206,6 +206,22 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /** Похожие на фото. Тот же контракт, что у ленты: та же модель ответа. */
+    suspend fun similar(id: Long, limit: Int = 60, offset: Int = 0): PhotoPage? {
+        if (ensureAuth() != null) return null
+        return try {
+            api.similar(id = id, limit = limit, offset = offset)
+        } catch (e: HttpException) {
+            if (e.code() == 401) {
+                dropAuth()
+                try { api.similar(id = id, limit = limit, offset = offset) }
+                catch (e2: Exception) { null }
+            } else null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     suspend fun search(
         query: String,
         limit: Int = 60,

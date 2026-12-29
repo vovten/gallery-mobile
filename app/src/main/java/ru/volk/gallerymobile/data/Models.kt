@@ -170,6 +170,12 @@ data class MemoriesResponse(
     @SerializedName("total") val total: Int = 0
 )
 
+/** Исходный кадр подборки «похожие»: нужен для подписи, даже если пришли по ссылке. */
+data class PhotoSource(
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("name") val name: String = ""
+)
+
 data class PhotoPage(
     @SerializedName("items") val items: List<Photo> = emptyList(),
     @SerializedName("photos") val photos: List<Photo> = emptyList(),
@@ -178,6 +184,8 @@ data class PhotoPage(
     @SerializedName("offset") val offset: Int = 0,
     @SerializedName("mode") val mode: String? = null,
     @SerializedName("truncated") val truncated: Boolean = false,
+    /** Для /api/similar: на что искали похожих. */
+    @SerializedName("source") val source: PhotoSource? = null,
     /** Как сервер понял запрос: имя человека, остаток описания и пр. */
     @SerializedName("person") val person: String? = null,
     @SerializedName("person_kind") val personKind: String? = null,

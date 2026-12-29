@@ -126,6 +126,16 @@ class GalleryViewModel : ViewModel() {
     var memoriesTotal by mutableStateOf(0)
         private set
 
+    /**
+     * «Похожие на это фото»: id исходного кадра и подпись для крошки.
+     * Режим, а не фильтр: соседи считаются по всей библиотеке, поэтому любой
+     * другой фильтр его выключает (см. [loadPage] и обработчики фильтров).
+     */
+    var similarId by mutableStateOf<Long?>(null)
+        private set
+    var similarName by mutableStateOf("")
+        private set
+
     /** Полка развёрнута: крестик сворачивает её в одну строку, строка — обратно. */
     var memsOpen by mutableStateOf(true)
         private set
@@ -383,7 +393,9 @@ class GalleryViewModel : ViewModel() {
                     birthMissed = page.birthMissed,
                     personMany = page.clusters.size,
                     narrowMissed = page.narrowMissed.orEmpty(),
-                    error = if (merged.isEmpty() && state.query.isNotEmpty()) {
+                    error = if (merged.isEmpty() && similarId != null) {
+                        t("Похожего не нашлось", "Nothing similar found")
+                    } else if (merged.isEmpty() && state.query.isNotEmpty()) {
                         val where = when {
                             state.month != null -> t(
                                 " за ${MONTH_NAMES.getOrElse(state.month!! - 1) { "" }} ${state.year}",
@@ -450,10 +462,12 @@ class GalleryViewModel : ViewModel() {
     val memoriesVisible: Boolean
         get() = state.dir.isBlank() && state.query.isBlank() && state.album == null &&
             state.year == null && state.month == null && state.day.isBlank() &&
-            state.kind.isBlank() && memories.isNotEmpty()
+            state.kind.isBlank() && similarId == null && memories.isNotEmpty()
 
     private suspend fun loadPage(r: GalleryRepository, offset: Int) =
-        if (state.query.isNotEmpty()) {
+        if (similarId != null) {
+            r.similar(id = similarId!!, limit = PAGE, offset = offset)
+        } else if (state.query.isNotEmpty()) {
             r.search(
                 query = state.query,
                 limit = PAGE,
@@ -509,7 +523,19 @@ class GalleryViewModel : ViewModel() {
      * Фильтр по дате НЕ сбрасываем: запрос ищется внутри выбранного года/месяца,
      * а полоса лет пересчитывается под сам запрос (`/api/timeline?q=`).
      */
+    /**
+     * Любой фильтр выключает «похожие»: соседи считаются по всей библиотеке,
+     * и включённая папка с годом только делали бы вид, что фильтруют.
+     */
+    private fun dropSimilar() {
+        if (similarId != null) {
+            similarId = null
+            similarName = ""
+        }
+    }
+
     fun setQuery(text: String) {
+        dropSimilar()
         val q = text.trim()
         if (q == state.query) return
         state = state.copy(query = q)
@@ -519,6 +545,7 @@ class GalleryViewModel : ViewModel() {
 
     /** Фильтр по типу: всё / только фото / только видео / избранное. */
     fun setKind(code: String) {
+        dropSimilar()
         if (state.kind == code) return
         state = state.copy(kind = code)
         reloadFacets()
@@ -526,6 +553,7 @@ class GalleryViewModel : ViewModel() {
     }
 
     fun setSort(code: String) {
+        dropSimilar()
         if (state.sort == code) return
         state = state.copy(sort = code)
         refresh(reset = true)
@@ -549,6 +577,7 @@ class GalleryViewModel : ViewModel() {
     }
 
     fun setDir(path: String) {
+        dropSimilar()
         // без изменений фильтра — не дёргаем сервер
         if (state.dir == path && state.year == null && state.month == null &&
             state.album == null
@@ -567,6 +596,7 @@ class GalleryViewModel : ViewModel() {
      * в папке нет ни одного ролика, а воронка осталась на «Видео».
      */
     fun openFolderFromViewer(path: String) {
+        dropSimilar()
         state = state.copy(
             dir = path, year = null, month = null,
             album = null, albumTitle = "",
@@ -591,6 +621,7 @@ class GalleryViewModel : ViewModel() {
      * поиск пойдёт «внутри» случайного месяца и вернёт пустоту.
      */
     fun openPlaceFromViewer(place: String) {
+        dropSimilar()
         val q = place.trim()
         if (q.isEmpty()) return
         state = state.copy(
@@ -603,6 +634,7 @@ class GalleryViewModel : ViewModel() {
     }
 
     fun openDateFromViewer(year: Int, month: Int) {
+        dropSimilar()
         if (month !in 1..12) return
         state = state.copy(
             dir = "", album = null, albumTitle = "",
@@ -610,6 +642,30 @@ class GalleryViewModel : ViewModel() {
             year = year, month = month
         )
         reloadFacets()
+        refresh(reset = true)
+    }
+
+    /**
+     * Из просмотра: показать похожие кадры.
+     *
+     * Фильтры сбрасываем — соседи считаются по всей библиотеке. Оставленный
+     * год или папка молча вырезали бы половину и человек решил бы, что
+     * похожего нет.
+     */
+    fun openSimilar(p: Photo) {
+        similarId = p.id
+        similarName = p.displayTitle.ifBlank { t("фото", "photo") }
+        state = state.copy(
+            dir = "", year = null, month = null, day = "",
+            album = null, albumTitle = "",
+            query = "", kind = ""
+        )
+        refresh(reset = true)
+    }
+
+    fun exitSimilar() {
+        similarId = null
+        similarName = ""
         refresh(reset = true)
     }
 
@@ -636,6 +692,7 @@ class GalleryViewModel : ViewModel() {
 
     /** Тап по карточке года (или «Все»): лента этого дня, можно с годом. */
     fun openMemoryDay(day: String, year: Int?) {
+        dropSimilar()
         if (day.isBlank()) return
         state = state.copy(
             day = day, year = year, month = null,
@@ -648,6 +705,7 @@ class GalleryViewModel : ViewModel() {
 
     /** Крошка дня: вернуть обычную ленту. */
     fun clearDay() {
+        dropSimilar()
         if (state.day.isBlank()) return
         state = state.copy(day = "", year = null, month = null)
         refresh(reset = true)
@@ -670,6 +728,7 @@ class GalleryViewModel : ViewModel() {
     }
 
     fun clearYear() {
+        dropSimilar()
         if (state.year == null) return
         state = state.copy(year = null, month = null)
         refresh(reset = true)
@@ -683,6 +742,7 @@ class GalleryViewModel : ViewModel() {
     }
 
     fun clearMonth() {
+        dropSimilar()
         if (state.month == null) return
         state = state.copy(month = null)
         refresh(reset = true)
@@ -700,6 +760,7 @@ class GalleryViewModel : ViewModel() {
 
     /** Открыть альбом: это фильтр ленты, а не отдельный экран. */
     fun openAlbum(album: VAlbum) {
+        dropSimilar()
         state = state.copy(
             album = album.id,
             albumTitle = album.displayName,
@@ -1054,6 +1115,8 @@ class GalleryViewModel : ViewModel() {
         memories = emptyList()
         memoriesDay = ""
         memoriesTotal = 0
+        similarId = null
+        similarName = ""
         authError = null
         state = UiState()
     }

@@ -120,6 +120,14 @@ interface GalleryApi {
         @Query("valbum") valbum: Long? = null
     ): KindCounts
 
+    /** Похожие на фото: сервер считает косинус к вектору этого кадра. */
+    @GET("api/similar")
+    suspend fun similar(
+        @Query("id") id: Long,
+        @Query("limit") limit: Int = 60,
+        @Query("offset") offset: Int = 0
+    ): PhotoPage
+
     @GET("api/photos/{id}")
     suspend fun photo(@Path("id") id: Long): Photo
 

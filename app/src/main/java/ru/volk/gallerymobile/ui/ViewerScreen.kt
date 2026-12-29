@@ -124,6 +124,8 @@ fun ViewerScreen(
     onDeleted: (Photo) -> Unit = {},
     /** Сердечко: переключить избранное. Возвращает новое состояние или null. */
     onToggleFav: suspend (Photo) -> Boolean? = { null },
+    /** «Похожие»: подборка соседей этого кадра, считается по смыслу. */
+    onSimilar: (Photo) -> Unit = {},
     /** Заметки к файлу: сервер отдаёт полный список (общий на семью). */
     onNotes: suspend (Photo) -> List<PhotoNote> = { emptyList() },
     /**
@@ -931,6 +933,14 @@ fun ViewerScreen(
                         }
                 )
                 Spacer(Modifier.width(22.dp))
+                SimilarIcon(
+                    modifier = Modifier
+                        .size(23.dp)
+                        .pointerInput(current.id) {
+                            detectTapGestures(onTap = { onSimilar(current) })
+                        }
+                )
+                Spacer(Modifier.width(22.dp))
                 NoteIcon(
                     count = noteCounts[current.id] ?: 0,
                     modifier = Modifier
@@ -1598,6 +1608,35 @@ internal fun HiddenEyeIcon(
  * material-icons-extended ради одной иконки в сборку не тянем, поэтому рисуем сами.
  * Счётчик — только если заметки уже есть: пустой значок ничего не сообщает.
  */
+/**
+ * «Похожие»: две рамки одна за другой. Полную вторую рамку не рисуем —
+ * на 23 dp две замкнутые рамки читаются как значок «копировать».
+ */
+@Composable
+private fun SimilarIcon(modifier: Modifier = Modifier, tint: Color = Color.White) {
+    Canvas(modifier) {
+        val w = size.width
+        val stroke = Stroke(
+            width = w * 0.085f,
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round
+        )
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(w * 0.34f, w * 0.34f),
+            size = Size(w * 0.56f, w * 0.56f),
+            cornerRadius = CornerRadius(w * 0.14f),
+            style = stroke
+        )
+        val back = Path()
+        back.moveTo(w * 0.52f, w * 0.10f)
+        back.lineTo(w * 0.24f, w * 0.10f)
+        back.quadraticBezierTo(w * 0.10f, w * 0.10f, w * 0.10f, w * 0.24f)
+        back.lineTo(w * 0.10f, w * 0.52f)
+        drawPath(back, tint, style = stroke)
+    }
+}
+
 @Composable
 private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
     Box(modifier) {
