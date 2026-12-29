@@ -162,6 +162,8 @@ class GalleryViewModel : ViewModel() {
         private set
 
     private var repo: GalleryRepository? = null
+    /** Когда последний раз читали /api/me — защёлка против лишних запросов. */
+    private var meAt = 0L
     private var pendingReset: Boolean? = null
 
     /** Месяцы выбранного года (пустой список, если год не выбран). */
@@ -182,8 +184,22 @@ class GalleryViewModel : ViewModel() {
         }
     }
 
+    /**
+     * Перечитать свои права. Нужно потому, что админ правит учётку на лету:
+     * включил выгрузку — у человека должна появиться папка, а не «после
+     * перезапуска». Часто дёргать незачем, поэтому есть защёлка по времени;
+     * возвращение в приложение (onResume) просит без задержки.
+     */
+    fun reloadMe(minGapMs: Long = 15_000L) {
+        val now = System.currentTimeMillis()
+        if (minGapMs > 0 && now - meAt < minGapMs) return
+        meAt = now
+        loadMe()
+    }
+
     /** Узнать, админ ли вошедший: сервер отвечает этим в /api/me. */
     fun loadMe() {
+        meAt = System.currentTimeMillis()
         val r = repo ?: return
         viewModelScope.launch {
             // Неудачный запрос ≠ «не админ». Блокировка IP (429), флап сети или
@@ -198,6 +214,10 @@ class GalleryViewModel : ViewModel() {
                 attempt++
             }
             if (info == null) return@launch // спросить не удалось: оставляем как было
+            // папки были скрыты, а теперь их видно (админ включил выгрузку или
+            // снял «только альбомы») — список каталогов надо перечитать,
+            // иначе панель откроется пустой до ручного обновления
+            val foldersWere = showFolders
             info.user?.isAdmin?.let { isAdmin = it }
             info.user?.mustChange?.let { mustChange = it }
             // Права на медиа сервер отдаёт готовыми: админ всегда true,
@@ -207,6 +227,7 @@ class GalleryViewModel : ViewModel() {
             canHide = info.user?.isAdmin == true || info.canHide
             canDelete = info.user?.isAdmin == true || info.canDelete
             info.funnelKinds?.takeIf { it.isNotEmpty() }?.let { funnelKinds = it }
+            if (!foldersWere && showFolders) reloadFacets()
         }
     }
 
@@ -271,6 +292,8 @@ class GalleryViewModel : ViewModel() {
 
     fun refresh(reset: Boolean = true) {
         val r = repo ?: return
+        // заодно перечитываем права: админ мог изменить учётку, пока экран открыт
+        reloadMe()
         if (state.loading) {
             pendingReset = pendingReset ?: reset
             return

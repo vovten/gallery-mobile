@@ -21,6 +21,19 @@ import ru.volk.gallerymobile.ui.WebColors
 
 class MainActivity : ComponentActivity() {
 
+    /**
+     * Модель держим в поле: при возврате в приложение надо перечитать права.
+     * Админ правит учётку на лету (включил выгрузку — должна появиться папка),
+     * а Compose-состояние само об этом не узнает.
+     */
+    private var vm: GalleryViewModel? = null
+
+    override fun onResume() {
+        super.onResume()
+        // без защёлки: человек именно вернулся в приложение, это редкое событие
+        vm?.reloadMe(0L)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -49,7 +62,10 @@ class MainActivity : ComponentActivity() {
             }
 
             GalleryMobileTheme {
-                val vm = remember { GalleryViewModel() }
+                val model = remember { GalleryViewModel() }
+                // запоминаем для onResume: там права перечитываются заново
+                SideEffect { vm = model }
+                val vm = model
                 val repo = remember { GalleryRepository(context) }
 
                 LaunchedEffect(Unit) { vm.attach(repo) }
