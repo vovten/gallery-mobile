@@ -394,8 +394,9 @@ fun ViewerScreen(
                         null
                     }
                 }
+                // Длительность сюда не кладём: у ролика она и так видна
+                // внизу, на полосе прокрутки («0:07 / 0:32»).
                 val meta = buildList {
-                    current.durationText?.let { add(it) }
                     current.pixels?.let { add(it) }
                     current.sizeText?.let { add(it) }
                 }
@@ -1122,6 +1123,10 @@ private fun VideoPage(
     // счётчик «попробовать снова»: сервер мог успеть сделать совместимую копию
     var retry by remember(photo.id) { mutableStateOf(0) }
     var scrubFrac by remember(photo.id) { mutableStateOf(0f) }
+    // двойной тап по краю — перемотка на 10 с, как в YouTube: показываем,
+    // сколько отмотали, и гасим подсказку через мгновение
+    var seekHint by remember(photo.id) { mutableStateOf("") }
+    var seekSide by remember(photo.id) { mutableStateOf(0) } // -1 назад, +1 вперёд
 
     // плеер создаём только для активной страницы: соседние кадры не должны
     // тянуть с NAS целые ролики, пока пользователь просто листает
@@ -1206,6 +1211,14 @@ private fun VideoPage(
         positionMs = exoPlayer?.currentPosition ?: positionMs
     }
 
+    // подсказку гасим сами: держать её до следующего жеста — визуальный шум
+    LaunchedEffect(seekHint) {
+        if (seekHint.isNotEmpty()) {
+            delay(800)
+            seekHint = ""
+        }
+    }
+
     val threshold = with(LocalDensity.current) { 56.dp.toPx() }
     var dragAcc by remember(photo.id) { mutableStateOf(0f) }
 
@@ -1264,6 +1277,25 @@ private fun VideoPage(
                                 p.play()
                             }
                         },
+                        // Двойной тап по половине экрана: левая — назад, правая —
+                        // вперёд, по 10 с. Как в YouTube; обычный тап по-прежнему
+                        // пуск/пауза, но срабатывает с задержкой двойного тапа.
+                        onDoubleTap = { off ->
+                            val p = latestPlayer.value ?: return@detectTapGestures
+                            val back = off.x < size.width / 2f
+                            val step = 10_000L
+                            val target = (p.currentPosition + if (back) -step else step)
+                                .coerceAtLeast(0L)
+                            val dur = p.duration
+                            val t = if (dur > 0) target.coerceAtMost(dur) else target
+                            p.seekTo(t)
+                            // позу ставим сами: seekTo асинхронный, а полоса
+                            // должна прыгнуть сразу, вместе с подсказкой
+                            positionMs = t
+                            started = true
+                            seekSide = if (back) -1 else 1
+                            seekHint = (if (back) "−10 с" else "+10 с")
+                        },
                         onLongPress = { onTap() }
                     )
                 }
@@ -1281,6 +1313,38 @@ private fun VideoPage(
                     )
                 }
         )
+
+        // подсказка перемотки: кружок у края, к которому отматываем
+        if (seekHint.isNotEmpty()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp),
+                contentAlignment = if (seekSide < 0) Alignment.CenterStart
+                else Alignment.CenterEnd
+            ) {
+                Box(
+                    Modifier
+                        .size(84.dp)
+                        .background(Color.Black.copy(alpha = 0.45f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            if (seekSide < 0) "«" else "»",
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 18.sp
+                        )
+                        Text(
+                            seekHint,
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
 
         // большая кнопка «пуск», пока не играет
         if (src != null && !playing && !failed) {
@@ -1561,11 +1625,13 @@ private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
             // хвостик — залитый клин со скруглёнными углами. Линия давала
             // обрубленный стык с нижней границей облачка, поэтому углы
             // скругляем сами, кривыми (у заливки pathEffect не работает).
+            // Радиус у вершины маленький: крупное скругление на конце тонкого
+            // клина читалось отдельной точкой, а не продолжением хвостика.
             val tail = roundedTrianglePath(
-                Offset(w * 0.30f, bubbleBottom - sw * 0.2f),
-                Offset(w * 0.64f, bubbleBottom - sw * 0.2f),
-                Offset(w * 0.25f, h - sw * 0.35f),
-                w * 0.10f
+                Offset(w * 0.29f, bubbleBottom - sw * 0.15f),
+                Offset(w * 0.67f, bubbleBottom - sw * 0.15f),
+                Offset(w * 0.20f, h - sw * 0.15f),
+                w * 0.075f
             )
             drawPath(tail, color = Color.White)
         }

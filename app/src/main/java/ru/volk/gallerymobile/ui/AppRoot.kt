@@ -1602,7 +1602,10 @@ private fun KindMenu(
                             contentDescription = null,
                             tint = when {
                                 code == current -> WebColors.Accent
-                                isAdmin && !on -> WebColors.Muted.copy(alpha = 0.55f)
+                                // «Скрытые» — не «выключенный» пункт, а отдельная
+                                // галочка: серым его показывать не надо
+                                isAdmin && !on && code != "hidden" ->
+                                    WebColors.Muted.copy(alpha = 0.55f)
                                 else -> WebColors.Muted
                             },
                             modifier = Modifier.size(16.dp)
@@ -1614,7 +1617,9 @@ private fun KindMenu(
                             fontSize = 14.sp,
                             color = when {
                                 code == current -> WebColors.Accent
-                                isAdmin && !on -> WebColors.Muted
+                                // у админа «Скрытые» всегда обычного цвета: это
+                                // не то же самое, что пункт, запрещённый настройкой
+                                isAdmin && !on && code != "hidden" -> WebColors.Muted
                                 else -> WebColors.Text
                             }
                         )
