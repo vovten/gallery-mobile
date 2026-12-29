@@ -557,7 +557,13 @@ private fun PhotosTab(
     )
 
     // сменили фильтр/поиск/сортировку — возвращаемся к началу ленты
-    LaunchedEffect(state.dir, state.year, state.month, state.query, state.sort, state.kind, state.album) {
+    // similarId в ключах: вход в «похожие» из просмотра не меняет ни один фильтр,
+    // и лента оставалась прокрученной там, где человек её оставил — новые соседи
+    // начинались с середины, будто ничего не открылось.
+    LaunchedEffect(
+        state.dir, state.year, state.month, state.day, state.query,
+        state.sort, state.kind, state.album, viewModel.similarId
+    ) {
         gridState.scrollToItem(0)
         // другой набор файлов — прежнее выделение к нему не относится
         selecting = false
@@ -1336,7 +1342,10 @@ private fun FilterHeader(
                 albumTitle = state.albumTitle,
                 kind = state.kind,
                 similarName = viewModel.similarName,
-                onRoot = { viewModel.setDir("") },
+                // корневая крошка называет воронку и означает «всё сначала»:
+                // раньше она сбрасывала только папку, и в «похожих» тап по
+                // тексту «Фото и видео» не делал ничего вообще
+                onRoot = { viewModel.goHome() },
                 onPickDir = { viewModel.setDir(it) },
                 onClearYear = { viewModel.clearYear() },
                 onClearMonth = { viewModel.clearMonth() },
