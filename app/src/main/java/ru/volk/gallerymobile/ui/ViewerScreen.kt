@@ -1123,10 +1123,13 @@ private fun VideoPage(
     // счётчик «попробовать снова»: сервер мог успеть сделать совместимую копию
     var retry by remember(photo.id) { mutableStateOf(0) }
     var scrubFrac by remember(photo.id) { mutableStateOf(0f) }
-    // двойной тап по краю — перемотка на 10 с, как в YouTube: показываем,
-    // сколько отмотали, и гасим подсказку через мгновение
-    var seekHint by remember(photo.id) { mutableStateOf("") }
+    // двойной тап по краю — перемотка, как в YouTube. Показываем только
+    // шевроны у края (без цифр и без плашки): это подсказка «куда», а не «сколько».
     var seekSide by remember(photo.id) { mutableStateOf(0) } // -1 назад, +1 вперёд
+    var seekFlash by remember(photo.id) { mutableStateOf(0) }
+    // частые нажатия подряд ускоряют шаг: 10, 15, 20… — как в YouTube
+    var seekChain by remember(photo.id) { mutableStateOf(0) }
+    var seekChainAt by remember(photo.id) { mutableStateOf(0L) }
 
     // плеер создаём только для активной страницы: соседние кадры не должны
     // тянуть с NAS целые ролики, пока пользователь просто листает
@@ -1211,11 +1214,11 @@ private fun VideoPage(
         positionMs = exoPlayer?.currentPosition ?: positionMs
     }
 
-    // подсказку гасим сами: держать её до следующего жеста — визуальный шум
-    LaunchedEffect(seekHint) {
-        if (seekHint.isNotEmpty()) {
-            delay(800)
-            seekHint = ""
+    // шевроны гасим сами: держать их до следующего жеста — визуальный шум
+    LaunchedEffect(seekFlash) {
+        if (seekFlash > 0) {
+            delay(700)
+            seekSide = 0
         }
     }
 
@@ -1283,7 +1286,12 @@ private fun VideoPage(
                         onDoubleTap = { off ->
                             val p = latestPlayer.value ?: return@detectTapGestures
                             val back = off.x < size.width / 2f
-                            val step = 10_000L
+                            // Каждое следующее нажатие в течение 1,5 с прибавляет
+                            // 5 с к шагу: 10, 15, 20… Отпустил — снова с десяти.
+                            val now = System.currentTimeMillis()
+                            seekChain = if (now - seekChainAt < 1500L) seekChain + 1 else 0
+                            seekChainAt = now
+                            val step = (10L + 5L * seekChain) * 1000L
                             val target = (p.currentPosition + if (back) -step else step)
                                 .coerceAtLeast(0L)
                             val dur = p.duration
@@ -1294,7 +1302,7 @@ private fun VideoPage(
                             positionMs = t
                             started = true
                             seekSide = if (back) -1 else 1
-                            seekHint = (if (back) "−10 с" else "+10 с")
+                            seekFlash++
                         },
                         onLongPress = { onTap() }
                     )
@@ -1314,32 +1322,40 @@ private fun VideoPage(
                 }
         )
 
-        // подсказка перемотки: кружок у края, к которому отматываем
-        if (seekHint.isNotEmpty()) {
+        // подсказка перемотки: только два шеврона у края, размером с кнопку
+        // «пуск», без плашки — она перекрывала кадр
+        if (seekSide != 0) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 24.dp),
+                    .padding(horizontal = 28.dp),
                 contentAlignment = if (seekSide < 0) Alignment.CenterStart
                 else Alignment.CenterEnd
             ) {
-                Box(
-                    Modifier
-                        .size(84.dp)
-                        .background(Color.Black.copy(alpha = 0.45f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            if (seekSide < 0) "«" else "»",
-                            color = Color.White.copy(alpha = 0.9f),
-                            fontSize = 18.sp
+                val chevron = Color.White.copy(alpha = 0.85f)
+                Canvas(Modifier.size(64.dp)) {
+                    val w = size.width
+                    val h = size.height
+                    val sw = w * 0.10f
+                    // два шеврона: тот же контур, сдвинутый вправо
+                    for (i in 0..1) {
+                        val dx = w * 0.16f * i
+                        val x0 = if (seekSide < 0) w * 0.62f + dx - w * 0.22f
+                        else w * 0.14f + dx
+                        val tipX = if (seekSide < 0) x0 - w * 0.20f else x0 + w * 0.20f
+                        drawLine(
+                            chevron,
+                            Offset(x0, h * 0.24f),
+                            Offset(tipX, h * 0.50f),
+                            strokeWidth = sw,
+                            cap = StrokeCap.Round
                         )
-                        Text(
-                            seekHint,
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                        drawLine(
+                            chevron,
+                            Offset(tipX, h * 0.50f),
+                            Offset(x0, h * 0.76f),
+                            strokeWidth = sw,
+                            cap = StrokeCap.Round
                         )
                     }
                 }
