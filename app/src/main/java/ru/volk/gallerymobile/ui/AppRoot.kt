@@ -300,6 +300,8 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 canEditDate = viewModel.isAdmin,
                 onDelete = { p -> viewModel.delete(p) },
                 onToggleFav = { p -> viewModel.toggleFavorite(p) },
+                onNotes = { p -> viewModel.photoNotes(p) },
+                onSaveNote = { p, text, note, del -> viewModel.saveNote(p, text, note, del) },
                 onToggleHidden = { p -> viewModel.toggleHidden(p) },
                 onSetDate = { p, date, reset -> viewModel.editDate(p, date, reset) },
                 onOpenFolder = { path ->

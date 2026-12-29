@@ -8,7 +8,10 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -29,6 +32,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -59,6 +64,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
@@ -88,6 +95,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Photo
+import ru.volk.gallerymobile.data.PhotoNote
 
 /**
  * Полноэкранный просмотр: свайп пальцем влево/вправо переключает фото (HorizontalPager),
@@ -114,6 +122,14 @@ fun ViewerScreen(
     onDeleted: (Photo) -> Unit = {},
     /** Сердечко: переключить избранное. Возвращает новое состояние или null. */
     onToggleFav: suspend (Photo) -> Boolean? = { null },
+    /** Заметки к файлу: сервер отдаёт полный список (общий на семью). */
+    onNotes: suspend (Photo) -> List<PhotoNote> = { emptyList() },
+    /**
+     * Записать заметку: text — новая или правка своей, note — чья правим,
+     * delete — удалить. Возвращает новый список или null, если не вышло.
+     */
+    onSaveNote: suspend (Photo, String?, Long?, Boolean) -> List<PhotoNote>? =
+        { _, _, _, _ -> null },
     /** Глазик: скрыть файл от всех или вернуть. null — успех, иначе текст ошибки. */
     onToggleHidden: suspend (Photo) -> String? = { null },
     /** Тап по строке каталога: показать этот каталог в ленте (главный экран). */
@@ -143,6 +159,15 @@ fun ViewerScreen(
     var deleteBusy by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
 
+    // заметки: карточка поверх кадра, список тянем при открытии
+    var noteTarget by remember { mutableStateOf<Photo?>(null) }
+    var notes by remember { mutableStateOf(listOf<PhotoNote>()) }
+    var noteText by remember { mutableStateOf("") }
+    var noteBusy by remember { mutableStateOf(false) }
+    var noteError by remember { mutableStateOf<String?>(null) }
+    // счётчик на кнопке: сколько заметок у текущего файла (null — ещё не знаем)
+    var noteCounts by remember { mutableStateOf(mapOf<Long, Int>()) }
+
     // правка даты: диалог с полем «ГГГГ-ММ-ДД ЧЧ:ММ» (только админ)
     var dateTarget by remember { mutableStateOf<Photo?>(null) }
     var dateText by remember { mutableStateOf("") }
@@ -159,6 +184,15 @@ fun ViewerScreen(
     val current = list.getOrNull(pager.currentPage) ?: start
     val pageScope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    // Счётчик заметок подтягиваем на каждый показанный кадр: он мелкий, но без
+    // него кнопка не отличима от «здесь ничего нет». Ошибку сети молча считаем нулём.
+    LaunchedEffect(current.id) {
+        if (!noteCounts.containsKey(current.id)) {
+            val list = onNotes(current)
+            noteCounts = noteCounts + (current.id to list.size)
+        }
+    }
 
     // идёт видео → экран «чистый»: только полоска прокрутки, ни подписей, ни шапки.
     // Как в ютубе: тап по картинке ставит паузу — и всё возвращается.
@@ -711,6 +745,120 @@ fun ViewerScreen(
             )
         }
 
+        // ---------- заметки к файлу: список, поле ввода, удаление своей
+        val notePhoto = noteTarget
+        if (notePhoto != null) {
+            AlertDialog(
+                onDismissRequest = { if (!noteBusy) { noteTarget = null; noteError = null } },
+                containerColor = Color(0xFF1C1C1E),
+                title = {
+                    Text(t("Заметки", "Notes"), color = Color.White, fontSize = 18.sp)
+                },
+                text = {
+                    Column(
+                        Modifier
+                            .heightIn(max = 420.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        if (notes.isEmpty()) {
+                            Text(
+                                t(
+                                    "Пока пусто. Напишите первую заметку.",
+                                    "Nothing yet. Write the first note."
+                                ),
+                                color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp
+                            )
+                        }
+                        notes.forEach { n ->
+                            Row(verticalAlignment = Alignment.Top) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        n.author + " · " + noteWhen(n.created),
+                                        color = Color.White.copy(alpha = 0.55f),
+                                        fontSize = 11.sp
+                                    )
+                                    Text(n.text, color = Color.White, fontSize = 14.sp)
+                                }
+                                // удалить: свою — всегда, чужую — только админ (решает сервер)
+                                if (n.canDelete && !noteBusy) {
+                                    Text(
+                                        "✕",
+                                        color = Color.White.copy(alpha = 0.55f),
+                                        fontSize = 14.sp,
+                                        modifier = Modifier
+                                            .padding(start = 10.dp, top = 2.dp, bottom = 6.dp)
+                                            .pointerInput(n.id) {
+                                                detectTapGestures(onTap = {
+                                                    noteBusy = true
+                                                    scope.launch {
+                                                        val got = onSaveNote(
+                                                            notePhoto, null, n.id, true
+                                                        )
+                                                        noteBusy = false
+                                                        if (got == null) {
+                                                            noteError = t(
+                                                                "Не удалилось",
+                                                                "Delete failed"
+                                                            )
+                                                        } else {
+                                                            notes = got
+                                                            noteCounts = noteCounts +
+                                                                (notePhoto.id to got.size)
+                                                        }
+                                                    }
+                                                })
+                                            }
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(10.dp))
+                        }
+                        OutlinedTextField(
+                            value = noteText,
+                            onValueChange = { noteText = it.take(2000) },
+                            placeholder = {
+                                Text(
+                                    t("Написать заметку…", "Write a note…"),
+                                    fontSize = 13.sp
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 5
+                        )
+                        if (noteError != null) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(noteError!!, color = Color(0xFFFF6B6B), fontSize = 12.sp)
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !noteBusy && noteText.isNotBlank(),
+                        onClick = {
+                            noteBusy = true
+                            noteError = null
+                            scope.launch {
+                                val got = onSaveNote(notePhoto, noteText.trim(), null, false)
+                                noteBusy = false
+                                if (got == null) {
+                                    noteError = t("Не сохранилось", "Save failed")
+                                } else {
+                                    notes = got
+                                    noteText = ""
+                                    noteCounts = noteCounts + (notePhoto.id to got.size)
+                                }
+                            }
+                        }
+                    ) { Text(t("Добавить", "Add"), color = Color(0xFF8FB6FF)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { noteTarget = null; noteError = null }) {
+                        Text(t("Закрыть", "Close"), color = Color.White.copy(alpha = 0.8f))
+                    }
+                }
+            )
+        }
+
         // ---------- кнопки управления снизу: до них достаёт большой палец.
         // Порядок правой группы: корзина, сердечко, поделиться. Корзину специально
         // отодвигаем от пары «сердечко + поделиться»: промахнуться по ней нельзя,
@@ -767,6 +915,27 @@ fun ViewerScreen(
                                 scope.launch {
                                     onToggleFav(current)
                                     favBusy.value = false
+                                }
+                            })
+                        }
+                )
+                Spacer(Modifier.width(22.dp))
+                NoteIcon(
+                    count = noteCounts[current.id] ?: 0,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .pointerInput(current.id) {
+                            detectTapGestures(onTap = {
+                                noteError = null
+                                noteText = ""
+                                notes = emptyList()
+                                noteTarget = current
+                                scope.launch {
+                                    val got = onNotes(current)
+                                    if (noteTarget?.id == current.id) {
+                                        notes = got
+                                        noteCounts = noteCounts + (current.id to got.size)
+                                    }
                                 }
                             })
                         }
@@ -1328,6 +1497,63 @@ internal fun HiddenEyeIcon(
             drawCircle(Color.White, radius = w * 0.12f, center = Offset(w * 0.5f, h * 0.5f))
         }
     }
+}
+
+/**
+ * Иконка заметок: облачко с хвостиком, как значок сообщения.
+ * material-icons-extended ради одной иконки в сборку не тянем, поэтому рисуем сами.
+ * Счётчик — только если заметки уже есть: пустой значок ничего не сообщает.
+ */
+@Composable
+private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
+    Box(modifier) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val sw = w * 0.085f
+            drawRoundRect(
+                color = Color.White,
+                topLeft = Offset(sw / 2, sw / 2),
+                size = Size(w - sw, h - sw * 3.2f),
+                cornerRadius = CornerRadius(w * 0.24f, w * 0.24f),
+                style = Stroke(width = sw)
+            )
+            // хвостик вниз-влево: без него это просто прямоугольник
+            drawLine(
+                color = Color.White,
+                start = Offset(w * 0.32f, h - sw * 2.6f),
+                end = Offset(w * 0.26f, h - sw * 0.6f),
+                strokeWidth = sw,
+                cap = StrokeCap.Round
+            )
+        }
+        if (count > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 7.dp, y = (-7).dp)
+                    .size(15.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF8FB6FF)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    if (count > 99) "99+" else count.toString(),
+                    color = Color(0xFF0B0D12),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+/** Время заметки: коротко, по часам телефона — «29.12 14:05». */
+private fun noteWhen(ts: Double): String {
+    if (ts <= 0.0) return ""
+    val f = java.text.SimpleDateFormat("dd.MM.yy HH:mm", java.util.Locale.getDefault())
+    f.timeZone = java.util.TimeZone.getDefault()
+    return f.format(java.util.Date((ts * 1000).toLong()))
 }
 
 /**

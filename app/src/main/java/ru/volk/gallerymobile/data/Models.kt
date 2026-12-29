@@ -394,6 +394,39 @@ data class DeleteRequest(
     @SerializedName("id") val id: Long
 )
 
+/**
+ * Заметка к фото или видео.
+ *
+ * mine — моя, могу править; can_delete — можно удалить (своя или я админ).
+ * author — имя автора, его показывает сервер: логин в интерфейсе ничего не значит.
+ */
+data class PhotoNote(
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("text") val text: String = "",
+    @SerializedName("created") val created: Double = 0.0,
+    @SerializedName("updated") val updated: Double? = null,
+    @SerializedName("user_id") val userId: Long = 0,
+    @SerializedName("author") val author: String = "",
+    @SerializedName("mine") val mine: Boolean = false,
+    @SerializedName("can_delete") val canDelete: Boolean = false
+)
+
+/** Ответ по заметкам: полный список этого фото. */
+data class NotesResponse(
+    @SerializedName("id") val id: Long = 0,
+    @SerializedName("notes") val notes: List<PhotoNote> = emptyList(),
+    @SerializedName("max") val max: Int = 2000,
+    @SerializedName("error") val error: String? = null
+)
+
+/** Новая заметка или правка/удаление существующей. */
+data class NoteRequest(
+    @SerializedName("id") val id: Long,
+    @SerializedName("text") val text: String? = null,
+    @SerializedName("note") val note: Long? = null,
+    @SerializedName("delete") val delete: Boolean? = null
+)
+
 /** Избранное: {"id": N, "on": true|false}. */
 data class FavoriteRequest(
     @SerializedName("id") val id: Long,

@@ -243,6 +243,28 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /** Заметки этого фото: пустой список, если сервер не ответил. */
+    suspend fun notes(id: Long): List<PhotoNote> {
+        if (ensureAuth() != null) return emptyList()
+        return try {
+            api.notes(id).notes
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    /** Создать заметку, поправить свою или удалить. Новая заметка — text без note. */
+    suspend fun saveNote(id: Long, text: String?, note: Long? = null,
+                         delete: Boolean = false): NotesResponse? {
+        if (ensureAuth() != null) return null
+        return try {
+            api.saveNote(NoteRequest(id = id, text = text, note = note,
+                delete = if (delete) true else null))
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /** Сердечко: добавить/убрать файл из личного избранного. */
     suspend fun setFavorite(id: Long, on: Boolean): FavoriteResponse? {
         if (ensureAuth() != null) return null

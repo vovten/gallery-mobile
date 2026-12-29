@@ -262,6 +262,13 @@ interface GalleryApi {
     @POST("api/favorite")
     suspend fun favorite(@Body body: FavoriteRequest): FavoriteResponse
 
+    /** Заметки к фото или видео: чтение по id и сохранение (создать/правка/удалить). */
+    @GET("api/notes")
+    suspend fun notes(@Query("id") id: Long): NotesResponse
+
+    @POST("api/notes")
+    suspend fun saveNote(@Body body: NoteRequest): NotesResponse
+
     /**
      * Попросить сервер перекодировать ролик в совместимый вид. Нужно для файлов,
      * которые телефон не тянет (4K на 50 Мбит/с и подобное): сам он такой

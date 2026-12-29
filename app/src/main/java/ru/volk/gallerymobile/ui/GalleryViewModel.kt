@@ -18,6 +18,7 @@ import ru.volk.gallerymobile.data.GalleryRepository
 import ru.volk.gallerymobile.data.LoginResponse
 import ru.volk.gallerymobile.data.MonthEntry
 import ru.volk.gallerymobile.data.Photo
+import ru.volk.gallerymobile.data.PhotoNote
 import ru.volk.gallerymobile.data.ShareResponse
 import ru.volk.gallerymobile.data.YearEntry
 import ru.volk.gallerymobile.data.VAlbum
@@ -741,6 +742,21 @@ class GalleryViewModel : ViewModel() {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { r.ensureVideoFix(id) }
         }
+    }
+
+    /** Заметки этого фото. Пусто — когда сервер недоступен: пустой список не врёт. */
+    suspend fun photoNotes(photo: Photo): List<PhotoNote> {
+        val r = repo ?: return emptyList()
+        return withContext(Dispatchers.IO) { r.notes(photo.id) }
+    }
+
+    /** Создать, поправить или удалить заметку. null — сервер не принял. */
+    suspend fun saveNote(photo: Photo, text: String?, note: Long?,
+                         delete: Boolean): List<PhotoNote>? {
+        val r = repo ?: return null
+        val res = withContext(Dispatchers.IO) { r.saveNote(photo.id, text, note, delete) }
+        if (res == null || res.error != null) return null
+        return res.notes
     }
 
     suspend fun toggleFavorite(photo: Photo): Boolean? {
