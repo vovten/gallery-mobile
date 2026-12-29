@@ -769,17 +769,6 @@ private fun PhotosTab(
                         )
                     }
 
-                    // Режим «похожие»: полоса над сеткой. Крестик в крошках есть,
-                    // но его ещё надо найти — а выйти хочется одним очевидным тапом.
-                    if (viewModel.similarName.isNotBlank()) {
-                        item(key = "simbar", span = { GridItemSpan(maxLineSpan) }) {
-                            SimilarBar(
-                                name = viewModel.similarName,
-                                onAll = { viewModel.exitSimilar() }
-                            )
-                        }
-                    }
-
                     // «В этот день»: полка под шапкой, только на чистой главной
                     if (viewModel.memoriesVisible) {
                         item(key = "mems", span = { GridItemSpan(maxLineSpan) }) {
@@ -1728,31 +1717,6 @@ private fun KindMenu(
                     }
                 )
             }
-        }
-    }
-}
-
-/** Полоса режима «похожие»: имя исходного кадра и выход в обычную ленту. */
-@Composable
-private fun SimilarBar(name: String, onAll: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(WebColors.Panel2, RoundedCornerShape(9.dp))
-            .padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
-    ) {
-        Text(
-            t("Похожие на «$name»", "Similar to \u201C$name\u201D"),
-            fontSize = 12.5.sp,
-            color = WebColors.Muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
-        )
-        Spacer(Modifier.width(6.dp))
-        TextButton(onClick = onAll, contentPadding = PaddingValues(horizontal = 8.dp)) {
-            Text(t("Показать все", "Show all"), fontSize = 12.5.sp, color = WebColors.Accent)
         }
     }
 }
