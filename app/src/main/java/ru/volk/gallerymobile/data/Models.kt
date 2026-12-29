@@ -909,3 +909,47 @@ data class UploadDoneReply(
     @SerializedName("photo_id") val photoId: Long = 0,
     @SerializedName("used") val used: Long = 0
 )
+
+/* ------------------------------- гостевая ссылка на альбом -------------------
+   Ссылка живёт только строкой в базе: удалили строку — ссылка мертва.
+   Токен и есть ключ, пароля от галереи у гостя нет. */
+data class AlbumLink(
+    @SerializedName("token") val token: String = "",
+    @SerializedName("album_id") val albumId: Long = 0,
+    @SerializedName("album") val album: String? = null,
+    @SerializedName("url") val url: String = "",
+    @SerializedName("created") val created: Double = 0.0,
+    /** null — бессрочная. */
+    @SerializedName("expires") val expires: Double? = null,
+    @SerializedName("upload") val upload: Boolean = false,
+    /** Стоит ли на ссылке пароль (сам пароль сервер не отдаёт). */
+    @SerializedName("password") val password: Boolean = false,
+    @SerializedName("views") val views: Int = 0,
+    @SerializedName("uploads") val uploads: Int = 0
+)
+
+data class AlbumLinkList(
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("items") val items: List<AlbumLink> = emptyList(),
+    @SerializedName("links") val links: List<AlbumLink> = emptyList()
+) {
+    val list: List<AlbumLink> get() = if (items.isNotEmpty()) items else links
+}
+
+/** Создать ссылку. days = 0 — бессрочно. */
+data class AlbumLinkRequest(
+    @SerializedName("album_id") val albumId: Long,
+    @SerializedName("days") val days: Int = 7,
+    @SerializedName("password") val password: String? = null,
+    @SerializedName("upload") val upload: Boolean = true
+)
+
+data class AlbumLinkCreateResponse(
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("token") val token: String? = null,
+    @SerializedName("url") val url: String? = null,
+    @SerializedName("expires") val expires: Double? = null,
+    @SerializedName("error") val error: String? = null
+)
+
+data class TokenRequest(@SerializedName("token") val token: String)

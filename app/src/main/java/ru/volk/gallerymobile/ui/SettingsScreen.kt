@@ -65,6 +65,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
@@ -350,6 +352,20 @@ fun SettingsScreen(
         }
     )
 
+    val logoutLabel = t("Выйти", "Log out")
+    // Выход вынесен из низа экрана в шапку: там его видно сразу, а в подвале
+    // он жил за тремя блоками и находился только прокруткой.
+    fun doLogout() {
+        Settings.logout(context)
+        pass = ""
+        savedPass = ""
+        // «только что был отказ по этой паре» больше не про что
+        failAuthSig = null
+        link = LinkState.Idle
+        resultSig = null
+        onLogout()
+    }
+
     Box(
         Modifier
             .fillMaxSize()
@@ -382,6 +398,20 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Spacer(Modifier.weight(1f))
+                // Выход — только пиктограммой: слово «Выйти» в шапке читается
+                // как заголовок и спорит с названием экрана. Дверь со стрелкой
+                // узнаётся и без подписи; для чтения с экрана подпись в семантике.
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { doLogout() }
+                        .semantics { contentDescription = logoutLabel },
+                    contentAlignment = Alignment.Center
+                ) {
+                    LogoutIcon(WebColors.Bad)
+                }
+                Spacer(Modifier.width(8.dp))
                 // Коротко и в углу: при разговоре видно сборку, а место на экране
                 // не тратится на отдельную строку внизу.
                 Text(
@@ -522,38 +552,6 @@ fun SettingsScreen(
                 valueRange = 300f..4000f,
                 steps = 36
             )
-
-            Spacer(Modifier.height(14.dp))
-
-            // ---------- выход из аккаунта
-            // Пароль стирается, адрес и логин остаются. Строка стоит в самом
-            // низу основных настроек: выход — редкое действие, но искать его
-            // в подвале из трёх экранов не должно быть нужно.
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable {
-                        Settings.logout(context)
-                        pass = ""
-                        savedPass = ""
-                        // «только что был отказ по этой паре» больше не про что
-                        failAuthSig = null
-                        link = LinkState.Idle
-                        resultSig = null
-                        onLogout()
-                    }
-                    .padding(vertical = 12.dp, horizontal = 12.dp)
-            ) {
-                LogoutIcon(WebColors.Bad)
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    t("Выйти", "Log out"),
-                    fontSize = 15.sp,
-                    color = WebColors.Bad
-                )
-            }
 
             Spacer(Modifier.height(8.dp))
             } else {

@@ -113,6 +113,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.volk.gallerymobile.R
 import ru.volk.gallerymobile.data.Album
+import ru.volk.gallerymobile.data.AlbumLink
+import ru.volk.gallerymobile.data.GalleryRepository
 import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Folder
 import ru.volk.gallerymobile.data.MemoryYear
@@ -2278,6 +2280,9 @@ private fun AlbumSettingsDialog(
     var showNote by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // Гостевая ссылка — отдельный диалог: в карточку настроек она не влезает,
+    // а список ссылок растёт вниз и должен прокручиваться.
+    var showGuest by remember { mutableStateOf(false) }
 
     // Имя уходит на сервер одной функцией: и по паузе, и сразу по потере
     // фокуса. Диалог могли закрыть раньше конца паузы — правка терялась.
@@ -2306,6 +2311,12 @@ private fun AlbumSettingsDialog(
         }
         delay(900)
         pushName()
+    }
+    // Второе окно поверх первого Android показывает, но вернуться из него
+    // в настройки уже не получится — поэтому показываем ровно одно.
+    if (showGuest) {
+        AlbumLinkDialog(album = album, onClose = { showGuest = false })
+        return
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -2412,6 +2423,27 @@ private fun AlbumSettingsDialog(
                         fontSize = 12.sp
                     )
                 }
+                // Ссылка нужна и на закрытый альбом: именно её и отправляют
+                // гостю. Поэтому строка стоит отдельно от галочки «Доступен всем».
+                if (album.canEdit) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { showGuest = true }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            t("Ссылка для гостей", "Guest link"),
+                            color = WebColors.Accent,
+                            fontSize = 14.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text("›", color = WebColors.Muted, fontSize = 18.sp)
+                    }
+                }
             }
             }
         },
@@ -2426,6 +2458,249 @@ private fun AlbumSettingsDialog(
                     Text(t("Удалить", "Delete"), color = WebColors.Bad)
                 }
             }
+        }
+    )
+}
+
+/**
+ * Гостевая ссылка на альбом. Гость открывает адрес в браузере и видит только
+ * этот альбом: без входа в галерею, без пароля от своей учётки. Ссылка живёт
+ * строкой в базе — «Отозвать» удаляет строку и ссылка сразу мертва.
+ */
+@Composable
+private fun AlbumLinkDialog(album: VAlbum, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val repo = remember { GalleryRepository(context) }
+    val scope = rememberCoroutineScope()
+
+    var links by remember { mutableStateOf<List<AlbumLink>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    var days by rememberSaveable(album.id) { mutableStateOf(7) }
+    var pwd by rememberSaveable(album.id) { mutableStateOf("") }
+    var allowUp by rememberSaveable(album.id) { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
+    var hint by remember { mutableStateOf("") }
+    var hintBad by remember { mutableStateOf(false) }
+    // какой токен сейчас отзывается — чтобы заблокировать только его кнопку
+    var killing by remember { mutableStateOf("") }
+
+    suspend fun reload() {
+        val (list, err) = repo.albumLinks(album.id)
+        links = list
+        loading = false
+        if (err != null) {
+            hint = err
+            hintBad = true
+        }
+    }
+    LaunchedEffect(album.id) { reload() }
+
+    // «ещё 7 дн.» / «бессрочно» / «истекла» — как в вебе
+    fun daysText(expires: Double?): String {
+        if (expires == null || expires <= 0.0) return t("бессрочно", "no expiry")
+        val left = expires - System.currentTimeMillis() / 1000.0
+        if (left <= 0) return t("истекла", "expired")
+        val d = Math.round(left / 86400.0).toInt()
+        if (d < 1) return t("меньше суток", "less than a day")
+        if (d == 1) return t("ещё сутки", "1 day left")
+        return t("ещё $d дн.", "$d days left")
+    }
+
+    fun copy(text: String) {
+        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+            as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(t("Ссылка", "Link"), text))
+        hint = t("Ссылка скопирована", "Link copied")
+        hintBad = false
+    }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(t("Ссылка для гостей", "Guest link"), fontSize = 16.sp, color = WebColors.Text) },
+        text = {
+            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Text(
+                    t(
+                        "Гость откроет ссылку в браузере и увидит только этот альбом. " +
+                            "Вход в галерею не нужен.",
+                        "The guest opens the link in a browser and sees only this album. " +
+                            "No sign-in needed."
+                    ),
+                    color = WebColors.Muted,
+                    fontSize = 11.5.sp
+                )
+
+                Spacer(Modifier.height(10.dp))
+                Text(t("Срок", "Expiry"), color = WebColors.Muted, fontSize = 11.sp)
+                Spacer(Modifier.height(4.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    // 0 = бессрочно: сервер понимает и null, и ноль
+                    listOf(7, 30, 90, 0).forEach { d ->
+                        val on = days == d
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(
+                                    if (on) WebColors.Accent.copy(alpha = 0.26f) else WebColors.Panel2
+                                )
+                                .border(
+                                    1.dp,
+                                    if (on) WebColors.Accent.copy(alpha = 0.7f) else WebColors.Line,
+                                    RoundedCornerShape(8.dp)
+                                )
+                                .clickable { days = d }
+                                .padding(horizontal = 9.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                if (d == 0) t("Бессрочно", "Never")
+                                else t("$d дн.", "$d d."),
+                                color = if (on) WebColors.Text else WebColors.Muted,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text(t("Пароль (необязательно)", "Password (optional)"), color = WebColors.Muted, fontSize = 11.sp)
+                Spacer(Modifier.height(4.dp))
+                BasicTextField(
+                    value = pwd,
+                    onValueChange = { pwd = it.take(40) },
+                    singleLine = true,
+                    textStyle = TextStyle(color = WebColors.Text, fontSize = 14.sp),
+                    cursorBrush = SolidColor(WebColors.Accent),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(WebColors.Panel2)
+                        .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp),
+                    decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { inner() } }
+                )
+
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { allowUp = !allowUp }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = allowUp,
+                        onCheckedChange = { allowUp = it },
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        t("Разрешить загрузку", "Allow uploads"),
+                        color = WebColors.Text,
+                        fontSize = 14.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+                TextButton(
+                    onClick = {
+                        if (busy) return@TextButton
+                        busy = true
+                        hint = t("Создаю…", "Creating…")
+                        hintBad = false
+                        scope.launch {
+                            val (link, err) = repo.createAlbumLink(
+                                album.id, days, pwd.trim().ifBlank { null }, allowUp
+                            )
+                            busy = false
+                            if (link == null) {
+                                hint = err ?: t("Не получилось", "Failed")
+                                hintBad = true
+                            } else {
+                                pwd = ""
+                                // сразу в буфер: ссылку тут же кому-то отправляют
+                                copy(link.url)
+                                reload()
+                            }
+                        }
+                    },
+                    enabled = !busy
+                ) {
+                    Text(t("Создать ссылку", "Create link"), color = WebColors.Accent, fontSize = 14.sp)
+                }
+
+                if (hint.isNotEmpty()) {
+                    Text(
+                        hint,
+                        color = if (hintBad) WebColors.Bad else WebColors.Muted,
+                        fontSize = 11.5.sp
+                    )
+                }
+
+                Spacer(Modifier.height(6.dp))
+                HorizontalDivider(color = WebColors.Line)
+                Spacer(Modifier.height(6.dp))
+
+                if (loading) {
+                    Text(t("Загрузка…", "Loading…"), color = WebColors.Muted, fontSize = 12.sp)
+                } else if (links.isEmpty()) {
+                    Text(t("Ссылок пока нет", "No links yet"), color = WebColors.Muted, fontSize = 12.sp)
+                } else {
+                    links.forEach { link ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            Text(
+                                link.url,
+                                color = WebColors.Accent,
+                                fontSize = 12.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val bits = mutableListOf(daysText(link.expires))
+                            if (link.password) bits.add(t("с паролем", "password"))
+                            bits.add(if (link.upload) t("можно загружать", "upload on")
+                            else t("только просмотр", "view only"))
+                            if (link.views > 0) bits.add(t("открыли ${link.views}", "${link.views} views"))
+                            if (link.uploads > 0) bits.add(t("загружено ${link.uploads}", "${link.uploads} files"))
+                            Text(
+                                bits.joinToString(" · "),
+                                color = WebColors.Muted,
+                                fontSize = 11.sp
+                            )
+                            Row {
+                                TextButton(onClick = { copy(link.url) }) {
+                                    Text(t("Копировать", "Copy"), color = WebColors.Accent, fontSize = 12.5.sp)
+                                }
+                                TextButton(
+                                    onClick = {
+                                        if (killing.isNotEmpty()) return@TextButton
+                                        killing = link.token
+                                        scope.launch {
+                                            val err = repo.revokeAlbumLink(link.token)
+                                            killing = ""
+                                            if (err == null) {
+                                                hint = t("Ссылка отозвана", "Link revoked")
+                                                hintBad = false
+                                                reload()
+                                            } else {
+                                                hint = err
+                                                hintBad = true
+                                            }
+                                        }
+                                    },
+                                    enabled = killing != link.token
+                                ) {
+                                    Text(t("Отозвать", "Revoke"), color = WebColors.Bad, fontSize = 12.5.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) { Text(t("Закрыть", "Close")) }
         }
     )
 }

@@ -552,6 +552,69 @@ class GalleryRepository(private val context: Context) {
     }
 
     /** Открыть свой альбом всем или снова закрыть. null — успех, иначе текст. */
+    /** Гостевые ссылки альбома: (список, ошибка). */
+    suspend fun albumLinks(albumId: Long): Pair<List<AlbumLink>, String?> {
+        ensureAuth()?.let { return emptyList<AlbumLink>() to it }
+        return try {
+            api.albumLinks(albumId).list to null
+        } catch (e: HttpException) {
+            emptyList<AlbumLink>() to albumError(e)
+        } catch (e: IOException) {
+            emptyList<AlbumLink>() to t("Нет связи с сервером", "No connection to the server")
+        } catch (e: Exception) {
+            emptyList<AlbumLink>() to (t("Не удалось получить ссылки: ", "Could not load links: ") +
+                (e.message ?: e.javaClass.simpleName))
+        }
+    }
+
+    /** Создать гостевую ссылку: (ссылка, ошибка). */
+    suspend fun createAlbumLink(
+        albumId: Long,
+        days: Int,
+        password: String?,
+        upload: Boolean
+    ): Pair<AlbumLink?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            val r = api.createAlbumLink(AlbumLinkRequest(albumId, days, password, upload))
+            if (r.ok && r.url != null) {
+                AlbumLink(
+                    token = r.token ?: "",
+                    albumId = albumId,
+                    url = r.url,
+                    expires = r.expires,
+                    upload = upload,
+                    password = !password.isNullOrBlank()
+                ) to null
+            } else {
+                null to (r.error ?: t("Сервер не подтвердил", "The server did not confirm"))
+            }
+        } catch (e: HttpException) {
+            null to albumError(e)
+        } catch (e: IOException) {
+            null to t("Нет связи с сервером", "No connection to the server")
+        } catch (e: Exception) {
+            null to (t("Не удалось создать ссылку: ", "Could not create the link: ") +
+                (e.message ?: e.javaClass.simpleName))
+        }
+    }
+
+    /** Отозвать ссылку: null — получилось. */
+    suspend fun revokeAlbumLink(token: String): String? {
+        ensureAuth()?.let { return it }
+        return try {
+            val r = api.revokeAlbumLink(TokenRequest(token))
+            if (r.ok) null else (r.error ?: t("Сервер не подтвердил", "The server did not confirm"))
+        } catch (e: HttpException) {
+            albumError(e)
+        } catch (e: IOException) {
+            t("Нет связи с сервером", "No connection to the server")
+        } catch (e: Exception) {
+            t("Не удалось отозвать: ", "Could not revoke: ") +
+                (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
     suspend fun shareVAlbum(albumId: Long, on: Boolean): String? {
         ensureAuth()?.let { return it }
         return try {

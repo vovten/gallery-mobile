@@ -199,6 +199,16 @@ interface GalleryApi {
     @POST("api/valbums/access")
     suspend fun albumAccess(@Body body: AlbumAccessRequest): AlbumAddResponse
 
+    /** Гостевые ссылки на альбом: список, создать, отозвать. */
+    @GET("api/admin/album/link")
+    suspend fun albumLinks(@Query("album_id") albumId: Long): AlbumLinkList
+
+    @POST("api/admin/album/link")
+    suspend fun createAlbumLink(@Body body: AlbumLinkRequest): AlbumLinkCreateResponse
+
+    @POST("api/admin/album/link/revoke")
+    suspend fun revokeAlbumLink(@Body body: TokenRequest): AlbumLinkCreateResponse
+
     /** Все учётки + корни для выдачи доступов (только админ). */
     @GET("api/admin/users")
     suspend fun adminUsers(): AdminUsersResponse
