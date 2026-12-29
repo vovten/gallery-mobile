@@ -758,7 +758,17 @@ data class DupResponse(
     val groups: List<DupGroup> = emptyList(),
     val limit: Int = 0,
     val offset: Int = 0,
+    // auto=1: набор «лишних» по ВСЕМ группам (ids/sizes — параллельные списки)
+    val auto: DupAuto? = null,
     val error: String? = null
+)
+
+/** Набор для уборки по всему кэшу: группы на экране листаются по 40. */
+data class DupAuto(
+    val ids: List<Long> = emptyList(),
+    val sizes: List<Long> = emptyList(),
+    val count: Int = 0,
+    val bytes: Long = 0
 )
 
 /** Поставить/снять метку: label = 1 мусор, 0 оставить, null — снять. */

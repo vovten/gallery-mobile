@@ -330,7 +330,9 @@ interface GalleryApi {
     suspend fun duplicates(
         @Query("t") t: Double,
         @Query("limit") limit: Int,
-        @Query("offset") offset: Int
+        @Query("offset") offset: Int,
+        // 1 — вместе со страницей отдать набор «лишних» по всем группам
+        @Query("auto") auto: Int = 0
     ): DupResponse
 
     @POST("api/admin/photos/delete")

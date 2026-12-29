@@ -65,6 +65,11 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var ask by remember { mutableStateOf(false) }
+    // размеры отмеченных, которых нет в загруженных страницах: приходят
+    // вместе с серверным набором «все дубли»
+    var sizes by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
+    // длинная уборка идёт пачками — показываем, сколько уже прошло
+    var progress by remember { mutableStateOf<String?>(null) }
 
     suspend fun load(reset: Boolean) {
         loading = true
@@ -86,7 +91,10 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
         extraBytes = d.extraBytes
         groups = if (reset) d.groups else groups + d.groups
         offset = off + d.groups.size
-        if (reset) sel = emptySet()
+        if (reset) {
+            sel = emptySet()
+            sizes = emptyMap()
+        }
     }
 
     LaunchedEffect(Unit) { load(true) }
@@ -101,14 +109,51 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
         sel = if (only) sel + add else add
     }
 
+    /**
+     * Отметить лишнее во ВСЕХ группах. Групп тысячи, на экране — 40 по странице:
+     * набор считает сервер (auto=1) по своему кэшу и отдаёт параллельными
+     * списками id и размеров.
+     */
+    fun pickAllGroups() {
+        if (busy) return
+        busy = true
+        progress = t("Считаю лишние файлы по всем группам…",
+                     "Counting extras in all groups…")
+        scope.launch {
+            val (d, err) = repo.duplicates(offset = 0, limit = 0, auto = 1)
+            busy = false
+            progress = null
+            if (d == null) {
+                onMsg(err ?: t("Не получилось", "Failed"))
+                return@launch
+            }
+            val a = d.auto
+            if (a == null || a.ids.isEmpty()) {
+                onMsg(t("Лишних файлов не нашлось", "Nothing to clean"))
+                return@launch
+            }
+            val map = HashMap<Long, Long>(a.ids.size)
+            a.ids.forEachIndexed { i, id -> map[id] = a.sizes.getOrElse(i) { 0L } }
+            sizes = map
+            sel = a.ids.toSet()
+            onMsg(t("Отмечено ${a.count} из ${d.totalGroups} групп",
+                    "Selected ${a.count} in ${d.totalGroups} groups"))
+        }
+    }
+
     fun pickedBytes(): Long {
         var sum = 0L
         groups.forEach { g -> g.items.forEach { if (it.id in sel) sum += it.size } }
+        // отмеченное вне загруженных страниц: размер знает только сервер
+        val onScreen = HashMap<Long, Boolean>()
+        groups.forEach { g -> g.items.forEach { onScreen[it.id] = true } }
+        sel.forEach { id -> if (!onScreen.containsKey(id)) sum += sizes[id] ?: 0L }
         return sum
     }
 
     Column(Modifier.fillMaxSize()) {
         val sub = when {
+            progress != null -> progress ?: ""
             loading && groups.isEmpty() -> t("Ищу дубликаты… это несколько секунд", "Looking for duplicates…")
             error != null -> error ?: ""
             totalGroups == 0 -> t("Дубликатов не нашлось", "No duplicates found")
@@ -151,9 +196,13 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             SmallBtn(
-                label = t("Оставить по одному", "Keep one each"),
-                enabled = groups.isNotEmpty(),
-                onClick = { groups.forEach { pickAll(it, only = false) } }
+                label = if (busy) {
+                    t("Считаю…", "Counting…")
+                } else {
+                    t("Отметить все дубли", "Mark all duplicates")
+                },
+                enabled = groups.isNotEmpty() && !busy,
+                onClick = { pickAllGroups() }
             )
             SmallBtn(
                 label = if (sel.isEmpty()) {
@@ -213,8 +262,9 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             text = {
                 Text(
                     t(
-                        "Выбрано ${sel.size} шт. Файлы уедут в корзину на NAS — вернуть можно оттуда.",
-                        "${sel.size} files will be moved to the NAS trash."
+                        "Выбрано ${sel.size} шт. (${fmtSizeRu(pickedBytes())})." +
+                            " Файлы уедут в корзину на NAS — вернуть можно оттуда.",
+                        "${sel.size} files (${fmtSizeRu(pickedBytes())}) will be moved to the NAS trash."
                     ),
                     fontSize = 13.sp
                 )
@@ -225,14 +275,28 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     busy = true
                     val ids = sel.toList()
                     scope.launch {
-                        val err = repo.deletePhotos(ids)
-                        busy = false
-                        if (err != null) {
-                            onMsg(err)
-                        } else {
-                            onMsg(t("Удалено: ${ids.size}", "Deleted: ${ids.size}"))
-                            load(true)
+                        // Пачками по 200: один запрос на 3,5 тысячи файлов идёт
+                        // минуту, а чтение ответа ждёт не дольше двух.
+                        var done = 0
+                        var firstErr: String? = null
+                        ids.chunked(200).forEach { part ->
+                            progress = t("Удаляю… $done из ${ids.size}",
+                                         "Deleting… $done of ${ids.size}")
+                            val err = repo.deletePhotos(part)
+                            if (err != null) {
+                                if (firstErr == null) firstErr = err
+                            } else {
+                                done += part.size
+                            }
                         }
+                        progress = null
+                        busy = false
+                        if (firstErr != null) {
+                            onMsg(firstErr + t(" (успело $done)", " (done $done)"))
+                        } else {
+                            onMsg(t("Удалено: $done", "Deleted: $done"))
+                        }
+                        load(true)
                     }
                 }) { Text(t("Удалить", "Delete"), color = WebColors.Bad) }
             },
