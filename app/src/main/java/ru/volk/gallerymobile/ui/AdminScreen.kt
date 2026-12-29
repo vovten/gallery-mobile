@@ -95,9 +95,9 @@ enum class AdminTab(val label: String) {
     USERS(t("Учётки", "Users")),
     // Люди идут первыми: имена на фото правят чаще, чем разметку мусора
     FACES(t("Люди", "People")),
-    TRASH(t("Мусор", "Junk")),
-    // Уборка копий — рядом с мусором: и то и другое про «что лишнее на диске»
+    // «Дубли» перед «Мусором»: дубли убирают чаще, это первое, куда идёт админ
     DUPS(t("Дубли", "Dups")),
+    TRASH(t("Мусор", "Junk")),
     OTHER(t("Прочее", "Other"))
 }
 
@@ -181,7 +181,7 @@ fun AdminScreen(onBack: () -> Unit, onChanged: () -> Unit = {}) {
                 Text(
                     if (editing != null) {
                         val u = editing
-                        if (u != null && u.id > 0) u.username else t("Новый пользователь", "New user")
+                        if (u != null && u.id > 0) userTitle(u) else t("Новый пользователь", "New user")
                     } else {
                         t("Администрирование", "Administration")
                     },
@@ -323,7 +323,7 @@ private fun UserList(
                 UserAvatar(u)
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    u.username,
+                    userTitle(u),
                     color = WebColors.Text,
                     fontSize = 15.sp,
                     maxLines = 1,
@@ -386,6 +386,12 @@ private fun UserAvatar(u: AdminUser) {
             )
         }
     }
+}
+
+/** Как зовут человека: имя и фамилия, а логин — только если имени нет. */
+private fun userTitle(u: AdminUser): String {
+    val full = (u.firstName.trim() + " " + u.lastName.trim()).trim()
+    return full.ifEmpty { u.fullName.trim() }.ifEmpty { u.username.trim() }
 }
 
 /** Первая буква имени (или логина), если фото нет. */
