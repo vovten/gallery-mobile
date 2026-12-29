@@ -129,6 +129,13 @@ class GalleryViewModel : ViewModel() {
         private set
 
     /**
+     * «Только альбомы»: папок на диске у человека нет. Кнопка 📁 и панель папок
+     * ему не нужны — они открывались бы в пустой список.
+     */
+    var albumsOnly by mutableStateOf(false)
+        private set
+
+    /**
      * Какие пункты воронки показывать обычному пользователю. Админ видит все
      * и может выключать их галочками; список хранится на сервере глобально.
      * "all" в списке = включено всё: остальные галочки стоят и неактивны.
@@ -184,6 +191,7 @@ class GalleryViewModel : ViewModel() {
             info.user?.mustChange?.let { mustChange = it }
             // Права на медиа сервер отдаёт готовыми: админ всегда true,
             // обычному человеку — по галочке в карточке учётки.
+            albumsOnly = info.user?.albumsOnly == true && info.user?.isAdmin != true
             canHide = info.user?.isAdmin == true || info.canHide
             canDelete = info.user?.isAdmin == true || info.canDelete
             info.funnelKinds?.takeIf { it.isNotEmpty() }?.let { funnelKinds = it }
@@ -878,6 +886,7 @@ class GalleryViewModel : ViewModel() {
         ApiFactory.invalidate()
         // вошли под другим человеком — админские кнопки гасим сразу, не ждём /api/me
         isAdmin = false
+        albumsOnly = false
         canHide = false
         canDelete = false
         timeline = emptyList()

@@ -134,6 +134,8 @@ fun ViewerScreen(
     onToggleHidden: suspend (Photo) -> String? = { null },
     /** Тап по строке каталога: показать этот каталог в ленте (главный экран). */
     onOpenFolder: (String) -> Unit = {},
+    /** Показывать строку «📁 каталог». У «только альбомы» папок нет — строку убираем. */
+    showFolder: Boolean = true,
     /** Тап по дате: перенести ленту на этот год и месяц файла. */
     onOpenDate: (Int, Int) -> Unit = { _, _ -> },
     /** Тап по месту съёмки: искать в ленте всё, что снято в этом городе. */
@@ -310,7 +312,7 @@ fun ViewerScreen(
                         }
                     }
                 }
-                current.album?.let { label ->
+                if (showFolder) current.album?.let { label ->
                     Spacer(Modifier.height(1.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

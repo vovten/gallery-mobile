@@ -329,7 +329,12 @@ data class UserInfo(
     @SerializedName("username") val username: String? = null,
     @SerializedName("is_admin") val isAdmin: Boolean = false,
     /** Пароль временный: выдан админом при создании, при входе надо сменить. */
-    @SerializedName("must_change") val mustChange: Boolean = false
+    @SerializedName("must_change") val mustChange: Boolean = false,
+    /**
+     * «Только альбомы»: у человека нет доступа к папкам на диске — лента
+     * строится исключительно по альбомам, которые ему открыли.
+     */
+    @SerializedName("albums_only") val albumsOnly: Boolean = false
 )
 
 /** Смена своего пароля: старый (временный) и новый. */

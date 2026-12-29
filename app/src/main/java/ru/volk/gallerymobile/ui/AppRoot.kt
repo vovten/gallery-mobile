@@ -310,6 +310,8 @@ fun AppRoot(viewModel: GalleryViewModel) {
                     viewing = null
                 },
                 onVideoFix = { id -> viewModel.requestVideoFix(id) },
+                // «только альбомы»: строка «📁 каталог» вела бы в пустую ленту
+                showFolder = !viewModel.albumsOnly,
                 onOpenPlace = { place ->
                     // «покажи всё оттуда» — уходим из просмотра в ленту с поиском по городу
                     viewModel.openPlaceFromViewer(place)
@@ -604,14 +606,18 @@ private fun PhotosTab(
                     current = state.sort,
                     onPick = { viewModel.setSort(it) }
                 )
-                Spacer(Modifier.width(14.dp))
-                FoldersToggle(
-                    open = foldersOpen,
-                    // синий и когда панель раскрыта, и когда включён фильтр
-                    // папки — иначе не видно, что смотришь не всё
-                    active = state.dir.isNotBlank(),
-                    onClick = onToggleFolders
-                )
+                // «только альбомы»: папок на диске у человека нет, панель была бы
+                // пустой — кнопку не показываем вовсе
+                if (!viewModel.albumsOnly) {
+                    Spacer(Modifier.width(14.dp))
+                    FoldersToggle(
+                        open = foldersOpen,
+                        // синий и когда панель раскрыта, и когда включён фильтр
+                        // папки — иначе не видно, что смотришь не всё
+                        active = state.dir.isNotBlank(),
+                        onClick = onToggleFolders
+                    )
+                }
                 Spacer(Modifier.width(14.dp))
                 AlbumsToggle(
                     open = albumsOpen,
@@ -1258,7 +1264,7 @@ private fun FilterHeader(
         // окно папок — тоже часть прокручиваемого блока, уезжает вместе с датами.
         // Подборки переехали в своё окно 🖼: в общем на них оставалось три строки,
         // а альбомы — это то, что правят руками чаще всего.
-        if (foldersOpen) {
+        if (foldersOpen && !viewModel.albumsOnly) {
             FolderPanel(
                 dir = state.dir,
                 folders = viewModel.folders,
