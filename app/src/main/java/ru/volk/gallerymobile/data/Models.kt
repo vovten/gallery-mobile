@@ -42,7 +42,14 @@ data class Photo(
     /** Лежит ли файл в личном избранном (сервер считает по текущему пользователю). */
     @SerializedName("fav") val fav: Boolean = false,
     /** Скрыт от всех (видит только админ); у не-админа такие файлы просто не приходят. */
-    @SerializedName("hidden") val hidden: Boolean = false
+    @SerializedName("hidden") val hidden: Boolean = false,
+    /**
+     * Место съёмки: ближайший город из справочника сервера (может быть пусто —
+     * тогда остаются только координаты, а если нет и их, поле null).
+     */
+    @SerializedName("place") val place: String? = null,
+    @SerializedName("lat") val lat: Double? = null,
+    @SerializedName("lon") val lon: Double? = null
 ) {
     val displayTitle: String get() = title ?: name ?: "Без названия"
 
@@ -69,8 +76,8 @@ data class Photo(
 
     /**
      * Альбом (папка), где лежит фото. Сервер отдаёт полный путь, например
-     * `/photos/public/2013/IMG_1.jpg` → «2013», `/photos/user/demo/sync/a.jpg`
-     * → «demo/sync». Первый сегмент после /photos/ — корень (public/user),
+     * `/photos/public/2013/IMG_1.jpg` → «2013», `/photos/user/vovten/sync/a.jpg`
+     * → «vovten/sync». Первый сегмент после /photos/ — корень (public/user),
      * он неинтересен, а имя файла — тем более.
      */
     val album: String?
@@ -81,6 +88,22 @@ data class Photo(
             val rel = parts.drop(1).dropLast(1) // без корня и без имени файла
             return rel.joinToString("/").ifEmpty { null }
         }
+
+    /**
+     * Строка места для просмотра: «📍 Омск» или «📍 54.9837, 73.3770».
+     * Города нет — координаты всё равно полезны; нет и их — строки не будет.
+     */
+    val placeText: String?
+        get() {
+            place?.takeIf { it.isNotBlank() }?.let { return it }
+            val la = lat
+            val lo = lon
+            if (la == null || lo == null) return null
+            return String.format("%.4f, %.4f", la, lo)
+        }
+
+    /** Есть ли по чему искать: город кликабелен, голые координаты — нет. */
+    val placeSearchable: Boolean get() = !place.isNullOrBlank()
 
     val pixels: String?
         get() {
@@ -481,7 +504,11 @@ data class AdminUser(
     /** Разрешена ли заливка фото и видео с телефона. */
     @SerializedName("phone_upload") val phoneUpload: Boolean = false,
     /** Квота в байтах; 0 — «как у всех» (20 ГБ на сервере). */
-    @SerializedName("phone_quota") val phoneQuota: Long = 0
+    @SerializedName("phone_quota") val phoneQuota: Long = 0,
+    /** Мини-фото владельца: обложка лица из «Людей» с тем же именем. */
+    @SerializedName("avatar") val avatar: String? = null,
+    /** Сессия пользователя активна прямо сейчас — зелёная точка в списке. */
+    @SerializedName("online") val online: Boolean = false
 ) {
     /** Дата создания строкой — как в вебе, только без локали браузера. */
     val createdText: String
@@ -512,12 +539,18 @@ data class AdminTreeResponse(
  * Глобальные настройки галереи (/api/admin/settings): задержка поиска и скрытие документов.
  * Действуют на всех пользователей, поэтому править может только админ.
  */
+/** Ответ /api/video/fix: что сервер делает с этим роликом. */
+data class VideoFixState(
+    val state: String? = null
+)
+
 data class AdminSettings(
     @SerializedName("search_delay_ms") val searchDelayMs: Int = 0,
     @SerializedName("min") val min: Int = 0,
     @SerializedName("max") val max: Int = 0,
     @SerializedName("hide_documents") val hideDocuments: Boolean = false,
     @SerializedName("docs_threshold") val docsThreshold: Double = 0.0,
+    @SerializedName("trash_threshold") val trashThreshold: Double = 0.0,
     @SerializedName("docs_flagged") val docsFlagged: DocsFlagged? = null
 )
 
@@ -530,7 +563,26 @@ data class AdminScanConfig(
     @SerializedName("every") val everySec: Int = 0,
     val at: String = "04:00",
     val tz: Int = 0,
-    @SerializedName("every_min") val everyMin: Int = 1800
+    @SerializedName("every_min") val everyMin: Int = 1800,
+    /**
+     * Очистка корзины приходит в том же ответе отдельным блоком: своё
+     * расписание и срок хранения. Пустой блок = сервер старый, не показываем.
+     */
+    val trash: AdminTrashConfig? = null
+)
+
+/** Расписание очистки корзины: mode/every/at + срок хранения в днях. */
+data class AdminTrashConfig(
+    val mode: String = "off",
+    @SerializedName("every") val everySec: Int = 604800,
+    val at: String = "05:00",
+    val tz: Int = 0,
+    val days: Int = 30,
+    @SerializedName("every_min") val everyMin: Int = 3600,
+    @SerializedName("days_max") val daysMax: Int = 3650,
+    @SerializedName("last_files") val lastFiles: Int = 0,
+    @SerializedName("last_bytes") val lastBytes: Long = 0,
+    val last: Double = 0.0
 )
 
 /** Сколько фото уже распознано как документы — подсказка рядом с галочкой. */
@@ -543,6 +595,7 @@ data class AdminSettingsRequest(
     @SerializedName("search_delay_ms") val searchDelayMs: Int? = null,
     @SerializedName("hide_documents") val hideDocuments: Boolean? = null,
     @SerializedName("doc_threshold") val docThreshold: Double? = null,
+    @SerializedName("docs_threshold") val docsThreshold: Double? = null,
     @SerializedName("funnel_kinds") val funnelKinds: List<String>? = null
 )
 

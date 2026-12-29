@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -66,14 +67,17 @@ import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.pullrefresh.PullRefreshIndicator
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import coil.compose.AsyncImage
 import ru.volk.gallerymobile.R
 import ru.volk.gallerymobile.data.AdminUser
+import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.AdminUserRequest
 import ru.volk.gallerymobile.data.FaceCluster
 import ru.volk.gallerymobile.data.GalleryRepository
@@ -308,52 +312,88 @@ private fun UserList(
         }
 
         items(users, key = { it.id }) { u ->
-            Column(
+            Row(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(9.dp))
                     .background(WebColors.Panel)
                     .border(1.dp, WebColors.Line, RoundedCornerShape(9.dp))
                     .clickable { onPick(u) }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        u.username,
-                        color = WebColors.Text,
-                        fontSize = 15.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    if (u.isAdmin) Badge(t("админ", "admin"), WebColors.AccentText, WebColors.AccentSoft)
-                    if (u.disabled) {
-                        Spacer(Modifier.width(4.dp))
-                        Badge(t("заблокирован", "blocked"), WebColors.Bad, WebColors.Panel2)
-                    }
-                    if (u.albumsOnly) {
-                        Spacer(Modifier.width(4.dp))
-                        Badge(t("только альбомы", "albums only"), WebColors.Muted, WebColors.Panel2)
-                    }
-                    // Пароль выдан, но свой человек ещё не задал
-                    if (u.mustChange) {
-                        Spacer(Modifier.width(4.dp))
-                        Badge(t("временный пароль", "temp password"), WebColors.Muted, WebColors.Panel2)
-                    }
-                }
-                Spacer(Modifier.height(3.dp))
+                UserAvatar(u)
+                Spacer(Modifier.width(10.dp))
                 Text(
-                    buildString {
-                        if (u.createdText.isNotEmpty()) append(t("создан ", "created ") + u.createdText)
-                        if (u.roots.isNotEmpty()) {
-                            if (isNotEmpty()) append(" · ")
-                            append(t("каталогов: ${u.roots.size}", "roots: ${u.roots.size}"))
-                        }
-                    },
-                    color = WebColors.Muted,
-                    fontSize = 11.5.sp
+                    u.username,
+                    color = WebColors.Text,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (u.isAdmin) Badge(t("админ", "admin"), WebColors.AccentText, WebColors.AccentSoft)
+                if (u.disabled) {
+                    Spacer(Modifier.width(4.dp))
+                    Badge(t("заблокирован", "blocked"), WebColors.Bad, WebColors.Panel2)
+                }
+                // Пароль выдан, но свой человек ещё не задал
+                if (u.mustChange) {
+                    Spacer(Modifier.width(4.dp))
+                    Badge(t("временный пароль", "temp password"), WebColors.Muted, WebColors.Panel2)
+                }
+                Spacer(Modifier.width(10.dp))
+                // Точка связи: зелёная — человек сейчас в приложении или в вебе,
+                // серая — не заходил дольше пяти минут.
+                Box(
+                    Modifier
+                        .size(9.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (u.online) Color(0xFF4CC46A) else WebColors.Line
+                        )
                 )
             }
         }
     }
+}
+
+/**
+ * Мини-фото владельца учётки. Сервер ищет в «Людях» человека с тем же именем
+ * и отдаёт обложку лица; нет такого — рисуем кружок с инициалами.
+ */
+@Composable
+private fun UserAvatar(u: AdminUser) {
+    val context = LocalContext.current
+    val src = remember(u.id, u.avatar) { ApiFactory.absolute(context, u.avatar) }
+    Box(
+        Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(WebColors.Panel2),
+        contentAlignment = Alignment.Center
+    ) {
+        if (src != null) {
+            AsyncImage(
+                model = src,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                initialOf(u),
+                color = WebColors.Muted,
+                fontSize = 14.sp
+            )
+        }
+    }
+}
+
+/** Первая буква имени (или логина), если фото нет. */
+private fun initialOf(u: AdminUser): String {
+    val name = u.firstName.trim().ifEmpty { u.username.trim() }
+    return name.take(1).uppercase().ifEmpty { "?" }
 }
 
 @Composable

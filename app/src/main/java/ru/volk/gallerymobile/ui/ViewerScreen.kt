@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -78,6 +79,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
+import coil.compose.SubcomposeAsyncImage
+import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -112,6 +115,10 @@ fun ViewerScreen(
     onOpenFolder: (String) -> Unit = {},
     /** Тап по дате: перенести ленту на этот год и месяц файла. */
     onOpenDate: (Int, Int) -> Unit = { _, _ -> },
+    /** Тап по месту съёмки: искать в ленте всё, что снято в этом городе. */
+    onOpenPlace: (String) -> Unit = {},
+    /** Телефон не смог проиграть ролик — просим сервер перекодировать его. */
+    onVideoFix: (Long) -> Unit = {},
     /**
      * Правка даты вручную (только админ): (фото, «ГГГГ-ММ-ДДTЧЧ:ММ» или null, reset).
      * null — успех, иначе текст ошибки для диалога.
@@ -153,7 +160,10 @@ fun ViewerScreen(
     var videoPlaying by remember { mutableStateOf(false) }
     LaunchedEffect(pager.currentPage) { videoPlaying = false }
 
-    Box(
+    // BoxWithConstraints нужен ради одного: узнать высоту кадра на экране.
+    // Фото вписано в экран целиком, снизу почти всегда остаётся чёрная полоса,
+    // и имя файла должно стоять ровно на её верхней границе, а не у края экрана.
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
@@ -174,6 +184,7 @@ fun ViewerScreen(
                     },
                     onTap = { showInfo = !showInfo },
                     onPlayState = { videoPlaying = it },
+                    onBroken = { onVideoFix(item.id) },
                     // кнопки внизу живут, пока ролик на паузе — полоску поднимаем над ними
                     bottomPad = if (videoPlaying) 8.dp else 66.dp
                 )
@@ -205,99 +216,63 @@ fun ViewerScreen(
                             )
                         )
                     )
-                    // отступ снизу большой: градиент должен растворяться, а не обрываться
-                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 26.dp)
-            ) {
-                // строка названия: справа от него — админские кнопки, на одном уровне
-                Row(verticalAlignment = Alignment.Top) {
-                    // Долгое нажатие на название = копировать имя файла в буфер.
-                    // Показываем короткий тост: иначе непонятно, сработало ли вообще.
-                    Text(
-                        current.displayTitle,
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f)
-                            .combinedClickable(
-                                onClick = {},
-                                onLongClick = {
-                                    val cm = context.getSystemService(
-                                        android.content.Context.CLIPBOARD_SERVICE
-                                    ) as android.content.ClipboardManager
-                                    cm.setPrimaryClip(
-                                        android.content.ClipData.newPlainText(
-                                            "gallery-file", current.displayTitle
-                                        )
-                                    )
-                                    Toast.makeText(
-                                        context,
-                                        t("Скопировано в буфер", "Copied to clipboard"),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                }
-                            )
+                    // Справа оставляем место под кнопки админа: они теперь живут
+                    // отдельно в углу и не съедают строку у имени файла.
+                    .padding(
+                        start = 16.dp,
+                        end = if (canDelete) 88.dp else 16.dp,
+                        top = 10.dp,
+                        bottom = 22.dp
                     )
-                    if (canDelete) {
-                        Spacer(Modifier.width(12.dp))
-                        // глазик: зачёркнут — файл скрыт от всех, кроме админа
-                        val hideBusy = remember(current.id) { mutableStateOf(false) }
-                        HiddenEyeIcon(
-                            hidden = current.hidden,
-                            modifier = Modifier
-                                .size(24.dp)
-                                .pointerInput(current.id, hideBusy.value) {
-                                    detectTapGestures(onTap = {
-                                        if (hideBusy.value) return@detectTapGestures
-                                        hideBusy.value = true
-                                        scope.launch {
-                                            val err = onToggleHidden(current)
-                                            hideBusy.value = false
-                                            Toast.makeText(
-                                                context,
-                                                err ?: if (!current.hidden) {
-                                                    t(
-                                                        "Файл скрыт — виден только вам",
-                                                        "Hidden — only you can see it"
-                                                    )
-                                                } else {
-                                                    t(
-                                                        "Файл снова виден всем",
-                                                        "Visible to everyone again"
-                                                    )
-                                                },
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                        }
-                                    })
-                                }
-                        )
-                        Spacer(Modifier.width(16.dp))
-                        Icon(
-                            Icons.Filled.Delete,
-                            contentDescription = t("Удалить", "Delete"),
-                            tint = Color(0xFFFF6B6B),
-                            modifier = Modifier
-                                .size(24.dp)
-                                .pointerInput(current.id) {
-                                    detectTapGestures(onTap = {
-                                        deleteError = null
-                                        confirmTarget = current
-                                    })
-                                }
-                        )
-                    }
-                }
+            ) {
                 // Каталог — отдельной строкой: путь длинный, в общий список его не втиснуть.
                 // Тап по нему = «покажи мне эту папку»: уходим на главный экран с фильтром.
                 val folderPath = remember(current.id) {
                     val raw = current.path ?: ""
                     if (raw.contains('/')) raw.substringBeforeLast('/') else ""
                 }
+                // Место съёмки — над каталогом: сначала «где», потом «в какой папке».
+                // Город кликабелен (тап = поиск по нему), голые координаты — нет.
+                current.placeText?.let { label ->
+                    val canSearch = current.placeSearchable
+                    Spacer(Modifier.height(1.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = canSearch) {
+                                if (canSearch) onOpenPlace(label)
+                            }
+                            .padding(vertical = 1.dp, horizontal = 2.dp)
+                    ) {
+                        Text(
+                            "📍",
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.6f)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            label,
+                            color = Color.White.copy(
+                                alpha = if (canSearch) 0.9f else 0.72f
+                            ),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (canSearch) {
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                "›",
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontSize = 16.sp
+                            )
+                        }
+                    }
+                }
                 current.album?.let { label ->
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(1.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -305,7 +280,7 @@ fun ViewerScreen(
                             .clickable(enabled = folderPath.isNotEmpty()) {
                                 if (folderPath.isNotEmpty()) onOpenFolder(folderPath)
                             }
-                            .padding(vertical = 3.dp, horizontal = 2.dp)
+                            .padding(vertical = 1.dp, horizontal = 2.dp)
                     ) {
                         Text(
                             "📁",
@@ -352,7 +327,7 @@ fun ViewerScreen(
                     current.sizeText?.let { add(it) }
                 }
                 if (current.dateLong != null || meta.isNotEmpty()) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(1.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         current.dateLong?.let { label ->
                             Row(
@@ -362,7 +337,7 @@ fun ViewerScreen(
                                     .clickable(enabled = dateYm != null) {
                                         dateYm?.let { (y, m) -> onOpenDate(y, m) }
                                     }
-                                    .padding(vertical = 3.dp, horizontal = 2.dp)
+                                    .padding(vertical = 1.dp, horizontal = 2.dp)
                             ) {
                                 Text(
                                     label,
@@ -411,13 +386,103 @@ fun ViewerScreen(
                         }
                     }
                 }
+                // Имя файла — последняя строка шапки. Внизу ему не место: там
+                // кнопки, и подпись то терялась среди них, то уезжала под кадр.
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    current.displayTitle,
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                val cm = context.getSystemService(
+                                    android.content.Context.CLIPBOARD_SERVICE
+                                ) as android.content.ClipboardManager
+                                cm.setPrimaryClip(
+                                    android.content.ClipData.newPlainText(
+                                        "gallery-file", current.displayTitle
+                                    )
+                                )
+                                Toast.makeText(
+                                    context,
+                                    t("Скопировано в буфер", "Copied to clipboard"),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                        .padding(vertical = 1.dp, horizontal = 2.dp)
+                )
                 current.score?.takeIf { it > 0 }?.let {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(1.dp))
                     Text(
                         t("Похожесть: ", "Similarity: ") + "${Math.round(it)}%",
                         color = Color.White.copy(alpha = 0.72f),
                         fontSize = 13.sp
                     )
+                }
+            }
+
+            // Кнопки админа — отдельным слоем в правом верхнем углу: строки шапки
+            // больше не тратят на них целую линию, и город с каталогом стоят плотно.
+            if (canDelete) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 10.dp, end = 16.dp)
+                        .then(swallowTaps)
+                ) {
+                    // глазик: зачёркнут — файл скрыт от всех, кроме админа
+                val hideBusy = remember(current.id) { mutableStateOf(false) }
+                HiddenEyeIcon(
+                    hidden = current.hidden,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .pointerInput(current.id, hideBusy.value) {
+                            detectTapGestures(onTap = {
+                                if (hideBusy.value) return@detectTapGestures
+                                hideBusy.value = true
+                                scope.launch {
+                                    val err = onToggleHidden(current)
+                                    hideBusy.value = false
+                                    Toast.makeText(
+                                        context,
+                                        err ?: if (!current.hidden) {
+                                            t(
+                                                "Файл скрыт — виден только вам",
+                                                "Hidden — only you can see it"
+                                            )
+                                        } else {
+                                            t(
+                                                "Файл снова виден всем",
+                                                "Visible to everyone again"
+                                            )
+                                        },
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            })
+                        }
+                )
+                Spacer(Modifier.width(16.dp))
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = t("Удалить", "Delete"),
+                    tint = Color(0xFFFF6B6B),
+                    modifier = Modifier
+                        .size(24.dp)
+                        .pointerInput(current.id) {
+                            detectTapGestures(onTap = {
+                                deleteError = null
+                                confirmTarget = current
+                            })
+                        }
+                )
                 }
             }
         }
@@ -652,7 +717,7 @@ fun ViewerScreen(
             } else {
                 Modifier
             }
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
@@ -662,7 +727,10 @@ fun ViewerScreen(
                             listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
                         )
                     )
-                    .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 14.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 12.dp)
+            ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -709,6 +777,7 @@ fun ViewerScreen(
                         }
                 )
             }
+            }
         }
     }
 }
@@ -721,8 +790,6 @@ private fun ZoomableImage(
     val context = LocalContext.current
     val scaleState = remember(photo.id) { mutableFloatStateOf(1f) }
     val offsetState = remember(photo.id) { mutableStateOf(Offset.Zero) }
-    var loading by remember(photo.id) { mutableStateOf(true) }
-
     val src = ApiFactory.absolute(context, photo.full ?: photo.thumb)
 
     Box(
@@ -774,13 +841,23 @@ private fun ZoomableImage(
         val scale = scaleState.floatValue
         val offset = offsetState.value
         if (src != null) {
-            AsyncImage(
-                model = ImageRequest.Builder(context).data(src).crossfade(true).build(),
+            // SubcomposeAsyncImage, а не AsyncImage с onSuccess: раньше загрузка
+            // и её «получилось» жили в разных местах, и картинка могла не
+            // отрисоваться — чёрный экран, крутилка пропала, а кадр так и не
+            // появился. Здесь состояние рисует сам загрузчик, промахнуться нечем.
+            SubcomposeAsyncImage(
+                // запрос запоминаем: если строить его на каждой рекомпозиции,
+                // Coil считает модель новой и начинает загрузку заново —
+                // а старый кадр к этому моменту уже стёрт
+                model = remember(photo.id, src) {
+                    ImageRequest.Builder(context)
+                        .data(src)
+                        .crossfade(true)
+                        .build()
+                },
                 contentDescription = photo.displayTitle,
                 contentScale = ContentScale.Fit,
-                onLoading = { loading = true },
-                onSuccess = { loading = false },
-                onError = { loading = false },
+                // слоты загрузки SubcomposeAsyncImage центрирует сам
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer(
@@ -788,10 +865,25 @@ private fun ZoomableImage(
                         scaleY = scale,
                         translationX = offset.x,
                         translationY = offset.y
+                    ),
+                loading = {
+                    CircularProgressIndicator(
+                        color = Color.White.copy(alpha = 0.8f),
+                        strokeWidth = 2.dp
                     )
+                },
+                error = {
+                    // Битый файл или сервер не отдал его — говорим прямо,
+                    // а не оставляем чёрный прямоугольник без объяснений.
+                    Text(
+                        t("Не удалось открыть фото", "Could not open the photo"),
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 14.sp
+                    )
+                },
+                success = { SubcomposeAsyncImageContent() }
             )
-        }
-        if (loading || src == null) {
+        } else {
             CircularProgressIndicator(color = Color.White.copy(alpha = 0.8f), strokeWidth = 2.dp)
         }
     }
@@ -813,7 +905,12 @@ private fun VideoPage(
     /** true — ролик реально идёт; просмотр по этому флагу прячет все подписи. */
     onPlayState: (Boolean) -> Unit = {},
     /** сколько отступить снизу полоске прокрутки, чтобы не лечь на кнопки */
-    bottomPad: Dp = 8.dp
+    bottomPad: Dp = 8.dp,
+    /**
+     * Плеер не смог открыть файл (кодек чужой или битрейт неподъёмный).
+     * Сообщаем наверх один раз: сервер по этой просьбе сделает совместимую копию.
+     */
+    onBroken: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val src = ApiFactory.absolute(context, photo.full ?: photo.thumb)
@@ -869,6 +966,8 @@ private fun VideoPage(
             override fun onPlayerError(error: PlaybackException) {
                 failed = true
                 started = true
+                // просим сервер перекодировать: иначе «Повторить» ничего не изменит
+                onBroken()
             }
         }
         exoPlayer?.addListener(listener)
@@ -995,21 +1094,11 @@ private fun VideoPage(
             ) {
                 Text(
                     t(
-                        "Телефон не умеет такой формат — сервер готовит копию.",
-                        "The phone cannot read this format — the server is making a copy."
+                        "Телефон не воспроизводит этот файл. Сервер перекодирует его — попробуйте позже.",
+                        "The phone cannot play this file. The server is transcoding it — try again later."
                     ),
                     color = Color.White.copy(alpha = 0.9f),
                     fontSize = 14.sp,
-                    textAlign = TextAlign.Center
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    t(
-                        "Обычно это минута-две. Потом нажмите «Повторить».",
-                        "Usually a minute or two. Then tap Retry."
-                    ),
-                    color = Color.White.copy(alpha = 0.6f),
-                    fontSize = 12.sp,
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(10.dp))
