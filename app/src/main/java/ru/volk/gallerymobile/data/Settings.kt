@@ -24,6 +24,8 @@ object Settings {
     private const val KEY_PHONE_DIRS = "phone_dirs"
     private const val KEY_PHONE_OWNER = "phone_owner"
     private const val KEY_MEMS_OPEN = "mems_open"
+    private const val KEY_MEMS_ON = "mems_on"
+    private const val KEY_EVENTS_ON = "events_on"
 
     // Умолчаний нет намеренно: чужой сервер в чужом приложении — это либо
     // мёртвый адрес, либо чужие данные. Пока не настроено — говорим об этом.
@@ -81,6 +83,20 @@ object Settings {
     }
 
     /** Полка «В этот день» развёрнута? По умолчанию да: это подарок, не докука. */
+    /** Полка «В этот день» включена в настройках. */
+    fun memsOn(context: Context): Boolean = prefs(context).getBoolean(KEY_MEMS_ON, true)
+
+    fun setMemsOn(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_MEMS_ON, value).apply()
+    }
+
+    /** Полка «Собрать альбом?» включена в настройках. */
+    fun eventsOn(context: Context): Boolean = prefs(context).getBoolean(KEY_EVENTS_ON, true)
+
+    fun setEventsOn(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean(KEY_EVENTS_ON, value).apply()
+    }
+
     fun memsOpen(context: Context): Boolean =
         prefs(context).getBoolean(KEY_MEMS_OPEN, true)
 

@@ -134,6 +134,10 @@ fun SettingsScreen(
     var delayMs by remember { mutableStateOf(Settings.searchDelayMs(context)) }
     var themeMode by remember { mutableStateOf(WebColors.mode) }
     var langCode by remember { mutableStateOf(Lang.code) }
+    // Полки на главной: две галочки. Живут на устройстве, как тема и язык —
+    // на телефоне и на ноутбуке они могут быть разными.
+    var memsOn by remember { mutableStateOf(Settings.memsOn(context)) }
+    var eventsOn by remember { mutableStateOf(Settings.eventsOn(context)) }
     // Две вкладки: общие настройки и выгрузка. Раньше всё было одной простынёй,
     // и блок выгрузки терялся между языком и ползунком задержки.
     var tab by remember { mutableStateOf("main") }
@@ -527,6 +531,27 @@ fun SettingsScreen(
                     langCode = it
                     Lang.set(it)
                     Settings.setLang(context, it)
+                }
+            )
+
+            Spacer(Modifier.height(6.dp))
+
+            // ---------- полки на главной
+            SectionTitle(t("На главной", "On the home screen"))
+            CheckRow(
+                label = t("В этот день", "On this day"),
+                checked = memsOn,
+                onChecked = {
+                    memsOn = it
+                    Settings.setMemsOn(context, it)
+                }
+            )
+            CheckRow(
+                label = t("Собрать альбом?", "Build an album?"),
+                checked = eventsOn,
+                onChecked = {
+                    eventsOn = it
+                    Settings.setEventsOn(context, it)
                 }
             )
 
@@ -1230,5 +1255,28 @@ private fun SegmentedRow(
                 )
             }
         }
+    }
+}
+
+/**
+ * Короткая галочка: квадратик и подпись. Вся строка кликабельна — целиться
+ * в 18-пиксельный квадрат пальцем бессмысленно.
+ */
+@Composable
+private fun CheckRow(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .clickable { onChecked(!checked) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(
+            checked = checked,
+            onCheckedChange = { onChecked(it) },
+            colors = CheckboxDefaults.colors(checkedColor = WebColors.Accent)
+        )
+        Text(label, fontSize = 14.sp, color = WebColors.Text, maxLines = 1)
     }
 }

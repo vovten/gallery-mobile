@@ -1039,3 +1039,15 @@ data class AlbumLinkCreateResponse(
 )
 
 data class TokenRequest(@SerializedName("token") val token: String)
+
+/**
+ * Ответ `/api/ids`: id всей выборки и признак обрезки.
+ *
+ * Список ограничен сервером (5000): «альбом из всей библиотеки» — это не
+ * альбом, а второй экземпляр галереи, и грузить его в память телефона незачем.
+ */
+data class IdsReply(
+    val ids: List<Long> = emptyList(),
+    val total: Int = 0,
+    val truncated: Boolean = false
+)

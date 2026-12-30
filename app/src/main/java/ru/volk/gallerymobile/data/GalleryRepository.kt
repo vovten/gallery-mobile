@@ -28,6 +28,15 @@ class GalleryRepository(private val context: Context) {
     /** Свёрнута ли полка «В этот день». Вкус устройства, на сервер не ходим. */
     fun memsOpen(): Boolean = Settings.memsOpen(context)
 
+    /** Галочки полок в настройках: выключенная полка не грузится и не рисуется. */
+    fun memsOn(): Boolean = Settings.memsOn(context)
+
+    fun setMemsOn(value: Boolean) = Settings.setMemsOn(context, value)
+
+    fun eventsOn(): Boolean = Settings.eventsOn(context)
+
+    fun setEventsOn(value: Boolean) = Settings.setEventsOn(context, value)
+
     fun setMemsOpen(value: Boolean) = Settings.setMemsOpen(context, value)
 
     /** Логин, если токена ещё нет. Возвращает текст ошибки или null. */
@@ -185,7 +194,8 @@ class GalleryRepository(private val context: Context) {
         valbum: Long? = null,
         scope: String? = null,
         day: String? = null,
-        tz: Int? = null
+        tz: Int? = null,
+        place: String? = null
     ): PhotoPage? {
         if (ensureAuth() != null) return null
         return try {
@@ -193,7 +203,7 @@ class GalleryRepository(private val context: Context) {
                 limit = limit, offset = offset, sort = sort,
                 dir = dir, year = year, month = month, kind = kind, fav = fav,
                 hidden = hidden, notes = notes, valbum = valbum,
-                scope = scope, day = day, tz = tz
+                scope = scope, day = day, tz = tz, place = place
             )
         } catch (e: HttpException) {
             if (e.code() == 401) {
@@ -203,7 +213,7 @@ class GalleryRepository(private val context: Context) {
                         limit = limit, offset = offset, sort = sort,
                         dir = dir, year = year, month = month, kind = kind, fav = fav,
                         hidden = hidden, notes = notes, valbum = valbum,
-                        scope = scope, day = day, tz = tz
+                        scope = scope, day = day, tz = tz, place = place
                     )
                 } catch (e2: Exception) {
                     null
@@ -211,6 +221,21 @@ class GalleryRepository(private val context: Context) {
             } else null
         } catch (e: Exception) {
             null
+        }
+    }
+
+    /** id всей выборки — для «＋ Альбом» из места или запроса. */
+    suspend fun viewIds(
+        q: String? = null, dir: String? = null, year: Int? = null,
+        month: Int? = null, kind: String? = null, valbum: Long? = null,
+        place: String? = null
+    ): List<Long> {
+        ensureAuth()
+        return try {
+            api.ids(q = q, dir = dir, year = year, month = month,
+                    kind = kind, valbum = valbum, place = place).ids
+        } catch (e: Exception) {
+            emptyList()
         }
     }
 
@@ -242,14 +267,16 @@ class GalleryRepository(private val context: Context) {
         fav: Boolean? = null,
         hidden: Boolean? = null,
         notes: Boolean? = null,
-        valbum: Long? = null
+        valbum: Long? = null,
+        place: String? = null
     ): PhotoPage? {
         ensureAuth()
         return try {
             api.search(
                 q = query, limit = limit, offset = offset,
                 dir = dir, year = year, month = month, kind = kind, sort = sort,
-                fav = fav, hidden = hidden, notes = notes, valbum = valbum
+                fav = fav, hidden = hidden, notes = notes, valbum = valbum,
+                place = place
             )
         } catch (e: Exception) {
             null
@@ -307,14 +334,15 @@ class GalleryRepository(private val context: Context) {
     suspend fun timeline(dir: String? = null, q: String? = null, kind: String? = null,
                          fav: Boolean? = null, hidden: Boolean? = null,
                          notes: Boolean? = null,
-                         valbum: Long? = null, scope: String? = null): List<YearEntry> {
+                         valbum: Long? = null, scope: String? = null,
+                         place: String? = null): List<YearEntry> {
         ensureAuth()
         return try {
             // именованные аргументы: позиционные уже один раз поехали, когда
             // между hidden и valbum вставили новый флаг
             api.timeline(dir = dir, q = q, kind = kind, fav = fav,
                          hidden = hidden, notes = notes,
-                         valbum = valbum, scope = scope).years
+                         valbum = valbum, scope = scope, place = place).years
         } catch (e: Exception) {
             emptyList()
         }

@@ -11,8 +11,8 @@ android {
         applicationId = "ru.volk.gallerymobile"
         minSdk = 21
         targetSdk = 34
-        versionCode = 186
-        versionName = "1.40.0"
+        versionCode = 187
+        versionName = "1.41.0"
     }
 
     buildTypes {

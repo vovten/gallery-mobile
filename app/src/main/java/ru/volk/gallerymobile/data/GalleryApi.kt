@@ -103,8 +103,22 @@ interface GalleryApi {
         /** «В этот день»: MM-DD, одно число в разных годах. */
         @Query("day") day: String? = null,
         /** Пояс смотрящего в минутах: день на сервере считается в UTC. */
-        @Query("tz") tz: Int? = null
+        @Query("tz") tz: Int? = null,
+        /** Точная выборка по месту: `place_fold = fold(place)`, без смыслового поиска. */
+        @Query("place") place: String? = null
     ): PhotoPage
+
+    /** id всей текущей выборки: кнопка «＋ Альбом» из места или запроса. */
+    @GET("api/ids")
+    suspend fun ids(
+        @Query("q") q: String? = null,
+        @Query("dir") dir: String? = null,
+        @Query("year") year: Int? = null,
+        @Query("month") month: Int? = null,
+        @Query("kind") kind: String? = null,
+        @Query("valbum") valbum: Long? = null,
+        @Query("place") place: String? = null
+    ): IdsReply
 
     /** Полка «Собрать альбом?»: крупные события, которых нет в альбомах. */
     @GET("api/events/suggest")
@@ -159,7 +173,8 @@ interface GalleryApi {
         @Query("fav") fav: Boolean? = null,
         @Query("hidden") hidden: Boolean? = null,
         @Query("notes") notes: Boolean? = null,
-        @Query("valbum") valbum: Long? = null
+        @Query("valbum") valbum: Long? = null,
+        @Query("place") place: String? = null
     ): PhotoPage
 
     @GET("api/folders")
@@ -179,7 +194,9 @@ interface GalleryApi {
         @Query("notes") notes: Boolean? = null,
         @Query("valbum") valbum: Long? = null,
         /** "all" — «Всё»: дерево лет тоже должно считать спрятанное */
-        @Query("scope") scope: String? = null
+        @Query("scope") scope: String? = null,
+        /** Место: годы считаются внутри него, как и лента. */
+        @Query("place") place: String? = null
     ): Timeline
 
     /** Альбомы = папки верхнего уровня. */

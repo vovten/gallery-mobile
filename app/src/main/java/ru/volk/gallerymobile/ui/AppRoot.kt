@@ -298,7 +298,11 @@ fun AppRoot(viewModel: GalleryViewModel) {
             )
 
             else -> SettingsScreen(
-                onBack = { tab = Tab.PHOTOS },
+                onBack = {
+                    tab = Tab.PHOTOS
+                    // галочки полок могли поменять: полка обязана исчезнуть сразу
+                    viewModel.reloadViewPrefs()
+                },
                 onCredsChanged = {
                     // сменили адрес/логин/пароль — перелогиниваемся и обновляем ленту
                     hasAddress = Settings.hasAddress(context)
@@ -464,6 +468,9 @@ private fun PhotosTab(
     // иначе это ids, которые надо положить в выбранный альбом
     var albumPick by remember { mutableStateOf<List<Long>?>(null) }
     var albumBusy by remember { mutableStateOf(false) }
+    // Имя по умолчанию для «альбома из выборки»: место или запрос, из которых
+    // человек пришёл. null — обычный выбор плиток, подсказки нет.
+    var albumSuggest by remember { mutableStateOf<String?>(null) }
     var albumToDelete by remember { mutableStateOf<VAlbum?>(null) }
     /** Настройки своего альбома: открыт всем или снова только для владельца. */
     var albumSettings by remember { mutableStateOf<VAlbum?>(null) }
@@ -816,9 +823,23 @@ private fun PhotosTab(
                             onToggleMonths = { monthsOpen = !monthsOpen },
                             foldersOpen = foldersOpen,
                             albumsOpen = albumsOpen,
-                            onNewAlbum = { albumPick = emptyList() },
+                            onNewAlbum = { albumPick = emptyList(); albumSuggest = null },
                             onDeleteAlbum = { albumToDelete = it },
-                            onAlbumSettings = { albumSettings = it }
+                            onAlbumSettings = { albumSettings = it },
+                            onAlbumFromView = {
+                                // id всей выборки берём у сервера: в ленте только
+                                // первая страница, а альбом должен собраться из всего
+                                scope.launch {
+                                    val ids = viewModel.viewIds()
+                                    if (ids.isEmpty()) {
+                                        // молчаливый тап — тупик: говорим, что пусто
+                                        toast(t("В выборке нет файлов", "Nothing in this selection"))
+                                    } else {
+                                        albumSuggest = state.place.ifBlank { state.query }
+                                        albumPick = ids
+                                    }
+                                }
+                            }
                         )
                     }
 
@@ -925,7 +946,7 @@ private fun PhotosTab(
                 busy = bulkBusy || albumBusy,
                 canManage = viewModel.isAdmin,
                 inAlbum = state.album != null,
-                onAlbum = { albumPick = selected.toList() },
+                onAlbum = { albumPick = selected.toList(); albumSuggest = null },
                 onRemoveFromAlbum = { runRemoveFromAlbum() },
                 onHide = { runHideMany(willHide) },
                 onDelete = { confirmBulkDelete = true }
@@ -973,9 +994,10 @@ private fun PhotosTab(
             count = ids.size,
             canShare = viewModel.isAdmin,
             busy = albumBusy,
+            suggestedTitle = albumSuggest.orEmpty(),
             onCreate = { title, shared -> runCreateAlbum(title, shared) },
             onPick = { runAddToAlbum(it) },
-            onDismiss = { if (!albumBusy) albumPick = null }
+            onDismiss = { if (!albumBusy) { albumPick = null; albumSuggest = null } }
         )
     }
 
@@ -1045,11 +1067,14 @@ private fun AlbumPickerDialog(
     count: Int,
     canShare: Boolean,
     busy: Boolean,
+    suggestedTitle: String = "",
     onCreate: (title: String, shared: Boolean) -> Unit,
     onPick: (VAlbum) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
+    // Имя по умолчанию для «альбома из выборки»: место или запрос. Человек
+    // его поправит, но придумывать с нуля не придётся.
+    var title by remember { mutableStateOf(suggestedTitle) }
     var shared by remember { mutableStateOf(false) }
     val titleFocus = remember { FocusRequester() }
     // Открыли «+ Новый» — курсор сразу в поле: целиться пальцем в пустое
@@ -1367,7 +1392,8 @@ private fun FilterHeader(
     albumsOpen: Boolean,
     onNewAlbum: () -> Unit,
     onDeleteAlbum: (VAlbum) -> Unit,
-    onAlbumSettings: (VAlbum) -> Unit
+    onAlbumSettings: (VAlbum) -> Unit,
+    onAlbumFromView: () -> Unit
 ) {
     val selectedYear = state.year
     // окно папок по умолчанию в три строки, можно развернуть вдвое — как месяцы
@@ -1409,6 +1435,7 @@ private fun FilterHeader(
                 albumTitle = state.albumTitle,
                 kind = state.kind,
                 similarName = viewModel.similarName,
+                place = state.place,
                 // корневая крошка называет воронку и означает «всё сначала»:
                 // раньше она сбрасывала только папку, и в «похожих» тап по
                 // тексту «Фото и видео» не делал ничего вообще
@@ -1418,8 +1445,32 @@ private fun FilterHeader(
                 onClearMonth = { viewModel.clearMonth() },
                 onClearDay = { viewModel.clearDay() },
                 onClearAlbum = { viewModel.closeAlbum() },
-                onClearSimilar = { viewModel.exitSimilar() }
+                onClearSimilar = { viewModel.exitSimilar() },
+                onClearPlace = { viewModel.clearPlace() }
             )
+        }
+
+        // «＋ Альбом» из выборки: человек уже отобрал место или набрал запрос —
+        // пусть не выделяет триста плиток руками. Показываем только когда
+        // выборка сузилась, иначе кнопка означала бы «весь альбом из всего».
+        if (state.query.isNotBlank() || state.place.isNotBlank()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(WebColors.Panel2)
+                        .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
+                        .clickable { onAlbumFromView() }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        t("＋ Альбом", "＋ Album"),
+                        color = WebColors.Text,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
         }
 
         // полоса лет (.timeline) — при поиске тоже, иначе дату не выбрать
@@ -1558,13 +1609,15 @@ private fun Crumbs(
     albumTitle: String,
     kind: String,
     similarName: String,
+    place: String,
     onRoot: () -> Unit,
     onPickDir: (String) -> Unit,
     onClearYear: () -> Unit,
     onClearMonth: () -> Unit,
     onClearDay: () -> Unit,
     onClearAlbum: () -> Unit,
-    onClearSimilar: () -> Unit
+    onClearSimilar: () -> Unit,
+    onClearPlace: () -> Unit
 ) {
     // Крошки показывали только последнюю папку: уйдя на два уровня вглубь,
     // человек не видел, откуда пришёл. Теперь вся цепочка от корня диска,
@@ -1604,6 +1657,11 @@ private fun Crumbs(
                     onClearMonth()
                 }
             }
+        }
+        // Место: точная выборка «всё, что снято здесь», крестик снимает её
+        if (place.isNotBlank()) {
+            CrumbSep("›")
+            CrumbLink("📍 " + place + " ✕", bold = true) { onClearPlace() }
         }
         // «Похожие на …»: режим, а не фильтр — крестик возвращает всю ленту
         if (similarName.isNotBlank()) {
@@ -3080,16 +3138,21 @@ private fun EventBand(
                             Box(
                                 Modifier
                                     .clip(RoundedCornerShape(7.dp))
-                                    .background(WebColors.Accent.copy(alpha = 0.18f))
-                                    .border(1.dp, WebColors.Accent, RoundedCornerShape(7.dp))
+                                    // Действие в подсказке не должно выглядеть уже
+                                    // нажатым: синяя заливка и акцентная рамка
+                                    // читались как «включено». Как в вебе —
+                                    // нейтральный фон и обычный текст.
+                                    .background(WebColors.Panel)
+                                    .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
                                     // 34 dp — палец, а не курсор: кнопка должна попадаться
                                     .clickable { onAccept(chip) }
                                     .padding(horizontal = 10.dp, vertical = 7.dp)
                             ) {
                                 Text(
                                     t("Собрать", "Build"),
-                                    color = WebColors.Accent,
+                                    color = WebColors.Text,
                                     fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1
                                 )
                             }

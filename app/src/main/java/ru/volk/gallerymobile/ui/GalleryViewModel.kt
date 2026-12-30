@@ -38,6 +38,14 @@ data class UiState(
     val photos: List<Photo> = emptyList(),
     val total: Int = 0,
     val query: String = "",
+    /**
+     * Точная выборка по месту: `?place=` на сервере (`place_fold = fold(place)`).
+     *
+     * Отдельно от [query], потому что текстовый поиск подмешивает смысловые
+     * совпадения из других городов: тап по «Санкт-Петербург» в просмотре
+     * показывал питерские фото с подписями про Петербург, но не все подряд.
+     */
+    val place: String = "",
     val sort: String = "taken_desc",
     /**
      * "" — всё, "photo" — только снимки, "video" — только видео,
@@ -224,6 +232,8 @@ class GalleryViewModel : ViewModel() {
         if (repo == null) {
             repo = repository
             memsOpen = repository.memsOpen()
+            memsOn = repository.memsOn()
+            eventsOn = repository.eventsOn()
             // Пока адреса нет, грузить нечего: экран покажет инструкцию.
             // А вот плохой логин/пароль — это уже ошибка входа, её надо
             // показать в ленте, поэтому проверяем только адрес.
@@ -511,16 +521,37 @@ class GalleryViewModel : ViewModel() {
      */
     /** «Чистая» главная: ни поиска, ни папки, ни года, ни альбома, ни типа. */
     private val cleanMain: Boolean
-        get() = state.dir.isBlank() && state.query.isBlank() && state.album == null &&
-            state.year == null && state.month == null && state.day.isBlank() &&
-            state.kind.isBlank() && similarId == null
+        get() = state.dir.isBlank() && state.query.isBlank() && state.place.isBlank() &&
+            state.album == null && state.year == null && state.month == null &&
+            state.day.isBlank() && state.kind.isBlank() && similarId == null
+
+    /** Галочка «Собрать альбом?» в настройках: выключили — полки нет вовсе. */
+    var eventsOn by mutableStateOf(true)
+        private set
+
+    /** Галочка «В этот день» в настройках. */
+    var memsOn by mutableStateOf(true)
+        private set
+
+    /**
+     * Перечитать галочки полок: их ставят в настройках, а вьюмодель живёт
+     * дальше и иначе показывала бы полку, которую человек только что выключил.
+     */
+    fun reloadViewPrefs() {
+        val r = repo ?: return
+        val wasMems = memsOn
+        memsOn = r.memsOn()
+        eventsOn = r.eventsOn()
+        if (!wasMems && memsOn && memories.isEmpty()) loadMemories()
+    }
 
     /** Полка «Собрать альбом?»: только на чистой главной и когда есть что предложить. */
     val eventsVisible: Boolean
-        get() = cleanMain && eventChips.isNotEmpty()
+        get() = eventsOn && cleanMain && eventChips.isNotEmpty()
 
     val memoriesVisible: Boolean
-        get() = state.dir.isBlank() && state.query.isBlank() && state.album == null &&
+        get() = memsOn && state.dir.isBlank() && state.query.isBlank() &&
+            state.place.isBlank() && state.album == null &&
             state.year == null && state.month == null && state.day.isBlank() &&
             state.kind.isBlank() && similarId == null && memories.isNotEmpty()
 
@@ -546,7 +577,8 @@ class GalleryViewModel : ViewModel() {
                 // сортировку шлём только если она не «по умолчанию»: иначе
                 // в описательном поиске сервер должен держать релевантность
                 sort = state.sort.takeIf { it != "taken_desc" },
-                valbum = state.album
+                valbum = state.album,
+                place = state.place.ifBlank { null }
             )
         } else {
             r.loadPhotos(
@@ -563,7 +595,8 @@ class GalleryViewModel : ViewModel() {
                 scope = scopeParam,
                 valbum = state.album,
                 day = dayParam,
-                tz = tzParam
+                tz = tzParam,
+                place = state.place.ifBlank { null }
             )
         }
 
@@ -604,7 +637,8 @@ class GalleryViewModel : ViewModel() {
         dropSimilar()
         val q = text.trim()
         if (q == state.query) return
-        state = state.copy(query = q)
+        // Набрал текст — значит ищет словами, а не «в этом городе»
+        state = state.copy(query = q, place = "")
         reloadFacets()
         refresh(reset = true, force = true)
     }
@@ -653,7 +687,10 @@ class GalleryViewModel : ViewModel() {
             state.album == null
         ) return
         // заход в папку всегда выводит из альбома: это два разных разреза ленты
-        state = state.copy(dir = path, year = null, month = null, album = null, albumTitle = "")
+        state = state.copy(
+            dir = path, year = null, month = null, album = null, albumTitle = "",
+            place = ""
+        )
         reloadFacets()
         refresh(reset = true, force = true)
     }
@@ -686,9 +723,11 @@ class GalleryViewModel : ViewModel() {
     /**
      * Из просмотра файла: искать всё, что снято в этом городе.
      *
-     * Место ищется на сервере вместе с именами файлов, поэтому достаточно
-     * положить город в строку поиска. Папку, альбом и дату сбрасываем: иначе
-     * поиск пойдёт «внутри» случайного месяца и вернёт пустоту.
+     * Город уходит отдельным параметром `?place=`: это точная выборка
+     * «все фото, снятые здесь». Текстовый поиск для этого не годится —
+     * он подмешивает смысловые совпадения и чужие города.
+     * Папку, альбом и дату сбрасываем: иначе выборка пойдёт «внутри»
+     * случайного месяца и вернёт пустоту.
      */
     fun openPlaceFromViewer(place: String) {
         dropSimilar()
@@ -697,10 +736,33 @@ class GalleryViewModel : ViewModel() {
         state = state.copy(
             dir = "", year = null, month = null,
             album = null, albumTitle = "",
-            query = q, kind = ""
+            query = "", kind = "", place = q
         )
         reloadFacets()
         refresh(reset = true, force = true)
+    }
+
+    /** Крестик на крошке места: обратно ко всей галерее. */
+    fun clearPlace() {
+        dropSimilar()
+        if (state.place.isBlank()) return
+        state = state.copy(place = "")
+        reloadFacets()
+        refresh(reset = true, force = true)
+    }
+
+    /** id текущей выборки — «＋ Альбом» из места или запроса. */
+    suspend fun viewIds(): List<Long> {
+        val r = repo ?: return emptyList()
+        return withContext(Dispatchers.IO) {
+            r.viewIds(
+                q = state.query.ifBlank { null },
+                dir = state.dir.ifBlank { null },
+                year = state.year, month = state.month,
+                kind = kindParam, valbum = state.album,
+                place = state.place.ifBlank { null }
+            )
+        }
     }
 
     fun openDateFromViewer(year: Int, month: Int) {
@@ -708,7 +770,7 @@ class GalleryViewModel : ViewModel() {
         if (month !in 1..12) return
         state = state.copy(
             dir = "", album = null, albumTitle = "",
-            query = "", kind = "",
+            query = "", kind = "", place = "",
             year = year, month = month
         )
         reloadFacets()
@@ -728,7 +790,7 @@ class GalleryViewModel : ViewModel() {
         state = state.copy(
             dir = "", year = null, month = null, day = "",
             album = null, albumTitle = "",
-            query = "", kind = ""
+            query = "", kind = "", place = ""
         )
         refresh(reset = true, force = true)
     }
@@ -802,7 +864,7 @@ class GalleryViewModel : ViewModel() {
         state = state.copy(
             day = day, year = year, month = null,
             dir = "", album = null, albumTitle = "",
-            query = "", kind = ""
+            query = "", kind = "", place = ""
         )
         reloadFacets()
         refresh(reset = true, force = true)
@@ -869,7 +931,7 @@ class GalleryViewModel : ViewModel() {
         state = state.copy(
             album = album.id,
             albumTitle = album.displayName,
-            dir = "", year = null, month = null
+            dir = "", year = null, month = null, place = ""
         )
         reloadFacets()
         refresh(reset = true, force = true)
@@ -975,11 +1037,11 @@ class GalleryViewModel : ViewModel() {
         if (!wasSimilar &&
             state.dir.isBlank() && state.year == null && state.month == null &&
             state.query.isEmpty() && state.sort == "taken_desc" && state.kind.isBlank() &&
-            state.album == null
+            state.album == null && state.place.isBlank()
         ) return
         state = state.copy(
             dir = "", year = null, month = null, query = "",
-            sort = "taken_desc", kind = "", album = null, albumTitle = ""
+            sort = "taken_desc", kind = "", album = null, albumTitle = "", place = ""
         )
         reloadFacets()
         refresh(reset = true, force = true)
@@ -1008,7 +1070,8 @@ class GalleryViewModel : ViewModel() {
                     hidden = hiddenParam,
                     notes = notesParam,
                     scope = scopeParam,
-                    valbum = state.album
+                    valbum = state.album,
+                    place = state.place.ifBlank { null }
                 )
             }
             // Список папок — дети текущей папки (`?parent=`), как в вебе.
