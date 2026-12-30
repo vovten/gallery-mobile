@@ -1015,7 +1015,11 @@ private fun PhotosTab(
                 hideLabel = if (willHide) t("Скрыть", "Hide") else t("Показать", "Show"),
                 willHide = willHide,
                 busy = bulkBusy || albumBusy,
-                canManage = viewModel.isAdmin,
+                // Право скрывать и право удалять — не одно и то же и не
+                // «админ». Человек с разрешением на скрытие раньше видел в
+                // мультивыборе только «В альбом», хотя одиночное фото скрыть мог.
+                canHide = viewModel.isAdmin || viewModel.canHide,
+                canDelete = viewModel.isAdmin || viewModel.canDelete,
                 inAlbum = state.album != null,
                 onAlbum = { albumPick = selected.toList(); albumSuggest = null },
                 onRemoveFromAlbum = { runRemoveFromAlbum() },
@@ -1336,7 +1340,8 @@ private fun BulkBar(
     hideLabel: String,
     willHide: Boolean,
     busy: Boolean,
-    canManage: Boolean,
+    canHide: Boolean,
+    canDelete: Boolean,
     inAlbum: Boolean,
     onAlbum: () -> Unit,
     onRemoveFromAlbum: () -> Unit,
@@ -1381,7 +1386,7 @@ private fun BulkBar(
                 )
             }
         }
-        if (canManage) {
+        if (canHide) {
             BulkAction(
                 label = hideLabel,
                 tint = WebColors.Text,
@@ -1394,6 +1399,8 @@ private fun BulkBar(
                     modifier = Modifier.size(22.dp)
                 )
             }
+        }
+        if (canDelete) {
             BulkAction(
                 label = t("Удалить", "Delete"),
                 tint = Color(0xFFFF6B6B),
@@ -1797,7 +1804,9 @@ private fun rootCrumbText(kind: String, isAdmin: Boolean): String = when (kind) 
     "notes" -> t("С заметками", "With notes")
     // Корень зовётся так же, как первый пункт воронки: у админа «Фото и
     // видео» (это всё, кроме спрятанного), у обычного человека — «Всё».
-    else -> if (isAdmin) t("Фото и видео", "Photos & videos") else t("Всё", "All")
+    // «Фото и видео» для всех: слово «Всё» и путало, и требовало буквы ё,
+    // а этот пункт всё равно значит «всё, что видно», без спрятанного.
+    else -> t("Фото и видео", "Photos & videos")
 }
 
 @Composable
@@ -1845,12 +1854,12 @@ private fun KindMenu(
     // Первый пункт: у админа «Фото и видео» (всё, кроме спрятанного), у
     // обычного человека — «Всё». Скрытое ему не выдаётся по правам, и
     // уточнение в названии только сбивало.
-    val defLabel = if (isAdmin) t("Фото и видео", "Photos & videos") else t("Всё", "All")
-    val defIcon = if (isAdmin) R.drawable.ic_kind_media else R.drawable.ic_kind_all
+    val defLabel = t("Фото и видео", "Photos & videos")
+    val defIcon = R.drawable.ic_kind_media
     val all = listOf(
         Triple("", defLabel, defIcon),
         // «Всё» с показом спрятанного — только админу
-        Triple("all", t("Всё", "All"), R.drawable.ic_kind_all),
+        Triple("all", t("Все", "All"), R.drawable.ic_kind_all),
         Triple("photo", t("Фото", "Photos"), R.drawable.ic_kind_photo),
         Triple("video", t("Видео", "Videos"), R.drawable.ic_kind_video),
         // скрытое по умолчанию видит только админ; пункт идёт перед избранным

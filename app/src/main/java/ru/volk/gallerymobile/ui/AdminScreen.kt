@@ -1410,7 +1410,7 @@ private fun RootsTree(
             Modifier.fillMaxWidth().padding(top = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ToolChip(t("✓ Всё", "✓ All"), enabled) {
+            ToolChip(t("✓ Все", "✓ All"), enabled) {
                 val all = allRoots.toSet()
                 checked = all
                 deny = emptySet()
