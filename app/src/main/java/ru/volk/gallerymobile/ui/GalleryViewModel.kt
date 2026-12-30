@@ -164,6 +164,14 @@ class GalleryViewModel : ViewModel() {
     var vAlbums by mutableStateOf<List<VAlbum>>(emptyList())
         private set
 
+    /**
+     * Чужие подборки, спрятанные у себя. Держим отдельно от [vAlbums]:
+     * в ленте их нет, а в настройках → «Просмотр» они должны быть видны,
+     * иначе спрятанное не вернуть.
+     */
+    var hiddenVAlbums by mutableStateOf<List<VAlbum>>(emptyList())
+        private set
+
     var facetsLoading by mutableStateOf(false)
         private set
 
@@ -938,8 +946,28 @@ class GalleryViewModel : ViewModel() {
     fun loadVAlbums() {
         val r = repo ?: return
         viewModelScope.launch {
-            vAlbums = withContext(Dispatchers.IO) { r.vAlbums() }
+            val d = withContext(Dispatchers.IO) { r.vAlbumsData() }
+            vAlbums = d.list
+            hiddenVAlbums = d.hidden
         }
+    }
+
+    /**
+     * Спрятать чужой альбом у себя или вернуть. null — успех.
+     * Если спрятали тот, что открыт, лента возвращается к общему списку.
+     */
+    suspend fun hideAlbum(album: VAlbum, on: Boolean): String? {
+        val r = repo ?: return t("Нет подключения к серверу", "No connection to the server")
+        val err = withContext(Dispatchers.IO) { r.hideVAlbum(album.id, on) }
+        if (err == null) {
+            if (on && state.album == album.id) {
+                state = state.copy(album = null, albumTitle = "")
+                reloadFacets()
+                refresh(reset = true, force = true)
+            }
+            loadVAlbums()
+        }
+        return err
     }
 
     /** Открыть альбом: это фильтр ленты, а не отдельный экран. */

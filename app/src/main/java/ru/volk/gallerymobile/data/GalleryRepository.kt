@@ -546,12 +546,31 @@ class GalleryRepository(private val context: Context) {
      * Виртуальные альбомы. Ошибку не отдаём: пустой список читается как
      * «альбомов нет», а ругаться на недоступный сервер уже есть где.
      */
-    suspend fun vAlbums(): List<VAlbum> {
-        if (ensureAuth() != null) return emptyList()
+    suspend fun vAlbums(): List<VAlbum> = vAlbumsData().list
+
+    /** Тот же список плюс спрятанные: им нужен настройкам, а не ленте. */
+    suspend fun vAlbumsData(): VAlbumList {
+        if (ensureAuth() != null) return VAlbumList()
         return try {
-            api.vAlbums().list
+            api.vAlbums()
         } catch (e: Exception) {
-            emptyList()
+            VAlbumList()
+        }
+    }
+
+    /** Спрятать чужой альбом у себя или вернуть. null — успех. */
+    suspend fun hideVAlbum(albumId: Long, on: Boolean): String? {
+        ensureAuth()?.let { return it }
+        return try {
+            val r = api.hideVAlbum(AlbumShareRequest(albumId, on))
+            if (r.ok) null else (r.error ?: t("Сервер не подтвердил", "The server did not confirm"))
+        } catch (e: HttpException) {
+            albumError(e)
+        } catch (e: IOException) {
+            t("Нет связи с сервером", "No connection to the server")
+        } catch (e: Exception) {
+            t("Не удалось изменить список: ", "Could not change the list: ") +
+                (e.message ?: e.javaClass.simpleName)
         }
     }
 

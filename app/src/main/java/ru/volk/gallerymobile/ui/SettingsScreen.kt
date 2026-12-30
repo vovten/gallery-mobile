@@ -91,6 +91,7 @@ import ru.volk.gallerymobile.data.MediaFolder
 import ru.volk.gallerymobile.data.MediaFolders
 import ru.volk.gallerymobile.data.PhoneUpload
 import ru.volk.gallerymobile.data.Settings
+import ru.volk.gallerymobile.data.VAlbum
 
 /** Состояние проверки связи — только для показа внизу экрана. */
 private sealed class LinkState {
@@ -138,9 +139,22 @@ fun SettingsScreen(
     // на телефоне и на ноутбуке они могут быть разными.
     var memsOn by remember { mutableStateOf(Settings.memsOn(context)) }
     var eventsOn by remember { mutableStateOf(Settings.eventsOn(context)) }
-    // Две вкладки: общие настройки и выгрузка. Раньше всё было одной простынёй,
-    // и блок выгрузки терялся между языком и ползунком задержки.
+    // Четыре вкладки: общие, просмотр, поиск и выгрузка. Раньше всё было одной
+    // простынёй, и блок выгрузки терялся между языком и ползунком задержки.
+    // «Просмотр» — всё, что про показ: полки на главной и спрятанные подборки.
     var tab by remember { mutableStateOf("main") }
+
+    // Чужие подборки, спрятанные у себя. Список тянем при открытии вкладки:
+    // на «Общих» он не нужен, а лишний запрос на каждом заходе — тоже.
+    var hiddenAlbums by remember { mutableStateOf<List<VAlbum>>(emptyList()) }
+    var hiddenLoaded by remember { mutableStateOf(false) }
+    var hiddenBusyId by remember { mutableStateOf(0L) }
+    LaunchedEffect(tab) {
+        if (tab == "view") {
+            hiddenAlbums = withContext(Dispatchers.IO) { repo.vAlbumsData().hidden }
+            hiddenLoaded = true
+        }
+    }
 
     // что уже сохранено — чтобы не дёргать сервер и ленту впустую
     var savedBase by remember { mutableStateOf(Settings.baseUrl(context)) }
@@ -427,13 +441,18 @@ fun SettingsScreen(
                 )
             }
 
+            // Четыре вкладки в одну строку: подписи короткие, а шрифт мельче —
+            // «Просмотр» иначе не влезал на узких экранах.
             SegmentedRow(
                 options = listOf(
                     "main" to t("Общие", "General"),
+                    "view" to t("Просмотр", "View"),
+                    "search" to t("Поиск", "Search"),
                     "upload" to t("Выгрузка", "Upload")
                 ),
                 selected = tab,
-                onSelect = { tab = it }
+                onSelect = { tab = it },
+                small = true
             )
 
             if (tab == "main") {
@@ -534,8 +553,7 @@ fun SettingsScreen(
                 }
             )
 
-            Spacer(Modifier.height(6.dp))
-
+            } else if (tab == "view") {
             // ---------- полки на главной
             SectionTitle(t("На главной", "On the home screen"))
             CheckRow(
@@ -555,8 +573,77 @@ fun SettingsScreen(
                 }
             )
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(10.dp))
 
+            // ---------- скрытые подборки
+            SectionTitle(t("Скрытые альбомы", "Hidden albums"))
+            if (!hiddenLoaded) {
+                Text(t("Загружаю…", "Loading…"), fontSize = 12.sp, color = WebColors.Muted)
+            } else if (hiddenAlbums.isEmpty()) {
+                Text(
+                    t("Нет скрытых альбомов.", "No hidden albums."),
+                    fontSize = 12.sp,
+                    color = WebColors.Muted
+                )
+            } else {
+                hiddenAlbums.forEach { a ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(WebColors.Panel2)
+                            .border(1.dp, WebColors.Line, RoundedCornerShape(9.dp))
+                            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            a.displayName,
+                            fontSize = 13.sp,
+                            color = WebColors.Text,
+                            maxLines = 2,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(WebColors.AccentSoft)
+                                .clickable(enabled = hiddenBusyId != a.id) {
+                                    scope.launch {
+                                        hiddenBusyId = a.id
+                                        val err = withContext(Dispatchers.IO) {
+                                            repo.hideVAlbum(a.id, false)
+                                        }
+                                        hiddenAlbums = withContext(Dispatchers.IO) {
+                                            repo.vAlbumsData().hidden
+                                        }
+                                        hiddenBusyId = 0L
+                                        // Список в ленте живёт в другом месте —
+                                        // просим перечитать её, иначе альбом
+                                        // вернётся только после перезапуска.
+                                        onUploadEnabled()
+                                        if (err != null) {
+                                            Notice.say(err)
+                                        } else {
+                                            Notice.say(
+                                                t("Альбом снова в подборках", "Album is back in your list")
+                                            )
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                t("Вернуть", "Restore"),
+                                fontSize = 12.sp,
+                                color = WebColors.AccentText
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+            } else if (tab == "search") {
             Text(
                 t(
                     "Задержка поиска: ${(delayMs / 1000.0).toString().let { v -> if (v.endsWith(".0")) v.dropLast(2) else v }} с",
@@ -1226,7 +1313,9 @@ private fun SectionTitle(text: String) {
 private fun SegmentedRow(
     options: List<Pair<String, String>>,
     selected: String,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    /** Мелкий шрифт: когда вкладок четыре и подписи длинные. */
+    small: Boolean = false
 ) {
     Row(
         Modifier.fillMaxWidth(),
@@ -1250,7 +1339,8 @@ private fun SegmentedRow(
             ) {
                 Text(
                     label,
-                    fontSize = 13.sp,
+                    fontSize = if (small) 12.sp else 13.sp,
+                    maxLines = 1,
                     color = if (active) WebColors.AccentText else WebColors.Text
                 )
             }

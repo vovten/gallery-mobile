@@ -1092,6 +1092,19 @@ private fun PhotosTab(
     if (setAlbum != null) {
         AlbumSettingsDialog(
             album = setAlbum,
+            onHide = {
+                scope.launch {
+                    val err = viewModel.hideAlbum(setAlbum, true)
+                    albumSettings = null
+                    toast(
+                        if (err != null) err
+                        else t(
+                            "Альбом скрыт — вернуть можно в настройках",
+                            "Album hidden — you can restore it in settings"
+                        )
+                    )
+                }
+            },
             onToggle = { on ->
                 scope.launch {
                     val err = viewModel.setAlbumShared(setAlbum.id, on)
@@ -1457,6 +1470,9 @@ private fun FilterHeader(
     val selectedYear = state.year
     // окно папок по умолчанию в три строки, можно развернуть вдвое — как месяцы
     var foldersExpanded by rememberSaveable { mutableStateOf(false) }
+    // У альбомов птичка другая: своей прокрутки у списка нет, поэтому здесь
+    // она прячет строки целиком (как ⌄ у папок в вебе).
+    var albumsListOpen by rememberSaveable { mutableStateOf(true) }
 
     Column(Modifier.fillMaxWidth()) {
         // окно папок — тоже часть прокручиваемого блока, уезжает вместе с датами.
@@ -1478,6 +1494,8 @@ private fun FilterHeader(
             AlbumsPanel(
                 albums = viewModel.vAlbums,
                 activeAlbum = state.album,
+                open = albumsListOpen,
+                onToggleOpen = { albumsListOpen = !albumsListOpen },
                 onOpenAlbum = { viewModel.openAlbum(it) },
                 onNewAlbum = onNewAlbum,
                 onAlbumSettings = onAlbumSettings
@@ -1767,9 +1785,9 @@ private fun rootCrumbText(kind: String): String = when (kind) {
     "hidden" -> t("Скрытые", "Hidden")
     "fav" -> t("Избранное", "Favorites")
     "notes" -> t("С заметками", "With notes")
-    // Корень называется «Галерея», а не «Фото и видео»: это имя всего
-    // собрания, а не перечисление типов. Воронка зовёт этот же пункт так же.
-    else -> t("Галерея", "Gallery")
+    // Корень называется «Фото и видео»: так понятнее, чем «Галерея» — это
+    // содержимое ленты, а не название раздела. Воронка зовёт этот пункт так же.
+    else -> t("Фото и видео", "Photos & videos")
 }
 
 @Composable
@@ -1816,10 +1834,9 @@ private fun KindMenu(
     // чтобы пункт узнавался по картинке, а не только по слову.
     // Первый пункт у админа — «Фото и видео» (без скрытого), у обычного
     // пользователя он же и есть «Всё»: скрытое ему не выдаётся по правам.
-    // Один и тот же пункт у всех зовётся «Галерея»: у админа это «всё, кроме
-    // спрятанного», у обычного человека — всё, что ему видно. Разные слова
-    // для одного состояния только путали.
-    val defLabel = t("Галерея", "Gallery")
+    // Один и тот же пункт у всех зовётся «Фото и видео»: у админа это «всё,
+    // кроме спрятанного», у обычного человека — всё, что ему видно.
+    val defLabel = t("Фото и видео", "Photos & videos")
     val defIcon = if (isAdmin) R.drawable.ic_kind_media else R.drawable.ic_kind_all
     val all = listOf(
         Triple("", defLabel, defIcon),
@@ -1829,9 +1846,10 @@ private fun KindMenu(
         Triple("video", t("Видео", "Videos"), R.drawable.ic_kind_video),
         // скрытое по умолчанию видит только админ; пункт идёт перед избранным
         Triple("hidden", t("Скрытые", "Hidden"), R.drawable.ic_kind_hidden),
-        Triple("fav", t("Избранное", "Favorites"), R.drawable.ic_kind_fav),
-        // файлы, у которых есть хоть одна заметка: их ищут глазами, а не по слову
-        Triple("notes", t("С заметками", "With notes"), R.drawable.ic_kind_notes)
+        Triple("fav", t("Избранное", "Favorites"), R.drawable.ic_kind_fav)
+        // «С заметками» из меню убрали (30.12): пункт дублировал поиск,
+        // а меню из семи строк читалось хуже. Сам код kind=notes сервер
+        // по-прежнему понимает.
     )
     // Код пункта в настройке: у «Всё» пустая строка, в настройке она зовётся "all".
     fun codeOf(kind: String) = if (kind.isBlank()) "all" else kind
@@ -2279,6 +2297,9 @@ private fun AutoScrollText(
 private fun AlbumsPanel(
     albums: List<VAlbum>,
     activeAlbum: Long?,
+    /** Развёрнут ли список; свернуть можно птичкой в шапке — как у папок. */
+    open: Boolean,
+    onToggleOpen: () -> Unit,
     onOpenAlbum: (VAlbum) -> Unit,
     onNewAlbum: () -> Unit,
     onAlbumSettings: (VAlbum) -> Unit
@@ -2363,7 +2384,25 @@ private fun AlbumsPanel(
                     fontWeight = FontWeight.Medium
                 )
             }
+            Spacer(Modifier.width(6.dp))
+            // Та же птичка, что у папок: ⌃ развёрнуто, ⌄ свёрнуто. Список
+            // альбомов без своей прокрутки, поэтому «свернуть» = спрятать строки.
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(WebColors.Panel2)
+                    .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
+                    .clickable { onToggleOpen() }
+                    .padding(horizontal = 8.dp, vertical = 3.dp)
+            ) {
+                Text(
+                    if (open) "\u2303" else "\u2304",
+                    color = if (open) WebColors.Accent else WebColors.Muted,
+                    fontSize = 12.sp
+                )
+            }
         }
+        if (!open) return@Column
         Spacer(Modifier.height(6.dp))
         if (albums.isEmpty()) {
             Text(
@@ -2466,7 +2505,9 @@ private fun AlbumItem(
         // узнавать. Значки были 11 sp, попасть пальцем было нельзя: теперь
         // каждый — в квадратной площадке 32 dp, а сам значок прижат к правому
         // краю площадки: строка не раздувается, шестерёнка стоит у кромки.
-        if (album.canShare || album.canEdit) {
+        // У чужого альбома шестерёнка тоже нужна: в ней «Скрыть из моих
+        // подборок», иначе альбом, которым поделились, не убрать.
+        if (album.canShare || album.canEdit || album.canHide) {
             Box(
                 Modifier
                     .size(32.dp)
@@ -2491,6 +2532,7 @@ private fun AlbumItem(
 @Composable
 private fun AlbumSettingsDialog(
     album: VAlbum,
+    onHide: () -> Unit,
     onToggle: (Boolean) -> Unit,
     onRename: suspend (String) -> String?,
     onDelete: () -> Unit,
@@ -2557,6 +2599,9 @@ private fun AlbumSettingsDialog(
                 }
             }
             Column {
+                // Чужой альбом переименовывать и раздавать нельзя — в его
+                // настройках остаётся ровно одно действие: спрятать у себя.
+                if (album.canEdit) {
                 Text(t("Название", "Name"), color = WebColors.Muted, fontSize = 11.sp)
                 Spacer(Modifier.height(4.dp))
                 BasicTextField(
@@ -2647,6 +2692,37 @@ private fun AlbumSettingsDialog(
                         ),
                         color = WebColors.Muted,
                         fontSize = 12.sp
+                    )
+                }
+                }
+                if (album.canHide) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onHide() }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            t("Скрыть из моих подборок", "Hide from my albums"),
+                            color = WebColors.Accent,
+                            fontSize = 14.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text("›", color = WebColors.Muted, fontSize = 18.sp)
+                    }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        t(
+                            "Альбом исчезнет из списка у вас. Вернуть его можно " +
+                                "в настройках → «Просмотр».",
+                            "The album disappears from your list. You can bring it " +
+                                "back in settings → “View”."
+                        ),
+                        color = WebColors.Muted,
+                        fontSize = 11.5.sp
                     )
                 }
                 // Ссылка нужна и на закрытый альбом: именно её и отправляют

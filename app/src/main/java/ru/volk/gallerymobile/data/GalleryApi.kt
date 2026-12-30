@@ -231,6 +231,10 @@ interface GalleryApi {
     @POST("api/valbums/rename")
     suspend fun renameVAlbum(@Body body: AlbumRenameRequest): AlbumAddResponse
 
+    /** Спрятать чужой альбом у себя или вернуть его: скрытие личное и обратимое. */
+    @POST("api/valbums/hide")
+    suspend fun hideVAlbum(@Body body: AlbumShareRequest): AlbumAddResponse
+
     /** Выдать/отозвать доступ к альбому пользователю (админ). */
     @POST("api/valbums/access")
     suspend fun albumAccess(@Body body: AlbumAccessRequest): AlbumAddResponse

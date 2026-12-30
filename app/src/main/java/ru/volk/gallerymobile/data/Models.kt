@@ -311,14 +311,20 @@ data class VAlbum(
     /** Владелец открыл альбом всем — виден в полке у любого пользователя. */
     @SerializedName("visible_all") val visibleAll: Boolean = false,
     /** Может ли текущий человек открывать/закрывать альбом (владелец или админ). */
-    @SerializedName("can_share") val canShare: Boolean = false
+    @SerializedName("can_share") val canShare: Boolean = false,
+    /** Чужой альбом: его можно спрятать у себя и вернуть из настроек. */
+    @SerializedName("can_hide") val canHide: Boolean = false,
+    /** Альбом этого человека (свой прятать нечего). */
+    @SerializedName("mine") val mine: Boolean = false
 ) {
     val displayName: String get() = title?.takeIf { it.isNotBlank() } ?: "Без названия"
 }
 
 data class VAlbumList(
     @SerializedName("albums") val albums: List<VAlbum> = emptyList(),
-    @SerializedName("items") val items: List<VAlbum> = emptyList()
+    @SerializedName("items") val items: List<VAlbum> = emptyList(),
+    /** Чужие альбомы, которые человек спрятал: их видно в настройках → «Просмотр». */
+    @SerializedName("hidden") val hidden: List<VAlbum> = emptyList()
 ) {
     val list: List<VAlbum> get() = if (albums.isNotEmpty()) albums else items
 }
