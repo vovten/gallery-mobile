@@ -444,28 +444,34 @@ fun AppRoot(viewModel: GalleryViewModel) {
             )
         }
 
-        // Лёгкий текст по центру — самый верхний слой: без фона, без рамки,
-        // просто буквы. Появился, подержался, растаял.
+        // Сообщение — внизу экрана и на подложке. По центру оно наезжало на
+        // «Сохранение…» с крутилкой, и два текста сливались в один; а без
+        // подложки светлые буквы терялись на светлом кадре.
         val noticeAlpha by animateFloatAsState(
             targetValue = if (Notice.text.isEmpty()) 0f else 1f,
             animationSpec = tween(durationMillis = if (Notice.text.isEmpty()) 220 else 120),
             label = "notice"
         )
         if (noticeAlpha > 0f) {
-            Text(
-                Notice.text,
-                color = Color.White,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center,
-                style = TextStyle(
-                    shadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 1f), 6f)
-                ),
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 36.dp)
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 96.dp)
+                    .padding(horizontal = 16.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(WebColors.Panel.copy(alpha = 0.96f))
+                    .border(1.dp, WebColors.Line, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 14.dp, vertical = 9.dp)
                     .alpha(noticeAlpha)
-            )
+            ) {
+                Text(
+                    Notice.text,
+                    color = WebColors.Text,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }
@@ -1498,6 +1504,7 @@ private fun FilterHeader(
                 activeAlbum = state.album,
                 open = albumsListOpen,
                 onToggleOpen = { albumsListOpen = !albumsListOpen },
+                onCollapse = { albumsListOpen = false },
                 onOpenAlbum = { viewModel.openAlbum(it) },
                 onNewAlbum = onNewAlbum,
                 onAlbumSettings = onAlbumSettings
@@ -2303,6 +2310,8 @@ private fun AlbumsPanel(
     /** Развёрнут ли список; свернуть можно птичкой в шапке — как у папок. */
     open: Boolean,
     onToggleOpen: () -> Unit,
+    /** Свернуть список: зовём, когда человек уже выбрал подборку. */
+    onCollapse: () -> Unit,
     onOpenAlbum: (VAlbum) -> Unit,
     onNewAlbum: () -> Unit,
     onAlbumSettings: (VAlbum) -> Unit
@@ -2458,7 +2467,12 @@ private fun AlbumsPanel(
                     AlbumItem(
                         album = a,
                         active = a.id == activeAlbum,
-                        onOpen = { onOpenAlbum(a) },
+                        onOpen = {
+                            // выбрали подборку — список сворачиваем: иначе до
+                            // фотографий надо листать сами альбомы
+                            onCollapse()
+                            onOpenAlbum(a)
+                        },
                         onSettings = { onAlbumSettings(a) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2582,6 +2596,8 @@ private fun AlbumSettingsDialog(
     // Гостевая ссылка — отдельный диалог: в карточку настроек она не влезает,
     // а список ссылок растёт вниз и должен прокручиваться.
     var showGuest by remember { mutableStateOf(false) }
+    var showHideNote by remember { mutableStateOf(false) }
+    var showGuestNote by remember { mutableStateOf(false) }
 
     // Имя уходит на сервер одной функцией: и по паузе, и сразу по потере
     // фокуса. Диалог могли закрыть раньше конца паузы — правка терялась.
@@ -2728,53 +2744,75 @@ private fun AlbumSettingsDialog(
                 }
                 if (album.canHide) {
                     Spacer(Modifier.height(10.dp))
+                    // Птичка «›» обещала переход на другой экран, а строка
+                    // просто скрывает альбом. Пояснение ушло под «i»: абзац
+                    // под строкой отодвигал «Готово» и «Удалить».
                     Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onHide() }
-                            .padding(vertical = 6.dp),
+                        Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             t("Скрыть из моих подборок", "Hide from my albums"),
                             color = WebColors.Accent,
                             fontSize = 14.sp,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onHide() }
+                                .padding(vertical = 6.dp)
                         )
-                        Text("›", color = WebColors.Muted, fontSize = 18.sp)
+                        InfoDot(on = showHideNote) { showHideNote = !showHideNote }
                     }
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        t(
-                            "Альбом исчезнет из списка у вас. Вернуть его можно " +
-                                "в настройках → «Просмотр».",
-                            "The album disappears from your list. You can bring it " +
-                                "back in settings → “View”."
-                        ),
-                        color = WebColors.Muted,
-                        fontSize = 11.5.sp
-                    )
+                    if (showHideNote) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            t(
+                                "Альбом исчезнет из списка у вас, у владельца " +
+                                    "останется. Вернуть его можно в настройках → " +
+                                    "«Просмотр».",
+                                "The album disappears from your list but stays " +
+                                    "with its owner. You can bring it back in " +
+                                    "settings → “View”."
+                            ),
+                            color = WebColors.Muted,
+                            fontSize = 11.5.sp
+                        )
+                    }
                 }
                 // Ссылка нужна и на закрытый альбом: именно её и отправляют
                 // гостю. Поэтому строка стоит отдельно от галочки «Доступен всем».
                 if (album.canEdit) {
                     Spacer(Modifier.height(10.dp))
                     Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { showGuest = true }
-                            .padding(vertical = 6.dp),
+                        Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             t("Ссылка для гостей", "Guest link"),
                             color = WebColors.Accent,
                             fontSize = 14.sp,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { showGuest = true }
+                                .padding(vertical = 6.dp)
                         )
-                        Text("›", color = WebColors.Muted, fontSize = 18.sp)
+                        InfoDot(on = showGuestNote) { showGuestNote = !showGuestNote }
+                    }
+                    if (showGuestNote) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            t(
+                                "Открывается без входа и пароля от галереи. Гость " +
+                                    "увидит только этот альбом. Ссылку можно закрыть " +
+                                    "паролем, ограничить сроком и разрешить загрузку.",
+                                "Opens without signing in. The guest sees only this " +
+                                    "album. You can add a password, set an expiry " +
+                                    "and allow uploads."
+                            ),
+                            color = WebColors.Muted,
+                            fontSize = 11.5.sp
+                        )
                     }
                 }
             }
@@ -3304,9 +3342,13 @@ private fun EventBand(
             } else {
                 Spacer(Modifier.weight(1f))
             }
-            // Крестик убирает полку до захода в настройки и прижат к кромке
-            // карточки: с прежним отступом он читался как «съехал влево».
-            BandBtn("✕", t("Скрыть", "Hide"), atEdge = true) { onClose() }
+            // Крестик убирает полку до захода в настройки. Отступ справа
+            // компенсирует padding карточки: в потоке строки он всё равно
+            // читался как «съехал влево», а corner — это угол.
+            BandBtn(
+                "✕", t("Скрыть", "Hide"), atEdge = true,
+                modifier = Modifier.offset(x = 7.dp)
+            ) { onClose() }
         }
         // свёрнутая полка на этом заканчивается: только строка заголовка
         if (collapsed) return
@@ -3402,6 +3444,29 @@ private fun EventBand(
 }
 
 /**
+ * Кружок «i»: кнопка «показать пояснение». Один размер на все карточки —
+ * раньше в настройках альбома он был нарисован руками внутри места.
+ */
+@Composable
+private fun InfoDot(on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .padding(start = 8.dp)
+            .size(19.dp)
+            .clip(CircleShape)
+            .background(
+                if (on) WebColors.Accent.copy(alpha = 0.38f)
+                else WebColors.Accent.copy(alpha = 0.18f)
+            )
+            .border(1.dp, WebColors.Accent.copy(alpha = 0.65f), CircleShape)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text("i", color = WebColors.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+/**
  * Значок-кнопка полки: крестик убирает блок до захода в настройки.
  *
  * atEdge — кнопка последняя в строке: внутренний отступ справа убираем, иначе
@@ -3412,10 +3477,11 @@ private fun BandBtn(
     glyph: String,
     hint: String,
     atEdge: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Box(
-        Modifier
+        modifier
             .padding(start = 2.dp)
             .clip(RoundedCornerShape(7.dp))
             .clickable { onClick() }
