@@ -297,7 +297,9 @@ class GalleryRepository(private val context: Context) {
     suspend fun eventChips(limit: Int = 5): List<EventChip> {
         if (ensureAuth() != null) return emptyList()
         return try {
-            api.eventSuggest(limit).events
+            val tz = (java.util.TimeZone.getDefault().getOffset(
+                System.currentTimeMillis()) / 60000)
+            api.eventSuggest(limit, tz).events
         } catch (e: Exception) {
             emptyList()
         }

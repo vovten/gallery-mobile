@@ -122,7 +122,11 @@ interface GalleryApi {
 
     /** Полка «Собрать альбом?»: крупные события, которых нет в альбомах. */
     @GET("api/events/suggest")
-    suspend fun eventSuggest(@Query("limit") limit: Int = 5): EventChipsResponse
+    suspend fun eventSuggest(
+        @Query("limit") limit: Int = 5,
+        /** Пояс смотрящего: праздник и день рождения — дата на стене, не UTC. */
+        @Query("tz") tz: Int? = null
+    ): EventChipsResponse
 
     @POST("api/events/accept")
     suspend fun eventAccept(@Body body: EventKeyRequest): EventAcceptResponse
