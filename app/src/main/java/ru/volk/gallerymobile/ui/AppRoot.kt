@@ -484,6 +484,16 @@ private fun PhotosTab(
         Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
     }
 
+    /**
+     * Сообщение по центру экрана: внизу живут фильтры и счётчики, и подсказка
+     * «вернуть можно в настройках» там читалась бы как часть фильтра.
+     */
+    fun notice(text: String) {
+        val tst = Toast.makeText(context, text, Toast.LENGTH_SHORT)
+        tst.setGravity(android.view.Gravity.CENTER, 0, 0)
+        tst.show()
+    }
+
     fun runHideMany(hide: Boolean) {
         val ids = selected.toList()
         if (ids.isEmpty() || bulkBusy) return
@@ -848,6 +858,20 @@ private fun PhotosTab(
                         item(key = "events", span = { GridItemSpan(maxLineSpan) }) {
                             EventBand(
                                 chips = viewModel.eventChips,
+                                collapsed = viewModel.eventsCollapsed,
+                                onCollapse = { viewModel.changeEventsCollapsed(it) },
+                                onClose = {
+                                    // крестик = снять галочку в настройках, иначе
+                                    // полка вернулась бы после перезапуска
+                                    Settings.setEventsOn(context, false)
+                                    viewModel.reloadViewPrefs()
+                                    notice(
+                                        t(
+                                            "Скрыто. Вернуть можно в настройках",
+                                            "Hidden. You can turn it back on in settings"
+                                        )
+                                    )
+                                },
                                 onAccept = { chip ->
                                     scope.launch {
                                         val res = viewModel.acceptEvent(chip.key)
@@ -872,7 +896,17 @@ private fun PhotosTab(
                                 years = viewModel.memories,
                                 open = viewModel.memsOpen,
                                 onOpen = { d, y -> viewModel.openMemoryDay(d, y) },
-                                onOpenChange = { viewModel.changeMemsOpen(it) }
+                                onOpenChange = { viewModel.changeMemsOpen(it) },
+                                onClose = {
+                                    Settings.setMemsOn(context, false)
+                                    viewModel.reloadViewPrefs()
+                                    notice(
+                                        t(
+                                            "Скрыто. Вернуть можно в настройках",
+                                            "Hidden. You can turn it back on in settings"
+                                        )
+                                    )
+                                }
                             )
                         }
                     }
@@ -2131,21 +2165,26 @@ private fun AutoScrollText(
             constraints = Constraints()
         ).size.width
     }
-    val overPx = (textW - boxW).coerceAtLeast(0)
     val density = androidx.compose.ui.platform.LocalDensity.current
+    // 8 dp «воздуха» после последней буквы — как у веб-бегущей строки: без
+    // него текст упирается в край и обрывается на середине слова.
+    val gapPx = with(density) { 8.dp.toPx() }
+    val overPx = (textW + gapPx - boxW).coerceAtLeast(0f)
     val shift = with(density) { overPx.toDp() }
+    // Скорость постоянная — 75 dp в секунду: короткое название едет медленно,
+    // длинное не превращается в титры. Раньше длительность упиралась в потолок
+    // и скорость скакала от строки к строке.
+    val moveMs = (overPx / with(density) { 75.dp.toPx() } * 1000f).toInt()
+    val cycle = (moveMs / 0.82f).toInt().coerceIn(1200, 60000)
     val transition = rememberInfiniteTransition(label = "albumName")
     val phase by transition.animateFloat(
         initialValue = 0f,
-        targetValue = if (overPx > 0) 1f else 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(
-                // 75 dp/с — втрое быстрее прежнего: длинное название успевает
-                // проехать, пока человек ещё смотрит на список.
-                durationMillis = (overPx / 75f * 1000f).toInt().coerceIn(900, 5000),
-                easing = LinearEasing
-            ),
-            repeatMode = RepeatMode.Reverse
+            animation = tween(cycle, easing = LinearEasing),
+            // Только вперёд: туда-обратно читается как дёрганье, а не как
+            // «строка едет». Та же логика, что в вебе.
+            repeatMode = RepeatMode.Restart
         ),
         label = "albumNameShift"
     )
@@ -2161,7 +2200,11 @@ private fun AutoScrollText(
             fontSize = fontSize,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.offset(x = -(shift * phase))
+            // движение занимает 82 % цикла: 9 % стоим в начале, 9 % — в конце,
+            // чтобы глаз успел поймать первую букву
+            modifier = Modifier.offset(
+                x = -(shift * ((phase - 0.09f) / 0.82f).coerceIn(0f, 1f))
+            )
         )
     }
 }
@@ -2307,22 +2350,17 @@ private fun AlbumsPanel(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                shown.chunked(2).forEach { pair ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        pair.forEach { a ->
-                            AlbumItem(
-                                album = a,
-                                active = a.id == activeAlbum,
-                                onOpen = { onOpenAlbum(a) },
-                                onSettings = { onAlbumSettings(a) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
+                // Один альбом в строке: у людей длинные названия, и в двух
+                // колонках они не влезали даже с прокруткой. Строка целиком —
+                // и текст читается, и ⚙ не приходится искать вслепую.
+                shown.forEach { a ->
+                    AlbumItem(
+                        album = a,
+                        active = a.id == activeAlbum,
+                        onOpen = { onOpenAlbum(a) },
+                        onSettings = { onAlbumSettings(a) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
@@ -3071,6 +3109,9 @@ internal fun Chip(
 @Composable
 private fun EventBand(
     chips: List<EventChip>,
+    collapsed: Boolean,
+    onCollapse: (Boolean) -> Unit,
+    onClose: () -> Unit,
     onAccept: (EventChip) -> Unit,
     onSkip: (EventChip) -> Unit
 ) {
@@ -3081,16 +3122,45 @@ private fun EventBand(
             .clip(RoundedCornerShape(12.dp))
             .background(WebColors.Panel)
             .border(1.dp, WebColors.Line, RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 10.dp)
+            .padding(horizontal = 10.dp, vertical = if (collapsed) 8.dp else 10.dp)
     ) {
-        Text(
-            t("Собрать альбом?", "Build an album?"),
-            color = WebColors.Text,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            modifier = Modifier.padding(bottom = 8.dp)
-        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(
+                    if (collapsed) Modifier.clickable { onCollapse(false) }
+                    else Modifier
+                ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                t("Собрать альбом?", "Build an album?"),
+                color = WebColors.Text,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            if (collapsed) {
+                Text(
+                    "▸ " + fmtNum(chips.size),
+                    color = WebColors.Muted,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(start = 6.dp, end = 2.dp)
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            // Минус и крестик рядом, но делают разное: минус оставляет узкую
+            // полоску, крестик убирает полку до захода в настройки.
+            if (!collapsed) {
+                BandBtn("−", t("Свернуть в полоску", "Collapse")) { onCollapse(true) }
+            }
+            BandBtn("✕", t("Скрыть", "Hide")) { onClose() }
+        }
+        // свёрнутая полка на этом заканчивается: только строка заголовка
+        if (collapsed) return
+        Spacer(Modifier.height(8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(chips, key = { it.key }) { chip ->
                 val src = ApiFactory.absolute(context, chip.cover)
@@ -3109,8 +3179,13 @@ private fun EventBand(
                     ) {
                         if (src != null) {
                             AsyncImage(
-                                model = ImageRequest.Builder(context)
-                                    .data(src).crossfade(true).build(),
+                                // ImageRequest не собираем в теле композиции:
+                                // без remember он пересоздавался на каждый кадр
+                                // прокрутки и картинка мигала
+                                model = remember(chip.cover) {
+                                    ImageRequest.Builder(context)
+                                        .data(src).crossfade(true).build()
+                                },
                                 contentDescription = chip.title,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
@@ -3119,12 +3194,13 @@ private fun EventBand(
                     }
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.width(178.dp)) {
-                        Text(
+                        // Название едет в одну сторону, как в вебе: обрезанное
+                        // «Санкт-Петербург, 5–11 авгус…» ничего не говорит
+                        AutoScrollText(
                             chip.title,
                             color = WebColors.Text,
                             fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.fillMaxWidth()
                         )
                         Text(
                             fmtNum(chip.photos) + t(" фото", " photos") +
@@ -3135,16 +3211,14 @@ private fun EventBand(
                             modifier = Modifier.padding(top = 1.dp, bottom = 5.dp)
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // «Собрать» и «Не надо» — близнецы: раньше первая
+                            // была жирной и с заливкой, и читалась как «главная
+                            // кнопка экрана», хотя это равный выбор.
                             Box(
                                 Modifier
                                     .clip(RoundedCornerShape(7.dp))
-                                    // Действие в подсказке не должно выглядеть уже
-                                    // нажатым: синяя заливка и акцентная рамка
-                                    // читались как «включено». Как в вебе —
-                                    // нейтральный фон и обычный текст.
-                                    .background(WebColors.Panel)
                                     .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
-                                    // 34 dp — палец, а не курсор: кнопка должна попадаться
+                                    // 34 dp — палец, а не курсор
                                     .clickable { onAccept(chip) }
                                     .padding(horizontal = 10.dp, vertical = 7.dp)
                             ) {
@@ -3152,7 +3226,6 @@ private fun EventBand(
                                     t("Собрать", "Build"),
                                     color = WebColors.Text,
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1
                                 )
                             }
@@ -3165,7 +3238,7 @@ private fun EventBand(
                             ) {
                                 Text(
                                     t("Не надо", "Skip"),
-                                    color = WebColors.Muted,
+                                    color = WebColors.Text,
                                     fontSize = 12.sp,
                                     maxLines = 1
                                 )
@@ -3175,6 +3248,21 @@ private fun EventBand(
                 }
             }
         }
+    }
+}
+
+/** Значок-кнопка полки: минус сворачивает в полоску, крестик убирает блок. */
+@Composable
+private fun BandBtn(glyph: String, hint: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .padding(start = 2.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(glyph, color = WebColors.Muted, fontSize = 14.sp, maxLines = 1)
     }
 }
 
@@ -3192,7 +3280,8 @@ private fun MemoryBand(
     years: List<MemoryYear>,
     open: Boolean,
     onOpen: (String, Int?) -> Unit,
-    onOpenChange: (Boolean) -> Unit
+    onOpenChange: (Boolean) -> Unit,
+    onClose: () -> Unit
 ) {
     val context = LocalContext.current
     Column(
@@ -3229,6 +3318,7 @@ private fun MemoryBand(
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                 )
+                BandBtn("✕", t("Скрыть блок", "Hide")) { onClose() }
             } else {
                 Text(
                     t("Все ", "All ") + fmtNum(total),
@@ -3240,16 +3330,11 @@ private fun MemoryBand(
                         .clickable { onOpen(day, null) }
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 )
-                // крестик: свернуть, но оставить строку — вернуть одним тапом
-                Box(
-                    Modifier
-                        .padding(start = 4.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onOpenChange(false) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
-                ) {
-                    Text("✕", color = WebColors.Muted, fontSize = 13.sp)
-                }
+                // Минус сворачивает в полоску, крестик убирает блок совсем.
+                // Раньше единственный крестик делал первое — и человек,
+                // желая убрать полку, получал её же, только узкой.
+                BandBtn("−", t("Свернуть в полоску", "Collapse")) { onOpenChange(false) }
+                BandBtn("✕", t("Скрыть блок", "Hide")) { onClose() }
             }
         }
         // свёрнутая полка на этом заканчивается: только строка заголовка

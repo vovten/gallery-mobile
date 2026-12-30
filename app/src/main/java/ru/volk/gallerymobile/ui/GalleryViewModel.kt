@@ -534,6 +534,17 @@ class GalleryViewModel : ViewModel() {
         private set
 
     /**
+     * Полка «Собрать альбом?» свёрнута в узкую полоску. Это вкус на сейчас,
+     * а не настройка: совсем убрать — это крестик, он живёт в настройках.
+     */
+    var eventsCollapsed by mutableStateOf(false)
+        private set
+
+    fun changeEventsCollapsed(value: Boolean) {
+        eventsCollapsed = value
+    }
+
+    /**
      * Перечитать галочки полок: их ставят в настройках, а вьюмодель живёт
      * дальше и иначе показывала бы полку, которую человек только что выключил.
      */
