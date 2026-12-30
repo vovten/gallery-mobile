@@ -8,7 +8,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import android.app.Activity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -113,6 +116,8 @@ import coil.request.ImageRequest
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.volk.gallerymobile.R
@@ -135,9 +140,6 @@ internal enum class Tab { PHOTOS, SETTINGS, ADMIN }
 
 /** Высота окна папок: три строки, дальше своя прокрутка. */
 private val FOLDER_PANEL_MAX = 118.dp
-/** Окно альбомов: строки там выше (значки под палец), отсюда свои 3 и 6 строк. */
-private val ALBUM_PANEL_3 = 132.dp
-private val ALBUM_PANEL_6 = 268.dp
 
 private val MONTHS: List<String>
     get() = Lang.months()
@@ -2171,7 +2173,11 @@ private fun AutoScrollText(
     text: String,
     color: Color,
     fontSize: TextUnit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // false — строка едет сама; true — стоит на месте, пока её не потянут
+    // пальцем (так живут названия альбомов: в списке из восьми строк
+    // бесконечное движение раздражает и мешает попасть пальцем по строке).
+    manual: Boolean = false
 ) {
     // Ширину текста меряем отдельно и БЕЗ ограничений: onTextLayout отдаёт
     // layout.width, а он уже обрезан родителем, поэтому переполнение всегда
@@ -2197,6 +2203,36 @@ private fun AutoScrollText(
     // Скорость постоянная — 75 dp в секунду: короткое название едет медленно,
     // длинное не превращается в титры. Раньше длительность упиралась в потолок
     // и скорость скакала от строки к строке.
+    if (manual) {
+        // Тянем влево — видим хвост названия; обратно вправо — начало.
+        // Дальше нуля не уезжаем: пустого места справа быть не должно.
+        var offPx by remember(text) { mutableStateOf(0f) }
+        Box(
+            modifier
+                .clipToBounds()
+                .onSizeChanged { boxW = it.width }
+                .draggable(
+                    state = rememberDraggableState { d ->
+                        offPx = (offPx + d).coerceIn(-overPx, 0f)
+                    },
+                    orientation = Orientation.Horizontal,
+                    // строка не «догоняет» палец сразу: тап по названию
+                    // по-прежнему открывает альбом
+                    startDragImmediately = false
+                ),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Text(
+                text,
+                color = color,
+                fontSize = fontSize,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.offset { IntOffset(offPx.roundToInt(), 0) }
+            )
+        }
+        return
+    }
     val moveMs = (overPx / with(density) { 75.dp.toPx() } * 1000f).toInt()
     val cycle = (moveMs / 0.82f).toInt().coerceIn(1200, 60000)
     val transition = rememberInfiniteTransition(label = "albumName")
@@ -2247,8 +2283,6 @@ private fun AlbumsPanel(
     onNewAlbum: () -> Unit,
     onAlbumSettings: (VAlbum) -> Unit
 ) {
-    // Как у папок: по умолчанию три строки, разворот — шесть.
-    var expanded by rememberSaveable { mutableStateOf(false) }
     // Поиск по названию: альбомы уже все загружены, поэтому фильтруем локально —
     // без запроса на каждую букву.
     var q by rememberSaveable { mutableStateOf("") }
@@ -2329,22 +2363,6 @@ private fun AlbumsPanel(
                     fontWeight = FontWeight.Medium
                 )
             }
-            Spacer(Modifier.width(4.dp))
-            // ▾/▴ — как у «Папок»: три строки, когда список мешает
-            Box(
-                Modifier
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(WebColors.Panel2)
-                    .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
-                    .clickable { expanded = !expanded }
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
-                Text(
-                    if (expanded) "\u2303" else "\u2304",
-                    color = if (expanded) WebColors.Accent else WebColors.Muted,
-                    fontSize = 12.sp
-                )
-            }
         }
         Spacer(Modifier.height(6.dp))
         if (albums.isEmpty()) {
@@ -2365,12 +2383,11 @@ private fun AlbumsPanel(
                 modifier = Modifier.padding(vertical = 4.dp)
             )
         } else {
+            // Прокрутки внутри окна нет: список показывает все подборки, а
+            // страница едет целиком. Длинное название читают пальцем, потянув
+            // его влево, — в списке из восьми строк бегущая строка мешала.
             Column(
-                Modifier
-                    .fillMaxWidth()
-                    // три строки в свёрнутом виде, шесть — в развёрнутом
-                    .heightIn(max = if (expanded) ALBUM_PANEL_6 else ALBUM_PANEL_3)
-                    .verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 // Один альбом в строке: у людей длинные названия, и в двух
@@ -2421,7 +2438,8 @@ private fun AlbumItem(
             album.displayName,
             color = if (active) WebColors.AccentText else WebColors.Text,
             fontSize = 12.5.sp,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
+            manual = true
         )
         Spacer(Modifier.width(6.dp))
         // Число — у правого края, перед значками: «сколько фото» читают уже
