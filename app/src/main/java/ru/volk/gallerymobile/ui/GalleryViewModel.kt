@@ -551,9 +551,15 @@ class GalleryViewModel : ViewModel() {
     fun reloadViewPrefs() {
         val r = repo ?: return
         val wasMems = memsOn
+        val wasEvents = eventsOn
         memsOn = r.memsOn()
         eventsOn = r.eventsOn()
         if (!wasMems && memsOn && memories.isEmpty()) loadMemories()
+        // Вернули галочку «Собрать альбом?» — нужны сами предложения: без них
+        // полке нечего показывать, и блок не появлялся даже после обновления
+        // ленты (крестик их не выбрасывал, а свежий запуск с выключенной
+        // галочкой — выбрасывал).
+        if (!wasEvents && eventsOn && eventChips.isEmpty()) loadEvents()
     }
 
     /** Полка «Собрать альбом?»: только на чистой главной и когда есть что предложить. */
