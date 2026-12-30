@@ -721,6 +721,20 @@ private fun UserEditor(
             // не ждём конца паузы, отправляем сразу.
             .onFocusChanged { if (!it.hasFocus && dirty && !saving) flush++ }
     ) {
+        // Вкладки — первое, что видно: они переключают всю карточку, и искать
+        // их под полем логина было неудобно. Всё про сопоставление людей и
+        // роли живёт во второй вкладке, чтобы не смешиваться с паролем.
+        if (!isNew) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AdminChip(t("Общие", "General"), uTab == 0) { uTab = 0 }
+                AdminChip(t("Родные и близкие", "Family and friends"), uTab == 1) { uTab = 1 }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+
         if (isNew) {
             OutlinedTextField(
                 value = name,
@@ -732,7 +746,7 @@ private fun UserEditor(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(8.dp))
-        } else {
+        } else if (uTab == 0) {
             Text(
                 t("Создан: ${user.createdText}", "Created: ${user.createdText}"),
                 color = WebColors.Muted,
@@ -763,20 +777,6 @@ private fun UserEditor(
                 )
             }
             Spacer(Modifier.height(4.dp))
-        }
-
-        // Вкладки: общие настройки учётки и отдельно — родные и близкие.
-        // Всё про сопоставление людей и ролей живёт во второй, чтобы не
-        // смешиваться с паролем и доступами.
-        if (!isNew) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                AdminChip(t("Общие", "General"), uTab == 0) { uTab = 0 }
-                AdminChip(t("Родные и близкие", "Family and friends"), uTab == 1) { uTab = 1 }
-            }
-            Spacer(Modifier.height(10.dp))
         }
 
         if (uTab == 0 || isNew) {

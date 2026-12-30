@@ -91,6 +91,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
@@ -329,10 +330,11 @@ fun AppRoot(viewModel: GalleryViewModel) {
             )
         }
 
-        // сообщение живёт полторы секунды и само уходит
+        // Сообщение живёт 2,6 с и уходит само: за 1,6 с короткий текст
+        // не прочитать, если в этот момент смотришь на фото.
     LaunchedEffect(Notice.seq) {
         if (Notice.seq == 0) return@LaunchedEffect
-        delay(1600)
+        delay(2600)
         Notice.clear()
     }
 
@@ -892,8 +894,8 @@ private fun PhotosTab(
                                     viewModel.reloadViewPrefs()
                                     notice(
                                         t(
-                                            "Скрыто. Вернуть можно в настройках",
-                                            "Hidden. You can turn it back on in settings"
+                                            "Вернуть можно в настройках",
+                                            "You can turn it back on in settings"
                                         )
                                     )
                                 },
@@ -927,8 +929,8 @@ private fun PhotosTab(
                                     viewModel.reloadViewPrefs()
                                     notice(
                                         t(
-                                            "Скрыто. Вернуть можно в настройках",
-                                            "Hidden. You can turn it back on in settings"
+                                            "Вернуть можно в настройках",
+                                            "You can turn it back on in settings"
                                         )
                                     )
                                 }
@@ -1511,6 +1513,7 @@ private fun FilterHeader(
                 day = state.day,
                 albumTitle = state.albumTitle,
                 kind = state.kind,
+                isAdmin = viewModel.isAdmin,
                 similarName = viewModel.similarName,
                 place = state.place,
                 // корневая крошка называет воронку и означает «всё сначала»:
@@ -1525,29 +1528,6 @@ private fun FilterHeader(
                 onClearSimilar = { viewModel.exitSimilar() },
                 onClearPlace = { viewModel.clearPlace() }
             )
-        }
-
-        // «＋ Альбом» из выборки: человек уже отобрал место или набрал запрос —
-        // пусть не выделяет триста плиток руками. Показываем только когда
-        // выборка сузилась, иначе кнопка означала бы «весь альбом из всего».
-        if (state.query.isNotBlank() || state.place.isNotBlank()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(WebColors.Panel2)
-                        .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
-                        .clickable { onAlbumFromView() }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        t("＋ Альбом", "＋ Album"),
-                        color = WebColors.Text,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
         }
 
         // полоса лет (.timeline) — при поиске тоже, иначе дату не выбрать
@@ -1611,6 +1591,29 @@ private fun FilterHeader(
                 )
                 Spacer(Modifier.height(7.dp))
             }
+        }
+
+        // «＋ Альбом» из выборки: человек уже отобрал место или набрал запрос —
+        // пусть не выделяет триста плиток руками. Показываем только когда
+        // выборка сузилась, иначе кнопка означала бы «весь альбом из всего».
+        if (state.query.isNotBlank() || state.place.isNotBlank()) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(WebColors.Panel2)
+                        .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
+                        .clickable { onAlbumFromView() }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        t("＋ Альбом", "＋ Album"),
+                        color = WebColors.Text,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
         }
 
         if (gridStatusText(state) != null) {
@@ -1685,6 +1688,7 @@ private fun Crumbs(
     day: String,
     albumTitle: String,
     kind: String,
+    isAdmin: Boolean,
     similarName: String,
     place: String,
     onRoot: () -> Unit,
@@ -1709,7 +1713,7 @@ private fun Crumbs(
         verticalAlignment = Alignment.CenterVertically
     ) {
         CrumbLink(
-            rootCrumbText(kind),
+            rootCrumbText(kind, isAdmin),
             bold = dir.isBlank() && year == null && albumTitle.isEmpty()
         ) { onRoot() }
         // альбом — не папка: показываем отдельной крошкой с 🖼
@@ -1779,15 +1783,15 @@ private fun dirChain(dir: String): List<Pair<String, String>> {
  * Первая крошка называет то, что выбрано воронкой: с «Видео» писать
  * «Все фото» неправильно — человек видит только видео.
  */
-private fun rootCrumbText(kind: String): String = when (kind) {
+private fun rootCrumbText(kind: String, isAdmin: Boolean): String = when (kind) {
     "photo" -> t("Фото", "Photos")
     "video" -> t("Видео", "Videos")
     "hidden" -> t("Скрытые", "Hidden")
     "fav" -> t("Избранное", "Favorites")
     "notes" -> t("С заметками", "With notes")
-    // Корень называется «Фото и видео»: так понятнее, чем «Галерея» — это
-    // содержимое ленты, а не название раздела. Воронка зовёт этот пункт так же.
-    else -> t("Фото и видео", "Photos & videos")
+    // Корень зовётся так же, как первый пункт воронки: у админа «Фото и
+    // видео» (это всё, кроме спрятанного), у обычного человека — «Всё».
+    else -> if (isAdmin) t("Фото и видео", "Photos & videos") else t("Всё", "All")
 }
 
 @Composable
@@ -1832,11 +1836,10 @@ private fun KindMenu(
     var open by remember { mutableStateOf(false) }
     // Тройка «код — подпись — иконка»: те же значки, что в меню веба,
     // чтобы пункт узнавался по картинке, а не только по слову.
-    // Первый пункт у админа — «Фото и видео» (без скрытого), у обычного
-    // пользователя он же и есть «Всё»: скрытое ему не выдаётся по правам.
-    // Один и тот же пункт у всех зовётся «Фото и видео»: у админа это «всё,
-    // кроме спрятанного», у обычного человека — всё, что ему видно.
-    val defLabel = t("Фото и видео", "Photos & videos")
+    // Первый пункт: у админа «Фото и видео» (всё, кроме спрятанного), у
+    // обычного человека — «Всё». Скрытое ему не выдаётся по правам, и
+    // уточнение в названии только сбивало.
+    val defLabel = if (isAdmin) t("Фото и видео", "Photos & videos") else t("Всё", "All")
     val defIcon = if (isAdmin) R.drawable.ic_kind_media else R.drawable.ic_kind_all
     val all = listOf(
         Triple("", defLabel, defIcon),
@@ -2402,7 +2405,15 @@ private fun AlbumsPanel(
                 )
             }
         }
-        if (!open) return@Column
+        // Свёрнуто — три строки, развёрнуто — восемь: полностью прятать
+        // подборки оказалось неудобно, а простыня из всех альбомов съедала
+        // весь экран. Высоту строки узнаём у первой: шрифт и плотность
+        // у людей разные, жёсткое «30 dp» на крупном шрифте режет буквы.
+        // 30 — стартовая догадка: с нулём heightIn(max = 0.dp) схлопнул бы
+        // список до первой отрисовки. Настоящую высоту узнаём сразу после.
+        var rowH by remember { mutableStateOf(30) }
+        var rowMeasured by remember { mutableStateOf(false) }
+        val rowLimit = if (open) 8 else 3
         Spacer(Modifier.height(6.dp))
         if (albums.isEmpty()) {
             Text(
@@ -2426,19 +2437,39 @@ private fun AlbumsPanel(
             // страница едет целиком. Длинное название читают пальцем, потянув
             // его влево, — в списке из восьми строк бегущая строка мешала.
             Column(
-                Modifier.fillMaxWidth(),
+                Modifier
+                    .fillMaxWidth()
+                    .then(
+                        Modifier.heightIn(
+                            max = (rowH * rowLimit + 4 * (rowLimit - 1)).dp
+                        )
+                    )
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 // Один альбом в строке: у людей длинные названия, и в двух
                 // колонках они не влезали даже с прокруткой. Строка целиком —
                 // и текст читается, и ⚙ не приходится искать вслепую.
-                shown.forEach { a ->
+                // Высота строки меряется один раз по первой подборке —
+                // остальные такие же, а мерить каждую значит перерисовывать
+                // список на каждое измерение.
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                shown.forEachIndexed { idx, a ->
                     AlbumItem(
                         album = a,
                         active = a.id == activeAlbum,
                         onOpen = { onOpenAlbum(a) },
                         onSettings = { onAlbumSettings(a) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (idx == 0 && !rowMeasured) Modifier.onGloballyPositioned {
+                                    val h = with(density) {
+                                        it.size.height.toDp().value.roundToInt()
+                                    }
+                                    if (h > 0) { rowH = h; rowMeasured = true }
+                                } else Modifier
+                            )
                     )
                 }
             }

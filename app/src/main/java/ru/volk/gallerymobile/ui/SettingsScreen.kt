@@ -554,6 +554,40 @@ fun SettingsScreen(
             )
 
             } else if (tab == "view") {
+            // Пояснение к вкладке: «Просмотр» — не про фильтры поиска, а про
+            // то, что вообще видно на главной. Без него вкладку читают как
+            // «настройки просмотра фотографий» и ищут тут размер шрифта.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        Notice.say(
+                            t(
+                                "Вкладка «Просмотр» — что видно на главной: полки «В этот день» и «Собрать альбом?», а ещё скрытые подборки, которые можно вернуть. Размер шрифта и вид плиток здесь не меняются.",
+                                "The “View” tab is what appears on the home screen: the “On this day” and “Build an album?” rows, plus hidden albums you can restore. Font size and tile layout are not changed here."
+                            )
+                        )
+                    }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "\u24D8",
+                    fontSize = 14.sp,
+                    color = WebColors.Accent
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    t(
+                        "Что настраивается на этой вкладке",
+                        "What this tab configures"
+                    ),
+                    fontSize = 12.5.sp,
+                    color = WebColors.Muted
+                )
+            }
+            Spacer(Modifier.height(2.dp))
             // ---------- полки на главной
             SectionTitle(t("На главной", "On the home screen"))
             CheckRow(
