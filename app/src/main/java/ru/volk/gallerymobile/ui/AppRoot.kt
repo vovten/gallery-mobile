@@ -2426,7 +2426,7 @@ private fun AlbumItem(
                 RoundedCornerShape(9.dp)
             )
             .clickable { onOpen() }
-            .padding(start = 10.dp, end = 2.dp, top = 3.dp, bottom = 3.dp),
+            .padding(start = 10.dp, end = 0.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("🖼", fontSize = 12.sp, color = WebColors.Muted)
@@ -2453,25 +2453,29 @@ private fun AlbumItem(
             )
             Spacer(Modifier.width(4.dp))
         }
+        // «Открыт всем» — отдельный значок, он ничего не делает, только говорит,
+        // что альбом общий. Стоит ПЕРЕД шестерёнкой: шестерёнка всегда последняя
+        // и прижата к правому краю, иначе её ищут не там, где она есть (30.12).
+        if (album.visibleAll) {
+            Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+                Text("👥", fontSize = 14.sp, color = WebColors.Accent, maxLines = 1)
+            }
+        }
         // ⚙ — настройки своего альбома. Шестерёнка всегда шестерёнка: раньше
         // у общего альбома она превращалась в 👥, и кнопку настроек переставали
-        // узнавать. «Открыт всем» — отдельный значок рядом, он ничего не делает.
-        // Значки были 11 sp, попасть пальцем было нельзя: теперь каждый — в
-        // квадратной площадке 32 dp.
+        // узнавать. Значки были 11 sp, попасть пальцем было нельзя: теперь
+        // каждый — в квадратной площадке 32 dp, а сам значок прижат к правому
+        // краю площадки: строка не раздувается, шестерёнка стоит у кромки.
         if (album.canShare || album.canEdit) {
             Box(
                 Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable { onSettings() },
-                contentAlignment = Alignment.Center
+                    .clickable { onSettings() }
+                    .padding(end = 3.dp),
+                contentAlignment = Alignment.CenterEnd
             ) {
                 Text("⚙", fontSize = 16.sp, color = WebColors.Muted)
-            }
-        }
-        if (album.visibleAll) {
-            Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
-                Text("👥", fontSize = 14.sp, color = WebColors.Accent, maxLines = 1)
             }
         }
         // Удаления в строке нет: оно в настройках альбома. В списке на корзину
