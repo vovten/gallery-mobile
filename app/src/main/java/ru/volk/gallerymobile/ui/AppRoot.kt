@@ -1,7 +1,6 @@
 package ru.volk.gallerymobile.ui
 
 import android.content.Intent
-import android.widget.Toast
 import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -80,6 +79,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -104,6 +104,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -326,7 +327,14 @@ fun AppRoot(viewModel: GalleryViewModel) {
             )
         }
 
-        // ---- просмотрщик фото: отдельный слой поверх сетки,
+        // сообщение живёт полторы секунды и само уходит
+    LaunchedEffect(Notice.seq) {
+        if (Notice.seq == 0) return@LaunchedEffect
+        delay(1600)
+        Notice.clear()
+    }
+
+    // ---- просмотрщик фото: отдельный слой поверх сетки,
         // сетка остаётся в памяти и не теряет позицию скролла
         val opened = viewing
         if (opened != null) {
@@ -431,6 +439,30 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 }
             )
         }
+
+        // Лёгкий текст по центру — самый верхний слой: без фона, без рамки,
+        // просто буквы. Появился, подержался, растаял.
+        val noticeAlpha by animateFloatAsState(
+            targetValue = if (Notice.text.isEmpty()) 0f else 1f,
+            animationSpec = tween(durationMillis = if (Notice.text.isEmpty()) 220 else 120),
+            label = "notice"
+        )
+        if (noticeAlpha > 0f) {
+            Text(
+                Notice.text,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                style = TextStyle(
+                    shadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 1f), 6f)
+                ),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 36.dp)
+                    .alpha(noticeAlpha)
+            )
+        }
     }
 }
 
@@ -480,19 +512,10 @@ private fun PhotosTab(
         selected = emptySet()
     }
 
-    fun toast(text: String) {
-        Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
-    }
-
-    /**
-     * Сообщение по центру экрана: внизу живут фильтры и счётчики, и подсказка
-     * «вернуть можно в настройках» там читалась бы как часть фильтра.
-     */
-    fun notice(text: String) {
-        val tst = Toast.makeText(context, text, Toast.LENGTH_SHORT)
-        tst.setGravity(android.view.Gravity.CENTER, 0, 0)
-        tst.show()
-    }
+    // Сообщение одно на всё приложение — лёгкий текст по центру (см. Notice).
+    // Прежние имена оставлены: вызовов много, и все они хотят одного и того же.
+    fun toast(text: String) = Notice.say(text)
+    fun notice(text: String) = Notice.say(text)
 
     fun runHideMany(hide: Boolean) {
         val ids = selected.toList()
@@ -3125,12 +3148,12 @@ private fun EventBand(
             .padding(horizontal = 10.dp, vertical = if (collapsed) 8.dp else 10.dp)
     ) {
         Row(
+            // Тап по шапке — свернуть и развернуть. Отдельного минуса больше
+            // нет: рядом с крестиком он читался как второй способ убрать
+            // блок, и человек путался, что из них «совсем».
             Modifier
                 .fillMaxWidth()
-                .then(
-                    if (collapsed) Modifier.clickable { onCollapse(false) }
-                    else Modifier
-                ),
+                .clickable { onCollapse(!collapsed) },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -3151,12 +3174,9 @@ private fun EventBand(
             } else {
                 Spacer(Modifier.weight(1f))
             }
-            // Минус и крестик рядом, но делают разное: минус оставляет узкую
-            // полоску, крестик убирает полку до захода в настройки.
-            if (!collapsed) {
-                BandBtn("−", t("Свернуть в полоску", "Collapse")) { onCollapse(true) }
-            }
-            BandBtn("✕", t("Скрыть", "Hide")) { onClose() }
+            // Крестик убирает полку до захода в настройки и прижат к кромке
+            // карточки: с прежним отступом он читался как «съехал влево».
+            BandBtn("✕", t("Скрыть", "Hide"), atEdge = true) { onClose() }
         }
         // свёрнутая полка на этом заканчивается: только строка заголовка
         if (collapsed) return
@@ -3251,15 +3271,25 @@ private fun EventBand(
     }
 }
 
-/** Значок-кнопка полки: минус сворачивает в полоску, крестик убирает блок. */
+/**
+ * Значок-кнопка полки: крестик убирает блок до захода в настройки.
+ *
+ * atEdge — кнопка последняя в строке: внутренний отступ справа убираем, иначе
+ * значок отходит от кромки карточки и кажется сдвинутым влево.
+ */
 @Composable
-private fun BandBtn(glyph: String, hint: String, onClick: () -> Unit) {
+private fun BandBtn(
+    glyph: String,
+    hint: String,
+    atEdge: Boolean = false,
+    onClick: () -> Unit
+) {
     Box(
         Modifier
             .padding(start = 2.dp)
             .clip(RoundedCornerShape(7.dp))
             .clickable { onClick() }
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(start = 8.dp, end = if (atEdge) 3.dp else 8.dp, top = 5.dp, bottom = 5.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(glyph, color = WebColors.Muted, fontSize = 14.sp, maxLines = 1)
@@ -3295,11 +3325,9 @@ private fun MemoryBand(
         Row(
             Modifier
                 .fillMaxWidth()
-                // свёрнутая полка — одна строка, тап по ней разворачивает
-                .then(
-                    if (open) Modifier
-                    else Modifier.clickable { onOpenChange(true) }
-                ),
+                // шапка — один жест: открытая полка сворачивается, свёрнутая
+                // разворачивается. Отдельный минус убран.
+                .clickable { onOpenChange(!open) },
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -3318,7 +3346,7 @@ private fun MemoryBand(
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                 )
-                BandBtn("✕", t("Скрыть блок", "Hide")) { onClose() }
+                BandBtn("✕", t("Скрыть блок", "Hide"), atEdge = true) { onClose() }
             } else {
                 Text(
                     t("Все ", "All ") + fmtNum(total),
@@ -3330,11 +3358,7 @@ private fun MemoryBand(
                         .clickable { onOpen(day, null) }
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 )
-                // Минус сворачивает в полоску, крестик убирает блок совсем.
-                // Раньше единственный крестик делал первое — и человек,
-                // желая убрать полку, получал её же, только узкой.
-                BandBtn("−", t("Свернуть в полоску", "Collapse")) { onOpenChange(false) }
-                BandBtn("✕", t("Скрыть блок", "Hide")) { onClose() }
+                BandBtn("✕", t("Скрыть блок", "Hide"), atEdge = true) { onClose() }
             }
         }
         // свёрнутая полка на этом заканчивается: только строка заголовка

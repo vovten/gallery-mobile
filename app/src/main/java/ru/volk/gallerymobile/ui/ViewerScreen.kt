@@ -379,11 +379,7 @@ fun ViewerScreen(
                                         "gallery-file", current.displayTitle
                                     )
                                 )
-                                Toast.makeText(
-                                    context,
-                                    t("Скопировано в буфер", "Copied to clipboard"),
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                Notice.say(t("Скопировано в буфер", "Copied to clipboard"))
                             }
                         )
                         .padding(vertical = 1.dp, horizontal = 2.dp)
@@ -507,8 +503,7 @@ fun ViewerScreen(
                                 scope.launch {
                                     val err = onToggleHidden(current)
                                     hideBusy.value = false
-                                    Toast.makeText(
-                                        context,
+                                    Notice.say(
                                         err ?: if (!current.hidden) {
                                             t(
                                                 "Файл скрыт — виден только вам",
@@ -519,9 +514,8 @@ fun ViewerScreen(
                                                 "Файл снова виден всем",
                                                 "Visible to everyone again"
                                             )
-                                        },
-                                        Toast.LENGTH_LONG
-                                    ).show()
+                                        }
+                                    )
                                 }
                             })
                         }
@@ -601,11 +595,9 @@ fun ViewerScreen(
                                     dateBusy = false
                                     if (err == null) {
                                         dateTarget = null
-                                        Toast.makeText(
-                                            context,
-                                            t("Дата взята из файла", "Date restored from the file"),
-                                            Toast.LENGTH_SHORT
-                                        ).show()
+                                        Notice.say(
+                                            t("Дата взята из файла", "Date restored from the file")
+                                        )
                                     } else {
                                         dateError = err
                                     }
@@ -637,11 +629,7 @@ fun ViewerScreen(
                                 dateBusy = false
                                 if (err == null) {
                                     dateTarget = null
-                                    Toast.makeText(
-                                        context,
-                                        t("Дата сохранена", "Date saved"),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    Notice.say(t("Дата сохранена", "Date saved"))
                                 } else {
                                     dateError = err
                                 }

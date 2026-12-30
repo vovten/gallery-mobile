@@ -287,9 +287,5 @@ private fun openUrl(context: Context, url: String) {
 private fun copyToClipboard(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     cm.setPrimaryClip(ClipData.newPlainText(t("Ссылка на фото", "Photo link"), text))
-    android.widget.Toast.makeText(
-        context,
-        t("Ссылка скопирована", "Link copied"),
-        android.widget.Toast.LENGTH_SHORT
-    ).show()
+    Notice.say(t("Ссылка скопирована", "Link copied"))
 }
