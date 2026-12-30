@@ -2414,31 +2414,31 @@ private fun AlbumItem(
     ) {
         Text("🖼", fontSize = 12.sp, color = WebColors.Muted)
         Spacer(Modifier.width(7.dp))
-        // Название и число — в одной строке, цифра сразу за словом: так
-        // короче, а «фото» и без подписи понятно.
-        Row(
-            Modifier.weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            AutoScrollText(
-                album.displayName,
-                color = if (active) WebColors.AccentText else WebColors.Text,
-                fontSize = 12.5.sp,
-                modifier = Modifier.weight(1f, fill = false)
+        // Название занимает всю свободную ширину. Раньше рядом с ним стояло
+        // число, и строка делилась на «начало текста … цифра» — длинное имя
+        // обрывалось посередине, хотя справа было пусто.
+        AutoScrollText(
+            album.displayName,
+            color = if (active) WebColors.AccentText else WebColors.Text,
+            fontSize = 12.5.sp,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(6.dp))
+        // Число — у правого края, перед значками: «сколько фото» читают уже
+        // после того, как узнали название.
+        if (album.count > 0) {
+            Text(
+                fmtNum(album.count),
+                color = WebColors.Muted,
+                fontSize = 11.sp,
+                maxLines = 1
             )
-            if (album.count > 0) {
-                Text(
-                    fmtNum(album.count),
-                    color = WebColors.Muted,
-                    fontSize = 11.sp,
-                    maxLines = 1
-                )
-            }
+            Spacer(Modifier.width(4.dp))
         }
-        // ⚙ — настройки своего альбома. У открытого всем вместо шестерни 👥,
-        // чтобы это было видно прямо в полке, не заходя внутрь. Значки были
-        // 11 sp и попасть по ним пальцем было нельзя: теперь каждый — в своей
+        // ⚙ — настройки своего альбома. Шестерёнка всегда шестерёнка: раньше
+        // у общего альбома она превращалась в 👥, и кнопку настроек переставали
+        // узнавать. «Открыт всем» — отдельный значок рядом, он ничего не делает.
+        // Значки были 11 sp, попасть пальцем было нельзя: теперь каждый — в
         // квадратной площадке 32 dp.
         if (album.canShare || album.canEdit) {
             Box(
@@ -2448,11 +2448,12 @@ private fun AlbumItem(
                     .clickable { onSettings() },
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    if (album.visibleAll) "👥" else "⚙",
-                    fontSize = 16.sp,
-                    color = if (album.visibleAll) WebColors.Accent else WebColors.Muted
-                )
+                Text("⚙", fontSize = 16.sp, color = WebColors.Muted)
+            }
+        }
+        if (album.visibleAll) {
+            Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+                Text("👥", fontSize = 14.sp, color = WebColors.Accent, maxLines = 1)
             }
         }
         // Удаления в строке нет: оно в настройках альбома. В списке на корзину
