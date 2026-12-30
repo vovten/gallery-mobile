@@ -856,7 +856,7 @@ class GalleryViewModel : ViewModel() {
         val r = repo ?: return
         if (!cleanMain && eventChips.isNotEmpty()) return
         viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) { r.eventChips(5) }
+            val list = withContext(Dispatchers.IO) { r.eventChips(20) }
             eventChips = list
         }
     }

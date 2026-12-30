@@ -388,6 +388,66 @@ private fun UserAvatar(u: AdminUser) {
     }
 }
 
+/** Кружок с лицом человека из «Людей»: сервер отдаёт обложку кластера. */
+@Composable
+private fun FaceAvatar(clusterId: Long) {
+    val context = LocalContext.current
+    val src = remember(clusterId) {
+        ApiFactory.absolute(context, "/api/face/cover/$clusterId")
+    }
+    Box(
+        Modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(WebColors.Panel2),
+        contentAlignment = Alignment.Center
+    ) {
+        if (src != null) {
+            AsyncImage(
+                model = src,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text("?", color = WebColors.Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+/** Карандаш: material-icons-extended в сборку не тянем, рисуем сами. */
+@Composable
+private fun PencilGlyph(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = w * 0.09f
+        // корпус карандаша по диагонали
+        val p = Path().apply {
+            moveTo(w * 0.22f, h * 0.78f)
+            lineTo(w * 0.68f, h * 0.30f)
+            lineTo(w * 0.80f, h * 0.42f)
+            lineTo(w * 0.34f, h * 0.90f)
+            close()
+        }
+        drawPath(p, color = tint, style = Stroke(width = stroke))
+        // грифель
+        drawLine(
+            tint,
+            start = Offset(w * 0.22f, h * 0.78f),
+            end = Offset(w * 0.18f, h * 0.94f),
+            strokeWidth = stroke
+        )
+        // ластик на другом конце
+        drawLine(
+            tint,
+            start = Offset(w * 0.68f, h * 0.30f),
+            end = Offset(w * 0.78f, h * 0.20f),
+            strokeWidth = stroke * 1.6f
+        )
+    }
+}
+
 /** Как зовут человека: имя и фамилия, а логин — только если имени нет. */
 private fun userTitle(u: AdminUser): String {
     val full = (u.firstName.trim() + " " + u.lastName.trim()).trim()
@@ -755,6 +815,10 @@ private fun UserEditor(
             Spacer(Modifier.height(8.dp))
 
             // Логин правится явно: автосохранение по буквам сломало бы вход.
+            // Карандаш стоит в самом поле справа: отдельная кнопка «Изменить
+            // логин» занимала строку и выглядела как ещё одно поле.
+            val loginChanged = loginText.trim().isNotEmpty() &&
+                loginText.trim() != user.username
             OutlinedTextField(
                 value = loginText,
                 onValueChange = { loginText = it },
@@ -762,21 +826,70 @@ private fun UserEditor(
                 singleLine = true,
                 enabled = !busy && !saving,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                trailingIcon = {
+                    val on = loginChanged && !saving && !busy
+                    Box(
+                        Modifier
+                            .size(34.dp)
+                            .clickable(enabled = on) { loginAsk = true },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PencilGlyph(
+                            tint = if (on) WebColors.Accent else WebColors.Muted,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                },
                 modifier = Modifier.fillMaxWidth()
             )
-            val loginChanged = loginText.trim().isNotEmpty() &&
-                loginText.trim() != user.username
-            TextButton(
-                onClick = { loginAsk = true },
-                enabled = loginChanged && !saving && !busy
-            ) {
-                Text(
-                    t("Изменить логин", "Change login"),
-                    fontSize = 13.sp,
-                    color = if (loginChanged) WebColors.Accent else WebColors.Muted
-                )
-            }
             Spacer(Modifier.height(4.dp))
+        }
+
+        // Пароль — сразу под логином: это вторая половина входа, а имя и дата
+        // рождения к доступу отношения не имеют.
+        if (uTab == 0 || isNew) {
+        OutlinedTextField(
+            value = password,
+            onValueChange = { password = it },
+            label = {
+                Text(
+                    if (isNew) t("Пароль (пусто — сгенерирую сам)",
+                        "Password (blank — generate one)")
+                    else t("Новый пароль (пусто — не менять)", "New password (blank — keep)"),
+                    fontSize = 11.sp,
+                    color = WebColors.Muted
+                )
+            },
+            singleLine = true,
+            enabled = !busy,
+            visualTransformation = if (passVisible) VisualTransformation.None
+            else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Password,
+                imeAction = ImeAction.Done
+            ),
+            trailingIcon = {
+                // Глазик как в вебе (lucide): закрытый — веко с ресничками,
+                // открытый — контур глаза со зрачком. Текстовая надпись лезла в вёрстку.
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clickable { passVisible = !passVisible },
+                    contentAlignment = Alignment.Center
+                ) {
+                    EyeGlyph(open = passVisible, tint = WebColors.Muted, modifier = Modifier.size(20.dp))
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // Пароль — единственное поле, которое нельзя сохранить само: половина
+        // набранного ушла бы на сервер. Поэтому явная кнопка, и только для учётки.
+        if (!isNew && password.isNotBlank()) {
+            TextButton(onClick = { setPassword() }, enabled = !saving) {
+                Text(t("Задать пароль", "Set password"), fontSize = 13.sp)
+            }
+        }
         }
 
         if (uTab == 0 || isNew) {
@@ -825,49 +938,6 @@ private fun UserEditor(
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(8.dp))
-
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = {
-                Text(
-                    if (isNew) t("Пароль (пусто — сгенерирую сам)",
-                        "Password (blank — generate one)")
-                    else t("Новый пароль (пусто — не менять)", "New password (blank — keep)"),
-                    fontSize = 11.sp,
-                    color = WebColors.Muted
-                )
-            },
-            singleLine = true,
-            enabled = !busy,
-            visualTransformation = if (passVisible) VisualTransformation.None
-            else PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Done
-            ),
-            trailingIcon = {
-                // Глазик как в вебе (lucide): закрытый — веко с ресничками,
-                // открытый — контур глаза со зрачком. Текстовая надпись лезла в вёрстку.
-                Box(
-                    Modifier
-                        .size(34.dp)
-                        .clickable { passVisible = !passVisible },
-                    contentAlignment = Alignment.Center
-                ) {
-                    EyeGlyph(open = passVisible, tint = WebColors.Muted, modifier = Modifier.size(20.dp))
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        // Пароль — единственное поле, которое нельзя сохранить само: половина
-        // набранного ушла бы на сервер. Поэтому явная кнопка, и только для учётки.
-        if (!isNew && password.isNotBlank()) {
-            TextButton(onClick = { setPassword() }, enabled = !saving) {
-                Text(t("Задать пароль", "Set password"), fontSize = 13.sp)
-            }
-        }
 
         Spacer(Modifier.height(10.dp))
         SectionLabel(t("Права", "Permissions"))
@@ -1029,6 +1099,10 @@ private fun UserEditor(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        // Сначала лицо, потом имя: по фотографии человек
+                            // узнаёт родственника быстрее, чем по подписи.
+                        FaceAvatar(f.id)
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             f.name ?: "#${f.id}",
                             fontSize = 13.sp,

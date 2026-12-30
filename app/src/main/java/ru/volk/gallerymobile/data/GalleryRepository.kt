@@ -294,7 +294,7 @@ class GalleryRepository(private val context: Context) {
     }
 
     /** Чипсы событий. Пустой список — либо нечего предлагать, либо сервер молчит. */
-    suspend fun eventChips(limit: Int = 5): List<EventChip> {
+    suspend fun eventChips(limit: Int = 20): List<EventChip> {
         if (ensureAuth() != null) return emptyList()
         return try {
             val tz = (java.util.TimeZone.getDefault().getOffset(

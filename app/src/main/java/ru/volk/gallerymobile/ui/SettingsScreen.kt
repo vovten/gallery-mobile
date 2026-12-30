@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -141,6 +142,12 @@ fun SettingsScreen(
     var eventsOn by remember { mutableStateOf(Settings.eventsOn(context)) }
     // Четыре вкладки: общие, просмотр, поиск и выгрузка. Раньше всё было одной
     // простынёй, и блок выгрузки терялся между языком и ползунком задержки.
+    // Пояснение к пункту вкладки «Просмотр»: открывается диалогом и
+    // закрывается кнопкой «Понятно». Раньше это был один текст на всю
+    // вкладку, и он не отвечал на вопрос «а этот пункт что делает?».
+    var infoTitle by remember { mutableStateOf("") }
+    var infoText by remember { mutableStateOf("") }
+
     // «Просмотр» — всё, что про показ: полки на главной и спрятанные подборки.
     var tab by remember { mutableStateOf("main") }
 
@@ -554,45 +561,37 @@ fun SettingsScreen(
             )
 
             } else if (tab == "view") {
-            // Пояснение к вкладке: «Просмотр» — не про фильтры поиска, а про
-            // то, что вообще видно на главной. Без него вкладку читают как
-            // «настройки просмотра фотографий» и ищут тут размер шрифта.
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable {
-                        Notice.say(
-                            t(
-                                "Вкладка «Просмотр» — что видно на главной: полки «В этот день» и «Собрать альбом?», а ещё скрытые подборки, которые можно вернуть. Размер шрифта и вид плиток здесь не меняются.",
-                                "The “View” tab is what appears on the home screen: the “On this day” and “Build an album?” rows, plus hidden albums you can restore. Font size and tile layout are not changed here."
-                            )
-                        )
-                    }
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "\u24D8",
-                    fontSize = 14.sp,
-                    color = WebColors.Accent
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    t(
-                        "Что настраивается на этой вкладке",
-                        "What this tab configures"
-                    ),
-                    fontSize = 12.5.sp,
-                    color = WebColors.Muted
-                )
-            }
-            Spacer(Modifier.height(2.dp))
             // ---------- полки на главной
-            SectionTitle(t("На главной", "On the home screen"))
+            SectionTitle(
+                t("На главной", "On the home screen"),
+                big = true,
+                onInfo = {
+                    infoTitle = t("На главной", "On the home screen")
+                    infoText = t(
+                        "Полки, которые появляются над лентой. «В этот день» — " +
+                            "снимки этого же числа в прошлые годы. «Собрать " +
+                            "альбом?» — готовые подборки из архива: поездки, " +
+                            "праздники, дни рождения и темы вроде рыбалки. " +
+                            "Выключенную полку можно вернуть здесь же.",
+                        "The rows above the feed. “On this day” shows photos " +
+                            "taken on today’s date in past years. “Build an " +
+                            "album?” offers ready-made sets from your archive: " +
+                            "trips, holidays, birthdays and themes like fishing."
+                    )
+                }
+            )
             CheckRow(
                 label = t("В этот день", "On this day"),
                 checked = memsOn,
+                onInfo = {
+                    infoTitle = t("В этот день", "On this day")
+                    infoText = t(
+                        "Фотографии этого же дня в прошлые годы. Тап по году " +
+                            "открывает ленту этого дня, «Все» — все годы сразу.",
+                        "Photos from this date in past years. Tap a year to " +
+                            "open that day, “All” to see every year."
+                    )
+                },
                 onChecked = {
                     memsOn = it
                     Settings.setMemsOn(context, it)
@@ -601,6 +600,18 @@ fun SettingsScreen(
             CheckRow(
                 label = t("Собрать альбом?", "Build an album?"),
                 checked = eventsOn,
+                onInfo = {
+                    infoTitle = t("Собрать альбом?", "Build an album?")
+                    infoText = t(
+                        "Готовые подборки: поездки, праздники, дни рождения и " +
+                            "темы. «Собрать» создаёт из подборки альбом, " +
+                            "«Не надо» больше её не предлагает. Ленту подборок " +
+                            "можно листать свайпом.",
+                        "Ready-made sets: trips, holidays, birthdays and themes. " +
+                            "“Build” turns one into an album, “No thanks” stops " +
+                            "suggesting it. Swipe the row to see more."
+                    )
+                },
                 onChecked = {
                     eventsOn = it
                     Settings.setEventsOn(context, it)
@@ -610,7 +621,20 @@ fun SettingsScreen(
             Spacer(Modifier.height(10.dp))
 
             // ---------- скрытые подборки
-            SectionTitle(t("Скрытые альбомы", "Hidden albums"))
+            SectionTitle(
+                t("Скрытые альбомы", "Hidden albums"),
+                big = true,
+                onInfo = {
+                    infoTitle = t("Скрытые альбомы", "Hidden albums")
+                    infoText = t(
+                        "Подборки, которые вы убрали из своего списка. Альбом " +
+                            "остаётся у владельца и у других людей — здесь его " +
+                            "можно вернуть.",
+                        "Albums you removed from your own list. They stay with " +
+                            "the owner and other people — restore them here."
+                    )
+                }
+            )
             if (!hiddenLoaded) {
                 Text(t("Загружаю…", "Loading…"), fontSize = 12.sp, color = WebColors.Muted)
             } else if (hiddenAlbums.isEmpty()) {
@@ -676,6 +700,20 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                 }
+            }
+            // Пояснение к пункту: диалог закрывается кнопкой «Понятно» —
+            // сам текст на экране не висит и места не занимает.
+            if (infoText.isNotEmpty()) {
+                AlertDialog(
+                    onDismissRequest = { infoText = "" },
+                    title = { Text(infoTitle, fontSize = 16.sp) },
+                    text = { Text(infoText, fontSize = 13.5.sp) },
+                    confirmButton = {
+                        TextButton(onClick = { infoText = "" }) {
+                            Text(t("Понятно", "Got it"), color = WebColors.Accent)
+                        }
+                    }
+                )
             }
             } else if (tab == "search") {
             Text(
@@ -1335,8 +1373,43 @@ private fun appVersion(context: android.content.Context): String = runCatching {
 
 /** Заголовок раздела настроек — мелкий, серый, без украшений. */
 @Composable
-private fun SectionTitle(text: String) {
-    Text(text, fontSize = 12.sp, color = WebColors.Muted)
+private fun SectionTitle(
+    text: String,
+    /** Чуть крупнее: у «Просмотра» разделов всего два, и они терялись. */
+    big: Boolean = false,
+    /** Кружок «i» напротив заголовка: пояснение открывается диалогом. */
+    onInfo: (() -> Unit)? = null
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text,
+            fontSize = if (big) 13.5.sp else 12.sp,
+            color = if (big) WebColors.Text else WebColors.Muted
+        )
+        if (onInfo != null) {
+            Spacer(Modifier.width(6.dp))
+            InfoCircle(onInfo)
+        }
+    }
+}
+
+/** Кружок «i»: маленькая кнопка рядом с подписью. */
+@Composable
+private fun InfoCircle(onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(19.dp)
+            .clip(CircleShape)
+            .background(WebColors.Accent.copy(alpha = 0.18f))
+            .border(1.dp, WebColors.Accent.copy(alpha = 0.55f), CircleShape)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text("i", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = WebColors.Text)
+    }
 }
 
 /**
@@ -1387,7 +1460,13 @@ private fun SegmentedRow(
  * в 18-пиксельный квадрат пальцем бессмысленно.
  */
 @Composable
-private fun CheckRow(label: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+private fun CheckRow(
+    label: String,
+    checked: Boolean,
+    onChecked: (Boolean) -> Unit,
+    /** Пояснение к пункту: «i» стоит справа, напротив самой строки. */
+    onInfo: (() -> Unit)? = null
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -1401,6 +1480,11 @@ private fun CheckRow(label: String, checked: Boolean, onChecked: (Boolean) -> Un
             onCheckedChange = { onChecked(it) },
             colors = CheckboxDefaults.colors(checkedColor = WebColors.Accent)
         )
-        Text(label, fontSize = 14.sp, color = WebColors.Text, maxLines = 1)
+        Text(label, fontSize = 14.sp, color = WebColors.Text, maxLines = 1,
+            modifier = Modifier.weight(1f, fill = false))
+        if (onInfo != null) {
+            Spacer(Modifier.weight(1f))
+            InfoCircle(onInfo)
+        }
     }
 }

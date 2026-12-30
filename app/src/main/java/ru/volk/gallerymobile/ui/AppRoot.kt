@@ -712,7 +712,11 @@ private fun PhotosTab(
                 Icon(
                     Icons.Filled.Home,
                     contentDescription = t("В начало", "Home"),
-                    tint = if (state.dir.isBlank() && state.year == null && state.month == null && state.query.isEmpty())
+                    // Синий только на главной: открытый альбом — это уже не
+                    // начало, и подсвеченный домик там обманывал.
+                    tint = if (state.dir.isBlank() && state.album == null &&
+                        state.year == null && state.month == null &&
+                        state.query.isEmpty() && state.place.isBlank())
                         WebColors.Accent else WebColors.Muted,
                     modifier = Modifier.size(22.dp).clickable { onHome() }
                 )
@@ -1571,7 +1575,25 @@ private fun FilterHeader(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // подписи нет: и раскрытые месяцы, и выбранный месяц уже видны в крошках
+                // «＋ Альбом» — слева, на одной линии с птичкой месяцев: это
+                // действие над выборкой, и место у дат читается лучше, чем
+                // отдельная строка под месяцами.
+                if (state.query.isNotBlank() || state.place.isNotBlank()) {
+                    Box(
+                        Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(WebColors.Panel2)
+                            .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
+                            .clickable { onAlbumFromView() }
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            t("＋ Альбом", "＋ Album"),
+                            color = WebColors.Text,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 Box(
                     Modifier
@@ -1598,29 +1620,6 @@ private fun FilterHeader(
                 )
                 Spacer(Modifier.height(7.dp))
             }
-        }
-
-        // «＋ Альбом» из выборки: человек уже отобрал место или набрал запрос —
-        // пусть не выделяет триста плиток руками. Показываем только когда
-        // выборка сузилась, иначе кнопка означала бы «весь альбом из всего».
-        if (state.query.isNotBlank() || state.place.isNotBlank()) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(WebColors.Panel2)
-                        .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
-                        .clickable { onAlbumFromView() }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        t("＋ Альбом", "＋ Album"),
-                        color = WebColors.Text,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
         }
 
         if (gridStatusText(state) != null) {
@@ -3342,13 +3341,9 @@ private fun EventBand(
             } else {
                 Spacer(Modifier.weight(1f))
             }
-            // Крестик убирает полку до захода в настройки. Отступ справа
-            // компенсирует padding карточки: в потоке строки он всё равно
-            // читался как «съехал влево», а corner — это угол.
-            BandBtn(
-                "✕", t("Скрыть", "Hide"), atEdge = true,
-                modifier = Modifier.offset(x = 7.dp)
-            ) { onClose() }
+            // Крестик — ровно как у полки «В этот день»: тот же BandBtn с
+            // atEdge и без сдвигов. Любая добавка смещала его от кромки.
+            BandBtn("✕", t("Скрыть", "Hide"), atEdge = true) { onClose() }
         }
         // свёрнутая полка на этом заканчивается: только строка заголовка
         if (collapsed) return
