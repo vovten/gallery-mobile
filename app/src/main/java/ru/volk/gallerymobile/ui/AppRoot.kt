@@ -3323,13 +3323,16 @@ private fun EventBand(
                 .clickable { onCollapse(!collapsed) },
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Ширину забирает заголовок, а не промежуточный Spacer: иначе
+            // в свёрнутом виде счётчик тянул крестик за собой, и он уезжал
+            // влево — ровно на ширину разницы «Собрать альбом?» и «▸ 3».
             Text(
                 t("Собрать альбом?", "Build an album?"),
                 color = WebColors.Text,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier.weight(1f)
             )
             if (collapsed) {
                 Text(
@@ -3338,8 +3341,6 @@ private fun EventBand(
                     fontSize = 12.sp,
                     modifier = Modifier.padding(start = 6.dp, end = 2.dp)
                 )
-            } else {
-                Spacer(Modifier.weight(1f))
             }
             // Крестик — ровно как у полки «В этот день»: тот же BandBtn с
             // atEdge и без сдвигов. Любая добавка смещала его от кромки.

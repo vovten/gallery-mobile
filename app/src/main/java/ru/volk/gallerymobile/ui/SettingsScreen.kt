@@ -47,6 +47,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalMinimumInteractiveComponentEnforcement
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -54,6 +56,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -562,24 +565,7 @@ fun SettingsScreen(
 
             } else if (tab == "view") {
             // ---------- полки на главной
-            SectionTitle(
-                t("На главной", "On the home screen"),
-                big = true,
-                onInfo = {
-                    infoTitle = t("На главной", "On the home screen")
-                    infoText = t(
-                        "Полки, которые появляются над лентой. «В этот день» — " +
-                            "снимки этого же числа в прошлые годы. «Собрать " +
-                            "альбом?» — готовые подборки из архива: поездки, " +
-                            "праздники, дни рождения и темы вроде рыбалки. " +
-                            "Выключенную полку можно вернуть здесь же.",
-                        "The rows above the feed. “On this day” shows photos " +
-                            "taken on today’s date in past years. “Build an " +
-                            "album?” offers ready-made sets from your archive: " +
-                            "trips, holidays, birthdays and themes like fishing."
-                    )
-                }
-            )
+            SectionTitle(t("На главной", "On the home screen"), big = true)
             CheckRow(
                 label = t("В этот день", "On this day"),
                 checked = memsOn,
@@ -831,6 +817,7 @@ private fun SpaceBar(used: Long, quota: Long) {
  * сам (приложение не решает за него), прогресс показывает текущий файл, его
  * каталог и процент, а ошибки видно списком и можно скопировать.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
     val st by PhoneUpload.status.collectAsState()
@@ -995,11 +982,17 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
     }
 
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(
-            checked = syncOn,
-            onCheckedChange = { toggle(it) },
-            colors = CheckboxDefaults.colors(checkedColor = WebColors.Accent)
-        )
+        // Тот же приём, что в строках «Просмотра»: без минимальной площадки
+        // 48 dp галочка сдвигалась вправо и не вставала по левому краю.
+        CompositionLocalProvider(
+            LocalMinimumInteractiveComponentEnforcement provides false
+        ) {
+            Checkbox(
+                checked = syncOn,
+                onCheckedChange = { toggle(it) },
+                colors = CheckboxDefaults.colors(checkedColor = WebColors.Accent)
+            )
+        }
         Text(
             t("Выгружать фото и видео на сервер", "Upload photos and videos to the server"),
             fontSize = 14.sp,
@@ -1391,24 +1384,26 @@ private fun SectionTitle(
         )
         if (onInfo != null) {
             Spacer(Modifier.width(6.dp))
-            InfoCircle(onInfo)
+            InfoMark(onInfo)
         }
     }
 }
 
-/** Кружок «i»: маленькая кнопка рядом с подписью. */
+/**
+ * «i» рядом с подписью — тот же серый «ⓘ», что на вкладке «Выгрузка».
+ * Кружок с акцентом убран: он и читался как кнопка действия, и буква в нём
+ * стояла не по центру. Размер площадки 34 dp — палец попадает без прицела.
+ */
 @Composable
-private fun InfoCircle(onClick: () -> Unit) {
+private fun InfoMark(onClick: () -> Unit) {
     Box(
         Modifier
-            .size(19.dp)
-            .clip(CircleShape)
-            .background(WebColors.Accent.copy(alpha = 0.18f))
-            .border(1.dp, WebColors.Accent.copy(alpha = 0.55f), CircleShape)
+            .size(34.dp)
+            .clip(RoundedCornerShape(8.dp))
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Text("i", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = WebColors.Text)
+        Text("ⓘ", fontSize = 18.sp, color = WebColors.Muted)
     }
 }
 
@@ -1459,6 +1454,7 @@ private fun SegmentedRow(
  * Короткая галочка: квадратик и подпись. Вся строка кликабельна — целиться
  * в 18-пиксельный квадрат пальцем бессмысленно.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CheckRow(
     label: String,
@@ -1475,16 +1471,22 @@ private fun CheckRow(
             .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = { onChecked(it) },
-            colors = CheckboxDefaults.colors(checkedColor = WebColors.Accent)
-        )
+        // Галочка по умолчанию занимает 48 dp площадки и стоит не у левого
+        // края — снимаем минимальный размер касания, площадку даёт сама строка.
+        CompositionLocalProvider(
+            LocalMinimumInteractiveComponentEnforcement provides false
+        ) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = { onChecked(it) },
+                colors = CheckboxDefaults.colors(checkedColor = WebColors.Accent)
+            )
+        }
         Text(label, fontSize = 14.sp, color = WebColors.Text, maxLines = 1,
-            modifier = Modifier.weight(1f, fill = false))
+            modifier = Modifier.weight(1f))
         if (onInfo != null) {
-            Spacer(Modifier.weight(1f))
-            InfoCircle(onInfo)
+            // Один и тот же правый край у всех строк: подпись тянется, «i» — нет.
+            InfoMark(onInfo)
         }
     }
 }
