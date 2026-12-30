@@ -15,6 +15,8 @@ import ru.volk.gallerymobile.data.AdminSettingsRequest
 import ru.volk.gallerymobile.data.Album
 import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Folder
+import ru.volk.gallerymobile.data.EventAcceptResponse
+import ru.volk.gallerymobile.data.EventChip
 import ru.volk.gallerymobile.data.GalleryRepository
 import ru.volk.gallerymobile.data.LoginResponse
 import ru.volk.gallerymobile.data.MemoryYear
@@ -117,6 +119,10 @@ class GalleryViewModel : ViewModel() {
         private set
 
     var albums by mutableStateOf<List<Album>>(emptyList())
+        private set
+
+    /** Полка «Собрать альбом?»: события без альбома. Пусто — полки нет. */
+    var eventChips by mutableStateOf<List<EventChip>>(emptyList())
         private set
 
     /** Полка «В этот день»: годы с этим числом. Пусто — полки нет. */
@@ -407,6 +413,7 @@ class GalleryViewModel : ViewModel() {
                     reloadFacets()
                     // полка живёт на главной и меняется вместе с днём
                     loadMemories()
+                    loadEvents()
                 }
                 state = state.copy(
                     loading = false,
@@ -502,6 +509,16 @@ class GalleryViewModel : ViewModel() {
      * Полку показываем только на «чистой» главной: при поиске, папке, годе,
      * месяце, альбоме или дне она была бы шумом и не отвечала бы фильтру.
      */
+    /** «Чистая» главная: ни поиска, ни папки, ни года, ни альбома, ни типа. */
+    private val cleanMain: Boolean
+        get() = state.dir.isBlank() && state.query.isBlank() && state.album == null &&
+            state.year == null && state.month == null && state.day.isBlank() &&
+            state.kind.isBlank() && similarId == null
+
+    /** Полка «Собрать альбом?»: только на чистой главной и когда есть что предложить. */
+    val eventsVisible: Boolean
+        get() = cleanMain && eventChips.isNotEmpty()
+
     val memoriesVisible: Boolean
         get() = state.dir.isBlank() && state.query.isBlank() && state.album == null &&
             state.year == null && state.month == null && state.day.isBlank() &&
@@ -742,6 +759,40 @@ class GalleryViewModel : ViewModel() {
             memoriesDay = m?.day.orEmpty()
             memoriesTotal = m?.total ?: 0
         }
+    }
+
+    /**
+     * Полка «Собрать альбом?». Сервер сам решает, что предлагать: события
+     * считаются по датам и местам, уже собранное и отклонённое не всплывает.
+     */
+    fun loadEvents() {
+        val r = repo ?: return
+        if (!cleanMain && eventChips.isNotEmpty()) return
+        viewModelScope.launch {
+            val list = withContext(Dispatchers.IO) { r.eventChips(5) }
+            eventChips = list
+        }
+    }
+
+    /** «Собрать»: сервер создаёт альбом и возвращает его имя. */
+    suspend fun acceptEvent(key: String): EventAcceptResponse? {
+        val r = repo ?: return null
+        val res = withContext(Dispatchers.IO) { r.acceptEvent(key) }
+        if (res != null && res.ok) {
+            // событие ушло в альбом — из полки его надо убрать сразу, не ждём
+            // следующего захода на главную
+            eventChips = eventChips.filterNot { it.key == key }
+            loadEvents()
+            loadVAlbums()
+        }
+        return res
+    }
+
+    /** «Не надо»: отказ, а не удаление. Файлы остаются на месте. */
+    fun skipEvent(key: String) {
+        val r = repo ?: return
+        eventChips = eventChips.filterNot { it.key == key }
+        viewModelScope.launch(Dispatchers.IO) { r.skipEvent(key) }
     }
 
     /** Тап по карточке года (или «Все»): лента этого дня, можно с годом. */
@@ -1178,6 +1229,7 @@ class GalleryViewModel : ViewModel() {
         memories = emptyList()
         memoriesDay = ""
         memoriesTotal = 0
+        eventChips = emptyList()
         similarId = null
         similarName = ""
         authError = null

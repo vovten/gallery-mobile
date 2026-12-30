@@ -119,6 +119,7 @@ import ru.volk.gallerymobile.data.Album
 import ru.volk.gallerymobile.data.AlbumLink
 import ru.volk.gallerymobile.data.GalleryRepository
 import ru.volk.gallerymobile.data.ApiFactory
+import ru.volk.gallerymobile.data.EventChip
 import ru.volk.gallerymobile.data.Folder
 import ru.volk.gallerymobile.data.MemoryYear
 import ru.volk.gallerymobile.data.MonthEntry
@@ -819,6 +820,26 @@ private fun PhotosTab(
                             onDeleteAlbum = { albumToDelete = it },
                             onAlbumSettings = { albumSettings = it }
                         )
+                    }
+
+                    // «Собрать альбом?»: предложения сборки, только на чистой главной
+                    if (viewModel.eventsVisible) {
+                        item(key = "events", span = { GridItemSpan(maxLineSpan) }) {
+                            EventBand(
+                                chips = viewModel.eventChips,
+                                onAccept = { chip ->
+                                    scope.launch {
+                                        val res = viewModel.acceptEvent(chip.key)
+                                        if (res == null || !res.ok) {
+                                            toast(t("Не получилось собрать альбом", "Could not build the album"))
+                                        } else {
+                                            toast(t("Готово: «${res.title}» · ${res.added}", "Done: “${res.title}” · ${res.added}"))
+                                        }
+                                    }
+                                },
+                                onSkip = { chip -> viewModel.skipEvent(chip.key) }
+                            )
+                        }
                     }
 
                     // «В этот день»: полка под шапкой, только на чистой главной
@@ -2980,6 +3001,117 @@ internal fun Chip(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, color = fg, fontSize = 13.sp, maxLines = 1)
+    }
+}
+
+/**
+ * Полка «Собрать альбом?»: горизонтальный список событий.
+ *
+ * Каждое событие — один день и одно место. «Собрать» создаёт альбом на
+ * сервере, «Не надо» просто просит больше не предлагать: файлы не трогаем.
+ */
+@Composable
+private fun EventBand(
+    chips: List<EventChip>,
+    onAccept: (EventChip) -> Unit,
+    onSkip: (EventChip) -> Unit
+) {
+    val context = LocalContext.current
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(WebColors.Panel)
+            .border(1.dp, WebColors.Line, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 10.dp)
+    ) {
+        Text(
+            t("Собрать альбом?", "Build an album?"),
+            color = WebColors.Text,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            modifier = Modifier.padding(bottom = 8.dp)
+        )
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(chips, key = { it.key }) { chip ->
+                val src = ApiFactory.absolute(context, chip.cover)
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(WebColors.Panel2)
+                        .padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(WebColors.Panel2)
+                    ) {
+                        if (src != null) {
+                            AsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(src).crossfade(true).build(),
+                                contentDescription = chip.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.width(178.dp)) {
+                        Text(
+                            chip.title,
+                            color = WebColors.Text,
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            fmtNum(chip.photos) + t(" фото", " photos") +
+                                if (chip.videos > 0) " · " + fmtNum(chip.videos) + t(" видео", " videos") else "",
+                            color = WebColors.Muted,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            modifier = Modifier.padding(top = 1.dp, bottom = 5.dp)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(WebColors.Accent.copy(alpha = 0.18f))
+                                    .border(1.dp, WebColors.Accent, RoundedCornerShape(7.dp))
+                                    // 34 dp — палец, а не курсор: кнопка должна попадаться
+                                    .clickable { onAccept(chip) }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                            ) {
+                                Text(
+                                    t("Собрать", "Build"),
+                                    color = WebColors.Accent,
+                                    fontSize = 12.sp,
+                                    maxLines = 1
+                                )
+                            }
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
+                                    .clickable { onSkip(chip) }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                            ) {
+                                Text(
+                                    t("Не надо", "Skip"),
+                                    color = WebColors.Muted,
+                                    fontSize = 12.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

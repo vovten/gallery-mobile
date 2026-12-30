@@ -106,6 +106,17 @@ interface GalleryApi {
         @Query("tz") tz: Int? = null
     ): PhotoPage
 
+    /** Полка «Собрать альбом?»: крупные события, которых нет в альбомах. */
+    @GET("api/events/suggest")
+    suspend fun eventSuggest(@Query("limit") limit: Int = 5): EventChipsResponse
+
+    @POST("api/events/accept")
+    suspend fun eventAccept(@Body body: EventKeyRequest): EventAcceptResponse
+
+    /** «Не надо»: сервер запомнит отказ и не предложит это событие снова. */
+    @POST("api/events/skip")
+    suspend fun eventSkip(@Body body: EventKeyRequest): SimpleReply
+
     /** Полка «В этот день»: что снимали в это же число в прошлые годы. */
     @GET("api/memories")
     suspend fun memories(@Query("tz") tz: Int): MemoriesResponse

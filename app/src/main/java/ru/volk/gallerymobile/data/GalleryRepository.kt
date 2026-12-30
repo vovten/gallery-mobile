@@ -266,6 +266,35 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /** Чипсы событий. Пустой список — либо нечего предлагать, либо сервер молчит. */
+    suspend fun eventChips(limit: Int = 5): List<EventChip> {
+        if (ensureAuth() != null) return emptyList()
+        return try {
+            api.eventSuggest(limit).events
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun acceptEvent(key: String): EventAcceptResponse? {
+        if (ensureAuth() != null) return null
+        return try {
+            api.eventAccept(EventKeyRequest(key))
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    suspend fun skipEvent(key: String): Boolean {
+        if (ensureAuth() != null) return false
+        return try {
+            api.eventSkip(EventKeyRequest(key))
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     suspend fun folders(parent: String? = null, q: String? = null): List<Folder> {
         ensureAuth()
         return try {

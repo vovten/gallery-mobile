@@ -176,6 +176,38 @@ data class MemoriesResponse(
     @SerializedName("total") val total: Int = 0
 )
 
+/**
+ * Событие для полки «Собрать альбом?»: один день и одно место.
+ *
+ * Ключ события постоянный (начало + город), поэтому «Не надо» переживает
+ * пересчёт: сервер хранит отказы и больше это событие не предлагает.
+ */
+data class EventChip(
+    @SerializedName("key") val key: String = "",
+    @SerializedName("title") val title: String = "",
+    @SerializedName("place") val place: String = "",
+    @SerializedName("photos") val photos: Int = 0,
+    @SerializedName("videos") val videos: Int = 0,
+    @SerializedName("count") val count: Int = 0,
+    @SerializedName("cover") val cover: String? = null
+)
+
+data class EventChipsResponse(
+    @SerializedName("events") val events: List<EventChip> = emptyList(),
+    @SerializedName("total") val total: Int = 0
+)
+
+/** Тело запроса «собрать альбом из события» и «больше не предлагать». */
+data class EventKeyRequest(@SerializedName("key") val key: String)
+
+data class EventAcceptResponse(
+    @SerializedName("ok") val ok: Boolean = false,
+    @SerializedName("album_id") val albumId: Long = 0,
+    @SerializedName("title") val title: String = "",
+    @SerializedName("added") val added: Int = 0,
+    @SerializedName("error") val error: String? = null
+)
+
 /** Исходный кадр подборки «похожие»: нужен для подписи, даже если пришли по ссылке. */
 data class PhotoSource(
     @SerializedName("id") val id: Long = 0,
