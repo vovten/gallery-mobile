@@ -214,6 +214,15 @@ data class PhotoSource(
     @SerializedName("name") val name: String = ""
 )
 
+/** «Спроси у архива»: как сервер разобрал свободную фразу. */
+data class AskInfo(
+    @SerializedName("person") val person: String = "",
+    @SerializedName("years") val years: List<Int> = emptyList(),
+    @SerializedName("months") val months: List<Int> = emptyList(),
+    @SerializedName("place") val place: String = "",
+    @SerializedName("rest") val rest: String = ""
+)
+
 data class PhotoPage(
     @SerializedName("items") val items: List<Photo> = emptyList(),
     @SerializedName("photos") val photos: List<Photo> = emptyList(),
@@ -254,7 +263,9 @@ data class PhotoPage(
     /** Имя или термин, которого нет в «Людях» («Пети»). */
     @SerializedName("not_found") val notFound: String? = null,
     @SerializedName("birth_missed") val birthMissed: Boolean = false,
-    @SerializedName("clusters") val clusters: List<Long> = emptyList()
+    @SerializedName("clusters") val clusters: List<Long> = emptyList(),
+    /** Год, сезон и город, вынутые из фразы (1.50.0). */
+    @SerializedName("ask") val ask: AskInfo? = null
 ) {
     val list: List<Photo> get() = if (items.isNotEmpty()) items else photos
 }

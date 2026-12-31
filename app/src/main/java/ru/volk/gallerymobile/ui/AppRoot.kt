@@ -123,6 +123,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.volk.gallerymobile.R
 import ru.volk.gallerymobile.data.Album
+import ru.volk.gallerymobile.data.AskInfo
 import ru.volk.gallerymobile.data.AlbumLink
 import ru.volk.gallerymobile.data.GalleryRepository
 import ru.volk.gallerymobile.data.ApiFactory
@@ -1637,6 +1638,9 @@ private fun FilterHeader(
             }
         }
 
+        if (state.ask != null && state.query.isNotBlank()) {
+            AskRow(state.ask, onClear = { viewModel.setQuery("") })
+        }
         if (gridStatusText(state) != null) {
             StatusBar(state, onClearDir = { viewModel.setDir("") })
         }
@@ -3248,6 +3252,98 @@ private fun MonthCard(
             fontSize = 11.sp
         )
     }
+}
+
+/**
+ * «Понял так»: фраза разобрана на человека, время, место и описание.
+ *
+ * Без этой строки умный разбор выглядит как поломка: человек ввёл
+ * «Ксюша на море в 2019», а в ленте фотографии за один год — и непонятно,
+ * почему. Крестик сбрасывает поиск целиком, а не прячет плашку: скрытая
+ * плашка при живом фильтре — худший из вариантов.
+ */
+@Composable
+private fun AskRow(ask: AskInfo, onClear: () -> Unit) {
+    val chips = ArrayList<Pair<String, Color>>()
+    if (ask.person.isNotBlank()) {
+        chips.add(t("👤 ${ask.person}", "👤 ${ask.person}") to Color(0xFF9FC0FF))
+    }
+    val whenText = askTimeRu(ask)
+    if (whenText.isNotBlank()) {
+        chips.add("🗓 $whenText" to Color(0xFFFFD479))
+    }
+    if (ask.place.isNotBlank()) {
+        chips.add("📍 ${ask.place}" to Color(0xFF8FD7B0))
+    }
+    if (ask.rest.isNotBlank()) {
+        chips.add("🔎 ${ask.rest}" to WebColors.Text)
+    }
+    if (chips.isEmpty()) return
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            t("Понял так:", "Understood as:"),
+            color = WebColors.Muted,
+            fontSize = 12.5.sp
+        )
+        chips.forEach { (label, color) ->
+            Spacer(Modifier.width(6.dp))
+            Text(
+                label,
+                color = color,
+                fontSize = 12.5.sp,
+                maxLines = 1,
+                modifier = Modifier
+                    .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 9.dp, vertical = 3.dp)
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "✕",
+            color = WebColors.Muted,
+            fontSize = 14.sp,
+            modifier = Modifier
+                .clickable { onClear() }
+                .padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+    }
+}
+
+/** Сезон словом, если месяцы сложились в сезон, иначе название месяца. */
+@Composable
+private fun askTimeRu(ask: AskInfo): String {
+    val mons = ask.months.sorted()
+    val season = when (mons) {
+        listOf(1, 2, 12) -> t("зима", "winter")
+        listOf(3, 4, 5) -> t("весна", "spring")
+        listOf(6, 7, 8) -> t("лето", "summer")
+        listOf(9, 10, 11) -> t("осень", "autumn")
+        else -> ""
+    }
+    val parts = ArrayList<String>()
+    if (season.isNotEmpty()) {
+        parts.add(season)
+    } else if (mons.size == 1) {
+        // свой список: MONTH_NAMES живёт в приватном companion ViewModel
+        val names = arrayOf(
+            "январь", "февраль", "март", "апрель", "май", "июнь",
+            "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"
+        )
+        parts.add(t(names[mons[0] - 1], Lang.month(mons[0])))
+    } else if (mons.isNotEmpty()) {
+        parts.add(mons.joinToString(", "))
+    }
+    if (ask.years.isNotEmpty()) {
+        parts.add(ask.years.joinToString(", "))
+    }
+    return parts.joinToString(" ")
 }
 
 @Composable

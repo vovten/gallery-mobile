@@ -13,6 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.volk.gallerymobile.data.AdminSettingsRequest
 import ru.volk.gallerymobile.data.Album
+import ru.volk.gallerymobile.data.AskInfo
 import ru.volk.gallerymobile.data.ApiFactory
 import ru.volk.gallerymobile.data.Folder
 import ru.volk.gallerymobile.data.EventAcceptResponse
@@ -96,6 +97,8 @@ data class UiState(
     val personMany: Int = 0,
     /** Описание не нашлось — показаны все фото человека. */
     val narrowMissed: String = "",
+    /** «Понял так»: разбор фразы на человека, время, место и описание. */
+    val ask: AskInfo? = null,
     val error: String? = null
 ) {
     val hasMore: Boolean
@@ -456,6 +459,7 @@ class GalleryViewModel : ViewModel() {
                     birthMissed = page.birthMissed,
                     personMany = page.clusters.size,
                     narrowMissed = page.narrowMissed.orEmpty(),
+                    ask = page.ask,
                     error = if (merged.isEmpty() && similarId != null) {
                         t("Похожего не нашлось", "Nothing similar found")
                     } else if (merged.isEmpty() && state.query.isNotEmpty()) {
