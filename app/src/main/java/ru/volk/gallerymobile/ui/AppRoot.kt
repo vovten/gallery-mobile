@@ -1549,33 +1549,6 @@ private fun FilterHeader(
             )
         }
 
-        // «＋ Альбом» из выборки. Стояла внутри блока месяцев, а он рисуется
-        // только при выбранном годе: поиск без года оставлял человека без
-        // кнопки вообще, хотя выборка на экране была. Теперь это отдельная
-        // строка над годами — видна всегда, пока есть запрос или место.
-        if (state.query.isNotBlank() || state.place.isNotBlank()) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(WebColors.Panel2)
-                        .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
-                        .clickable { onAlbumFromView() }
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        t("＋ Альбом", "＋ Album"),
-                        color = WebColors.Text,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-            Spacer(Modifier.height(6.dp))
-        }
-
         // полоса лет (.timeline) — при поиске тоже, иначе дату не выбрать
         if (viewModel.timeline.isNotEmpty()) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1643,6 +1616,33 @@ private fun FilterHeader(
         }
         if (gridStatusText(state) != null) {
             StatusBar(state, onClearDir = { viewModel.setDir("") })
+        }
+
+        // «＋ Альбом» из выборки. Раньше жила внутри блока месяцев, а он
+        // рисуется только при выбранном годе: поиск без года оставлял без
+        // кнопки вообще. Теперь стоит под строкой итога («найдено · показано»,
+        // «имён совпало: N») — там, где человек уже прочитал, что нашлось.
+        if (state.query.isNotBlank() || state.place.isNotBlank()) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(WebColors.Panel2)
+                        .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
+                        .clickable { onAlbumFromView() }
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        t("＋ Альбом", "＋ Album"),
+                        color = WebColors.Text,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
         }
         Spacer(Modifier.height(4.dp))
     }
