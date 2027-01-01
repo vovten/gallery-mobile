@@ -44,7 +44,9 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: ${{ runner.os }}-gradle-
 
-      - name: Unit tests
+      # Тут же и интеграционные: ApiIntegrationTest поднимает настоящий
+      # HTTP-сервер через ServerSocket, устройство не нужно.
+      - name: Tests (unit + integration)
         run: ./gradlew testDebugUnitTest --no-daemon --console=plain
 
       - name: Assemble debug
