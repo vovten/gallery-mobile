@@ -1165,7 +1165,11 @@ private fun ZoomableImage(
  * second, while our own are enough — a tap "play/pause", a thin progress bar and
  * a horizontal swipe to the neighbouring file (otherwise the video takes the
  * gesture for itself and one can only swipe from the black fields).
+ *
+ * PlayerView and its setters are still marked [androidx.media3.common.util.UnstableApi]:
+ * media3 promises to keep them working, only the signature may change.
  */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun VideoPage(
     photo: Photo,
