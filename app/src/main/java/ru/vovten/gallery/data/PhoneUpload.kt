@@ -1057,13 +1057,27 @@ object PhoneUpload {
         }
     }
 
+    /**
+     * Are we on a "real" network (Wi-Fi or cable) rather than mobile data?
+     *
+     * `activeNetwork`/`getNetworkCapabilities` appeared only in API 23, while the
+     * app still runs on Android 5/6: there the old `activeNetworkInfo` is the only
+     * way to ask, and calling the new API unconditionally would crash with
+     * NoSuchMethodError.
+     */
     private fun wifiOk(context: Context): Boolean {
         val cm =
             context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
                 ?: return true
-        val net = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(net) ?: return false
-        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            val net = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(net) ?: return false
+            return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        }
+        @Suppress("DEPRECATION")
+        val info = cm.activeNetworkInfo ?: return false
+        @Suppress("DEPRECATION")
+        return info.type == ConnectivityManager.TYPE_WIFI || info.type == ConnectivityManager.TYPE_ETHERNET
     }
 }
