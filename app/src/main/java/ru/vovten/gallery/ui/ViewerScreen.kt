@@ -207,11 +207,10 @@ fun ViewerScreen(
     var videoPlaying by remember { mutableStateOf(false) }
     LaunchedEffect(pager.currentPage) { videoPlaying = false }
 
-    // BoxWithConstraints is needed for one thing: to know the height of the frame on
-    // screen. The photo is fitted into the screen entirely, almost always leaving a
-    // black strip at the bottom, and the file name must sit exactly on its top
-    // border, not at the edge of the screen.
-    BoxWithConstraints(
+    // A plain Box: the frame height is no longer needed here — the file name sits
+    // on the bottom strip by itself, and the old BoxWithConstraints scope went
+    // unused.
+    Box(
         Modifier
             .fillMaxSize()
             .background(Color.Black)
