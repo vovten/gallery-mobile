@@ -94,6 +94,7 @@ import ru.vovten.gallery.data.MediaFolders
 import ru.vovten.gallery.data.PhoneUpload
 import ru.vovten.gallery.data.Settings
 import ru.vovten.gallery.data.VAlbum
+import ru.vovten.gallery.logic.isCleartextToInternet
 import ru.vovten.gallery.logic.humanSizeShort as humanSize
 
 /** The connection check state — only for showing at the bottom of the screen. */
@@ -500,6 +501,24 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .onFocusChanged { baseFocus = it.isFocused },
                 )
+
+                // A warning, not a ban: someone has an old http-only server. But the
+                // person must know that the password and the photos leave the flat in
+                // clear text.
+                if (isCleartextToInternet(base)) {
+                    Text(
+                        t(
+                            "Адрес в интернете, а соединение http: пароль и фото пойдут открыто. " +
+                                "Включите https на сервере туда, где он смотрит наружу.",
+                            "The address is on the internet while the connection is http: the password " +
+                                "and the photos travel in clear text. Put https in front of the server where " +
+                                "it faces the outside.",
+                        ),
+                        color = WebColors.Bad,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 4.dp, top = 4.dp, end = 4.dp),
+                    )
+                }
 
                 OutlinedTextField(
                     value = user,
