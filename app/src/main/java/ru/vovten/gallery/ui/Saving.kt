@@ -68,9 +68,9 @@ object Saving {
 
 /** The pill with a spinner — shown both by the overlay and by dialogs. */
 @Composable
-fun SavingPill() {
+fun SavingPill(modifier: Modifier = Modifier) {
     Row(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(10.dp))
             .background(WebColors.Panel2)
             .border(1.dp, WebColors.Line, RoundedCornerShape(10.dp))
@@ -94,7 +94,7 @@ fun SavingPill() {
  * without gesture handlers has no pointer input).
  */
 @Composable
-fun SavingOverlay() {
+fun SavingOverlay(modifier: Modifier = Modifier) {
     // Until when the pill must stay up: counted from the start of the write, not
     // from its end, or a series of quick edits would blink on every one.
     var until by remember { mutableLongStateOf(0L) }
@@ -112,6 +112,6 @@ fun SavingOverlay() {
     }
 
     if (Saving.visible) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SavingPill() }
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { SavingPill() }
     }
 }

@@ -625,8 +625,9 @@ internal fun InfoDot(
 internal fun AdminSectionTitle(
     text: String,
     hint: String,
+    modifier: Modifier = Modifier,
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text,
             color = WebColors.Text,
@@ -1605,10 +1606,11 @@ private fun FaceCard(
 internal fun AdminChip(
     text: String,
     active: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(7.dp))
             .background(if (active) WebColors.AccentSoft else WebColors.Panel2)
             .clickable { onClick() }
@@ -1649,10 +1651,11 @@ internal fun dateShort(epoch: Double): String {
 internal fun AdminButton(
     text: String,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     Box(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(8.dp))
             .background(if (enabled) WebColors.AccentSoft else WebColors.Panel2)
             .clickable(enabled = enabled) { onClick() }

@@ -3726,6 +3726,7 @@ internal fun Chip(
     label: String,
     active: Boolean,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val bg =
@@ -3742,7 +3743,7 @@ internal fun Chip(
             else -> WebColors.Text
         }
     Row(
-        Modifier
+        modifier
             .clip(RoundedCornerShape(9.dp))
             .background(bg)
             .border(1.dp, line, RoundedCornerShape(9.dp))
@@ -4202,6 +4203,9 @@ private fun PhotoTile(
 }
 
 @Composable
-internal fun Center(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
+internal fun Center(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 }
