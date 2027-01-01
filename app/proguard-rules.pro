@@ -1,2 +1,2 @@
-# Без минификации в текущей сборке.
--keep class ru.volk.gallerytv.data.** { *; }
+# No minification in the current build.
+-keep class ru.vovten.gallery.data.** { *; }

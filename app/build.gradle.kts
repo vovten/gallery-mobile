@@ -5,15 +5,15 @@ plugins {
 }
 
 android {
-    namespace = "ru.volk.gallerymobile"
+    namespace = "ru.vovten.gallery"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "ru.volk.gallerymobile"
+        applicationId = "ru.vovten.gallery"
         minSdk = 21
         targetSdk = 34
-        versionCode = 212
-        versionName = "1.51.3"
+        versionCode = 213
+        versionName = "1.51.4"
     }
 
     buildTypes {
@@ -88,7 +88,7 @@ dependencies {
 // реально покрыть. Экранный код (Compose) в цифры не входит — врать графиком
 // покрытия хуже, чем честно ограничить область.
 val logicClasses = fileTree("$buildDir/tmp/kotlin-classes/debug") {
-    include("ru/volk/gallerymobile/logic/**")
+    include("ru/vovten/gallery/logic/**")
     exclude("**/R.class", "**/R$*.class", "**/BuildConfig.*")
 }
 val coverageExec = fileTree(buildDir) {
