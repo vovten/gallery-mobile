@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.ktlint)
+    alias(libs.plugins.detekt)
     jacoco
 }
 
@@ -104,6 +105,24 @@ ktlint {
     ignoreFailures.set(false)
     filter {
         exclude { it.file.path.contains("/build/") }
+    }
+}
+
+detekt {
+    // The default rule set with thresholds tuned for a Compose app: screen
+    // composables are long by nature, everything else is held to the defaults.
+    buildUponDefaultConfig = true
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    source.setFrom(files("src/main/java", "src/test/java"))
+}
+
+tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
+    jvmTarget = "17"
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+        txt.required.set(false)
+        sarif.required.set(false)
     }
 }
 

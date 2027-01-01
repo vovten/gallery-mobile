@@ -53,7 +53,6 @@ object PhoneUpload {
 
     /** The "bad" file list was built by this build; when it changes — clean up. */
     private const val BAD_RESET = "1.13.4"
-    private const val CHECK_BATCH = 200
     private const val WORK = "phone-upload"
     private const val WORK_PERIODIC = "phone-upload-periodic"
 
@@ -66,19 +65,6 @@ object PhoneUpload {
     /** "Everything on the phone" — ten years with a margin. */
     const val ALL_DAYS = 3650
     private val CT = "application/octet-stream".toMediaType()
-
-    /** Where we do not look: other people's messengers and screenshots are not "photos from the phone". */
-    private val SKIP =
-        listOf(
-            "telegram",
-            "whatsapp",
-            "screenshots",
-            "viber",
-            "instagram",
-            "android/data",
-            ".thumbnails",
-            "download/",
-        )
 
     data class Status(
         val running: Boolean = false,

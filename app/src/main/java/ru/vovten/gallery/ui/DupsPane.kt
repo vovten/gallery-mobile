@@ -432,7 +432,7 @@ private fun DupGroupCard(
                     .padding(bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                line.forEach { it ->
+                line.forEach {
                     DupThumb(
                         id = it.id,
                         thumb = it.thumb,

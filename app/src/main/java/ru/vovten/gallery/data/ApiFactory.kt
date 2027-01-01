@@ -181,7 +181,7 @@ object ApiFactory {
         // With an empty address Retrofit throws IllegalArgumentException from the
         // depths of the builder. We say it clearly: all repository calls are in
         // try/catch anyway, while the top level checks the settings in advance.
-        if (base.isBlank()) throw IllegalStateException("server address is not configured")
+        if (base.isBlank()) check(false) { "server address is not configured" }
         val existing = cachedApi
         if (existing != null && cachedBase == base) return existing
         synchronized(this) {

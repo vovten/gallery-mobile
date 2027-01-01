@@ -584,6 +584,21 @@ class GalleryViewModel : ViewModel() {
                 state.album == null && state.year == null && state.month == null &&
                 state.day.isBlank() && state.kind.isBlank() && similarId == null
 
+    /**
+     * The feed already shows the default view: no folder, year, month, search,
+     * album, place or type, and the sorting is "newest first". "Home" has nothing
+     * to reset then.
+     */
+    private fun atDefaultView(): Boolean =
+        state.dir.isBlank() &&
+            state.year == null &&
+            state.month == null &&
+            state.query.isEmpty() &&
+            state.sort == "taken_desc" &&
+            state.kind.isBlank() &&
+            state.album == null &&
+            state.place.isBlank()
+
     /** The "Make an album?" tick in the settings: switched off — no shelf at all. */
     var eventsOn by mutableStateOf(true)
         private set
@@ -1213,11 +1228,7 @@ class GalleryViewModel : ViewModel() {
                 "dir=${state.dir.ifBlank { "-" }} kind=${state.kind.ifBlank { "-" }}",
         )
         val wasSimilar = dropSimilar()
-        if (!wasSimilar &&
-            state.dir.isBlank() && state.year == null && state.month == null &&
-            state.query.isEmpty() && state.sort == "taken_desc" && state.kind.isBlank() &&
-            state.album == null && state.place.isBlank()
-        ) {
+        if (!wasSimilar && atDefaultView()) {
             return
         }
         state =

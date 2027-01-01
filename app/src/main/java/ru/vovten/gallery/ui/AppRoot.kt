@@ -919,7 +919,6 @@ private fun PhotosTab(
                                 albumPick = emptyList()
                                 albumSuggest = null
                             },
-                            onDeleteAlbum = { albumToDelete = it },
                             onAlbumSettings = { albumSettings = it },
                             onAlbumFromView = {
                                 // we take the id of the whole selection from the server: the
@@ -1599,7 +1598,6 @@ private fun FilterHeader(
     foldersOpen: Boolean,
     albumsOpen: Boolean,
     onNewAlbum: () -> Unit,
-    onDeleteAlbum: (VAlbum) -> Unit,
     onAlbumSettings: (VAlbum) -> Unit,
     onAlbumFromView: () -> Unit,
 ) {
@@ -1648,7 +1646,6 @@ private fun FilterHeader(
                 day = state.day,
                 albumTitle = state.albumTitle,
                 kind = state.kind,
-                isAdmin = viewModel.isAdmin,
                 similarName = viewModel.similarName,
                 place = state.place,
                 // the root crumb names the funnel and means "everything from the start":
@@ -1829,7 +1826,12 @@ private fun personStatus(state: UiState): String {
 /**
  * Breadcrumbs — like `.crumbs` in the web: grey text, links accented,
  * separators translucent, 13 px.
+ *
+ * The row genuinely needs the whole filter state plus the callbacks that reset
+ * each part of it: a parameter object would only move the same list to a data
+ * class.
  */
+@Suppress("LongParameterList")
 @Composable
 private fun Crumbs(
     dir: String,
@@ -1838,7 +1840,6 @@ private fun Crumbs(
     day: String,
     albumTitle: String,
     kind: String,
-    isAdmin: Boolean,
     similarName: String,
     place: String,
     onRoot: () -> Unit,
@@ -1863,7 +1864,7 @@ private fun Crumbs(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CrumbLink(
-            rootCrumbText(kind, isAdmin),
+            rootCrumbText(kind),
             bold = dir.isBlank() && year == null && albumTitle.isEmpty(),
         ) { onRoot() }
         // an album is not a folder: we show it as a separate crumb with 🖼
@@ -1929,15 +1930,12 @@ private fun dirChain(dir: String): List<Pair<String, String>> {
     return out
 }
 
-@Composable
 /**
  * The first crumb names what is chosen in the funnel: with "Video" written as
  * "All photos" is wrong — the person sees only video.
  */
-private fun rootCrumbText(
-    kind: String,
-    isAdmin: Boolean,
-): String =
+@Composable
+private fun rootCrumbText(kind: String): String =
     when (kind) {
         "photo" -> t("Фото", "Photos")
         "video" -> t("Видео", "Videos")
@@ -3810,7 +3808,7 @@ private fun EventBand(
             }
             // The cross — exactly like on the "On this day" shelf: the same BandBtn
             // with atEdge and no shifts. Any addition moved it away from the edge.
-            BandBtn("✕", t("Скрыть", "Hide"), atEdge = true) { onClose() }
+            BandBtn("✕", atEdge = true) { onClose() }
         }
         // a collapsed shelf ends here: only the header row
         if (collapsed) return
@@ -3944,7 +3942,6 @@ private fun InfoDot(
 @Composable
 private fun BandBtn(
     glyph: String,
-    hint: String,
     atEdge: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
@@ -4011,7 +4008,7 @@ private fun MemoryBand(
                     fontSize = 12.sp,
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                 )
-                BandBtn("✕", t("Скрыть блок", "Hide"), atEdge = true) { onClose() }
+                BandBtn("✕", atEdge = true) { onClose() }
             } else {
                 Text(
                     t("Все ", "All ") + fmtNum(total),
@@ -4024,7 +4021,7 @@ private fun MemoryBand(
                             .clickable { onOpen(day, null) }
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                 )
-                BandBtn("✕", t("Скрыть блок", "Hide"), atEdge = true) { onClose() }
+                BandBtn("✕", atEdge = true) { onClose() }
             }
         }
         // a collapsed shelf ends here: only the header row

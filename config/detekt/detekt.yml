@@ -1,0 +1,161 @@
+# detekt configuration for the gallery mobile app.
+#
+# Two kinds of entries live here:
+#   * thresholds that are genuinely different for a single-Activity Compose app;
+#   * exclusions for legacy hotspots that are queued for a dedicated refactor
+#     (god files, the uploader, the feed query parameter list). Each exclusion
+#     is marked "PENDING" and must be removed together with that refactor,
+#     otherwise the rule silently stops protecting the code.
+
+build:
+  maxIssues: 0
+
+complexity:
+  LongMethod:
+    # A composable is a whole screen or half of one: 120 lines instead of 60.
+    threshold: 120
+    ignoreAnnotated:
+      - "Composable"
+    excludes:
+      # PENDING: the uploader's run() loop; split together with the class.
+      - "**/data/PhoneUpload.kt"
+  LongParameterList:
+    # PENDING: photos()/search() carry the full feed filter (13-15 parameters).
+    # The fix is a query object; until then the ceiling stays above them.
+    functionThreshold: 16
+    constructorThreshold: 14
+    ignoreDefaultParameters: true
+  LargeClass:
+    threshold: 600
+    excludes:
+      # PENDING: god files, split in dedicated commits.
+      - "**/data/GalleryRepository.kt"
+      - "**/data/PhoneUpload.kt"
+      - "**/ui/GalleryViewModel.kt"
+  TooManyFunctions:
+    thresholdInClasses: 30
+    thresholdInFiles: 40
+    thresholdInInterfaces: 15
+    thresholdInObjects: 20
+    ignoreDeprecated: true
+    ignorePrivate: true
+    ignoreOverridden: true
+    excludes:
+      # PENDING: god files and the API surface, both scheduled for a split.
+      - "**/data/GalleryApi.kt"
+      - "**/data/GalleryRepository.kt"
+      - "**/data/PhoneUpload.kt"
+      - "**/data/Settings.kt"
+      - "**/ui/GalleryViewModel.kt"
+      # A test class holds one test per case: counting them is not useful.
+      - "**/src/test/**"
+  CyclomaticComplexMethod:
+    threshold: 30
+    ignoreAnnotated:
+      - "Composable"
+    excludes:
+      # PENDING: the uploader's run() loop; split together with the class.
+      - "**/data/PhoneUpload.kt"
+  NestedBlockDepth:
+    threshold: 6
+    excludes:
+      # PENDING: the uploader's retry ladder; split together with the class.
+      - "**/data/PhoneUpload.kt"
+  ComplexCondition:
+    threshold: 8
+
+style:
+  MagicNumber:
+    # Off on purpose. The codebase is a client for a photo library: it is dense
+    # with dp/sp sizes, byte multipliers, retry delays and protocol status codes,
+    # and turning each of them into a named constant makes the call site harder
+    # to read. Where a number does carry meaning (`PAGE`, `MAX_PARTS`), it is
+    # already a named constant.
+    active: false
+  MaxLineLength:
+    maxLineLength: 140
+    excludeCommentStatements: true
+  UnusedPrivateMember:
+    ignoreAnnotated:
+      - "Preview"
+  ReturnCount:
+    max: 5
+    excludeGuardClauses: true
+    excludes:
+      # PENDING: the uploader's state machine exits on many conditions.
+      - "**/data/PhoneUpload.kt"
+  ThrowsCount:
+    max: 3
+    excludeGuardClauses: true
+    excludes:
+      - "**/data/PhoneUpload.kt"
+  LoopWithTooManyJumpStatements:
+    # The uploader and the scanner walk a queue and need both break and continue
+    # to report a per-item failure without aborting the whole run.
+    excludes:
+      - "**/data/PhoneUpload.kt"
+      - "**/data/GalleryRepository.kt"
+      - "**/ui/AdminPanels.kt"
+      - "**/ui/ViewerScreen.kt"
+  ForbiddenComment:
+    # TODOs are allowed: they are tracked in the issue tracker, not in a comment.
+    active: false
+  UnnecessaryAbstractClass:
+    active: true
+  UseCheckOrError:
+    active: true
+  ExplicitItLambdaParameter:
+    active: true
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated:
+      - "Composable"
+  ConstructorParameterNaming:
+    # The palette is written the way it is used: `C.Bg`, `C.Panel2`.
+    excludes:
+      - "**/ui/Theme.kt"
+  TopLevelPropertyNaming:
+    constantPattern: "[A-Z][_A-Z0-9]*"
+    propertyPattern: "[A-Za-z][_A-Za-z0-9]*"
+    privatePropertyPattern: "(_)?[A-Za-z][_A-Za-z0-9]*"
+  MatchingDeclarationName:
+    # A screen file is named after the screen; its single top-level class is
+    # often a small enum (`Tab`) or data holder (`AlbumFolder`).
+    excludes:
+      - "**/ui/AppRoot.kt"
+      - "**/logic/AlbumTree.kt"
+
+exceptions:
+  TooGenericExceptionCaught:
+    # The UI must survive anything: a crash while painting a grid is worse than
+    # a toast with the exception text.
+    excludes:
+      - "**/data/**"
+      - "**/ui/**"
+      - "**/GalleryApp.kt"
+  SwallowedException:
+    # Error handling is centralised in the repository: every catch turns into a
+    # user-facing text or a null result, which the caller shows.
+    active: false
+  InstanceOfCheckForException:
+    # The uploader and the API layer decide retry/no-retry by inspecting the
+    # cause chain (connection reset vs HTTP 4xx): a plain catch block cannot
+    # express that.
+    excludes:
+      - "**/data/PhoneUpload.kt"
+      - "**/src/test/**"
+  TooGenericExceptionThrown:
+    active: true
+
+performance:
+  SpreadOperator:
+    active: false
+
+empty-blocks:
+  EmptyFunctionBlock:
+    ignoreOverridden: true
+
+potential-bugs:
+  LateinitUsage:
+    active: false

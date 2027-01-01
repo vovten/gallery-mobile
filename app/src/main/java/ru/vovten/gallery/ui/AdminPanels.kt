@@ -1600,16 +1600,6 @@ private fun FaceCard(
 
 // ----------------------------------------------------------------- tools
 
-@Composable
-private fun AdminPanelTitle(text: String) {
-    Text(
-        text,
-        color = WebColors.Text,
-        fontSize = 14.sp,
-        modifier = Modifier.padding(bottom = 2.dp),
-    )
-}
-
 /** A compact chip button: there are many of them in the panels, full-size buttons do not fit. */
 @Composable
 internal fun AdminChip(
