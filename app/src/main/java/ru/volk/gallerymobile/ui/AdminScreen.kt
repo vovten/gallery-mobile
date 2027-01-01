@@ -798,6 +798,9 @@ private fun UserEditor(
             ) {
                 AdminChip(t("Общие", "General"), uTab == 0) { uTab = 0 }
                 AdminChip(t("Родные и близкие", "Family and friends"), uTab == 1) { uTab = 1 }
+                // Альбомы — отдельной вкладкой: на общей они тонули под правами
+                // и каталогами, а список длинный и им пользуются чаще всего.
+                AdminChip(t("Альбомы", "Albums"), uTab == 2) { uTab = 2 }
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -814,6 +817,17 @@ private fun UserEditor(
             )
             Spacer(Modifier.height(8.dp))
         } else if (uTab == 0) {
+            // Действия над учётной записью — над полем логина: в самом низу
+            // карточки их приходилось искать прокруткой всего экрана.
+            Row(Modifier.fillMaxWidth()) {
+                TextButton(onClick = { logoutAll() }, enabled = !busy) {
+                    Text(t("Разлогинить везде", "Sign out everywhere"), fontSize = 13.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { confirmDelete = true }, enabled = !busy) {
+                    Text(t("Удалить", "Delete"), color = WebColors.Bad, fontSize = 13.sp)
+                }
+            }
             Text(
                 t("Создан: ${user.createdText}", "Created: ${user.createdText}"),
                 color = WebColors.Muted,
@@ -849,18 +863,6 @@ private fun UserEditor(
                 },
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(2.dp))
-            // Действия над учётной записью — сразу под логином: в самом низу
-            // карточки их приходилось искать прокруткой всего экрана.
-            Row(Modifier.fillMaxWidth()) {
-                TextButton(onClick = { logoutAll() }, enabled = !busy) {
-                    Text(t("Разлогинить везде", "Sign out everywhere"), fontSize = 13.sp)
-                }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { confirmDelete = true }, enabled = !busy) {
-                    Text(t("Удалить", "Delete"), color = WebColors.Bad, fontSize = 13.sp)
-                }
-            }
             Spacer(Modifier.height(4.dp))
         }
 
@@ -1045,7 +1047,11 @@ private fun UserEditor(
                 enabled = !busy && !isAdmin
             ) { r, d -> chosenRoots = r; chosenDeny = d; dirty = true }
         }
+        }
 
+        // Вкладка «Альбомы»: только доступ к полке. Ничего про вход и права —
+        // их правят на «Общих», и мешать одно с другим было неудобно.
+        if (uTab == 2) {
         Spacer(Modifier.height(10.dp))
         SectionLabel(t("Доступные альбомы", "Visible albums"))
         if (albums.isEmpty()) {
@@ -1090,7 +1096,9 @@ private fun UserEditor(
                 }
             }
         }
-        } else {
+        }
+
+        if (uTab == 1) {
         // Заголовок не нужен: вкладка сверху уже называет раздел.
         Text(
             t(
