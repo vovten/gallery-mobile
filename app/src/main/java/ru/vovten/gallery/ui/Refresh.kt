@@ -33,7 +33,10 @@ object Refresh {
  * look like a swipe that did nothing.
  */
 @Composable
-fun rememberHeldRefreshing(raw: Boolean, minMs: Long = Refresh.MIN_MS): Boolean {
+fun rememberHeldRefreshing(
+    raw: Boolean,
+    minMs: Long = Refresh.MIN_MS,
+): Boolean {
     var shownAt by remember { mutableStateOf(0L) }
     var held by remember { mutableStateOf(false) }
     LaunchedEffect(raw) {
@@ -57,13 +60,16 @@ fun rememberHeldRefreshing(raw: Boolean, minMs: Long = Refresh.MIN_MS): Boolean 
  * refresh runs.
  */
 @Composable
-fun RefreshSpinner(visible: Boolean, modifier: Modifier = Modifier) {
+fun RefreshSpinner(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+) {
     if (!visible) return
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(
             color = WebColors.Accent,
             strokeWidth = 2.dp,
-            modifier = Modifier.size(34.dp)
+            modifier = Modifier.size(34.dp),
         )
     }
 }

@@ -34,42 +34,46 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun SetupScreen(onOpenSettings: () -> Unit) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(WebColors.Bg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 28.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(WebColors.Bg)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = t(
-                "Для работы приложения настройте подключение к серверу",
-                "Set up the server connection to use the app"
-            ),
+            text =
+                t(
+                    "Для работы приложения настройте подключение к серверу",
+                    "Set up the server connection to use the app",
+                ),
             fontSize = 20.sp,
             color = WebColors.Text,
             textAlign = TextAlign.Center,
             lineHeight = 28.sp,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(28.dp))
         Button(
             onClick = onOpenSettings,
             shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = WebColors.Accent,
-                contentColor = WebColors.AccentText
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 54.dp)
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = WebColors.Accent,
+                    contentColor = WebColors.AccentText,
+                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 54.dp),
         ) {
             Text(
                 text = t("Открыть настройки", "Open settings"),
                 fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
             )
         }
     }

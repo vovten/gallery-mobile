@@ -11,7 +11,6 @@ import org.junit.Test
  * the last resort when nothing else is there.
  */
 class UsersTest {
-
     @Test
     fun `first and last name win`() {
         assertEquals("Иван Петров", userDisplayName("Иван", "Петров", "Владимир", "vovten"))

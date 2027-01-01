@@ -1,17 +1,9 @@
 package ru.vovten.gallery.ui
 
-import android.widget.Toast
-
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -20,7 +12,6 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -29,15 +20,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -62,15 +57,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -78,26 +74,27 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
 import ru.vovten.gallery.data.ApiFactory
 import ru.vovten.gallery.data.Photo
 import ru.vovten.gallery.data.PhotoNote
+import kotlin.math.abs
 
 /**
  * Full-screen viewing: a finger swipe left/right switches photos
@@ -150,7 +147,7 @@ fun ViewerScreen(
      * Editing the date by hand (admin only): (photo, "YYYY-MM-DDTHH:MM" or null, reset).
      * null — success, otherwise an error text for the dialog.
      */
-    onSetDate: suspend (Photo, String?, Boolean) -> String? = { _, _, _ -> null }
+    onSetDate: suspend (Photo, String?, Boolean) -> String? = { _, _, _ -> null },
 ) {
     // if the list is empty for some reason — we still show the photo itself instead of closing
     val list = photos.ifEmpty { listOf(start) }
@@ -219,7 +216,7 @@ fun ViewerScreen(
             .fillMaxSize()
             .background(Color.Black)
             // we swallow taps on the black field so they do not go through to the grid under the viewer
-            .pointerInput(Unit) { detectTapGestures { } }
+            .pointerInput(Unit) { detectTapGestures { } },
     ) {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize()) { page ->
             val item = list[page]
@@ -237,12 +234,12 @@ fun ViewerScreen(
                     onPlayState = { videoPlaying = it },
                     onBroken = { onVideoFix(item.id) },
                     // the buttons at the bottom live while the video is paused — we raise the bar above them
-                    bottomPad = if (videoPlaying) 8.dp else 66.dp
+                    bottomPad = if (videoPlaying) 8.dp else 66.dp,
                 )
             } else {
                 ZoomableImage(
                     photo = item,
-                    onTap = { showInfo = !showInfo }
+                    onTap = { showInfo = !showInfo },
                 )
             }
         }
@@ -254,35 +251,37 @@ fun ViewerScreen(
             // the whole header — and on a video also paused the clip.
             val swallowTaps = Modifier.pointerInput("meta") { detectTapGestures { } }
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.TopCenter)
-                    .then(swallowTaps)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color.Black.copy(alpha = 0.85f),
-                                Color.Black.copy(alpha = 0.45f),
-                                Color.Transparent
-                            )
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .then(swallowTaps)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.85f),
+                                    Color.Black.copy(alpha = 0.45f),
+                                    Color.Transparent,
+                                ),
+                            ),
                         )
-                    )
-                    // We leave room on the right for the admin buttons: they now live
-                    // separately in the corner and do not eat the line from the file name.
-                    .padding(
-                        start = 16.dp,
-                        end = if (canDeleteNow || canHideNow) 88.dp else 16.dp,
-                        top = 10.dp,
-                        bottom = 22.dp
-                    )
+                        // We leave room on the right for the admin buttons: they now live
+                        // separately in the corner and do not eat the line from the file name.
+                        .padding(
+                            start = 16.dp,
+                            end = if (canDeleteNow || canHideNow) 88.dp else 16.dp,
+                            top = 10.dp,
+                            bottom = 22.dp,
+                        ),
             ) {
                 // The folder on its own line: the path is long, it does not fit into the
                 // shared list. A tap on it = "show me this folder": we go to the main screen
                 // with the filter.
-                val folderPath = remember(current.id) {
-                    val raw = current.path ?: ""
-                    if (raw.contains('/')) raw.substringBeforeLast('/') else ""
-                }
+                val folderPath =
+                    remember(current.id) {
+                        val raw = current.path ?: ""
+                        if (raw.contains('/')) raw.substringBeforeLast('/') else ""
+                    }
                 // The shooting place above the folder: first "where", then "in which
                 // folder". The city is clickable (a tap = search by it), bare coordinates
                 // are not.
@@ -291,72 +290,77 @@ fun ViewerScreen(
                     Spacer(Modifier.height(1.dp))
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(enabled = canSearch) {
-                                if (canSearch) onOpenPlace(label)
-                            }
-                            .padding(vertical = 1.dp, horizontal = 2.dp)
+                        modifier =
+                            Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(enabled = canSearch) {
+                                    if (canSearch) onOpenPlace(label)
+                                }
+                                .padding(vertical = 1.dp, horizontal = 2.dp),
                     ) {
                         Text(
                             "📍",
                             fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.6f)
+                            color = Color.White.copy(alpha = 0.6f),
                         )
                         Spacer(Modifier.width(5.dp))
                         Text(
                             label,
-                            color = Color.White.copy(
-                                alpha = if (canSearch) 0.9f else 0.72f
-                            ),
+                            color =
+                                Color.White.copy(
+                                    alpha = if (canSearch) 0.9f else 0.72f,
+                                ),
                             fontSize = 13.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         if (canSearch) {
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 "›",
                                 color = Color.White.copy(alpha = 0.55f),
-                                fontSize = 16.sp
+                                fontSize = 16.sp,
                             )
                         }
                     }
                 }
-                if (showFolder) current.album?.let { label ->
-                    Spacer(Modifier.height(1.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(enabled = folderPath.isNotEmpty()) {
-                                if (folderPath.isNotEmpty()) onOpenFolder(folderPath)
-                            }
-                            .padding(vertical = 1.dp, horizontal = 2.dp)
-                    ) {
-                        Text(
-                            "📁",
-                            fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.6f)
-                        )
-                        Spacer(Modifier.width(5.dp))
-                        Text(
-                            label,
-                            color = Color.White.copy(alpha = 0.78f),
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                        if (folderPath.isNotEmpty()) {
-                            // the chevron is the only hint that the line is clickable
-                            Spacer(Modifier.width(4.dp))
+                if (showFolder) {
+                    current.album?.let { label ->
+                        Spacer(Modifier.height(1.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier =
+                                Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable(enabled = folderPath.isNotEmpty()) {
+                                        if (folderPath.isNotEmpty()) onOpenFolder(folderPath)
+                                    }
+                                    .padding(vertical = 1.dp, horizontal = 2.dp),
+                        ) {
                             Text(
-                                "›",
-                                color = Color.White.copy(alpha = 0.55f),
-                                fontSize = 16.sp
+                                "📁",
+                                fontSize = 12.sp,
+                                color = Color.White.copy(alpha = 0.6f),
                             )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                label,
+                                color = Color.White.copy(alpha = 0.78f),
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (folderPath.isNotEmpty()) {
+                                // the chevron is the only hint that the line is clickable
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    "›",
+                                    color = Color.White.copy(alpha = 0.55f),
+                                    fontSize = 16.sp,
+                                )
+                            }
                         }
                     }
                 }
@@ -370,62 +374,69 @@ fun ViewerScreen(
                     fontSize = 13.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .combinedClickable(
-                            onClick = {},
-                            onLongClick = {
-                                val cm = context.getSystemService(
-                                    android.content.Context.CLIPBOARD_SERVICE
-                                ) as android.content.ClipboardManager
-                                cm.setPrimaryClip(
-                                    android.content.ClipData.newPlainText(
-                                        "gallery-file", current.displayTitle
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .combinedClickable(
+                                onClick = {},
+                                onLongClick = {
+                                    val cm =
+                                        context.getSystemService(
+                                            android.content.Context.CLIPBOARD_SERVICE,
+                                        ) as android.content.ClipboardManager
+                                    cm.setPrimaryClip(
+                                        android.content.ClipData.newPlainText(
+                                            "gallery-file",
+                                            current.displayTitle,
+                                        ),
                                     )
-                                )
-                                Notice.say(t("Скопировано в буфер", "Copied to clipboard"))
-                            }
-                        )
-                        .padding(vertical = 1.dp, horizontal = 2.dp)
+                                    Notice.say(t("Скопировано в буфер", "Copied to clipboard"))
+                                },
+                            )
+                            .padding(vertical = 1.dp, horizontal = 2.dp),
                 )
                 // The date is the same kind of link as the folder line below: a tap moves
                 // the feed to this year and month. We take the year/month from the file's
                 // "2026-11-29T20:20:40+00:00" → (2026, 11).
-                val dateYm = remember(current.id) {
-                    val parts = (current.date ?: "").substringBefore('T').split('-')
-                    if (parts.size == 3) {
-                        val y = parts[0].toIntOrNull()
-                        val m = parts[1].toIntOrNull()
-                        if (y != null && m != null && m in 1..12) y to m else null
-                    } else {
-                        null
+                val dateYm =
+                    remember(current.id) {
+                        val parts = (current.date ?: "").substringBefore('T').split('-')
+                        if (parts.size == 3) {
+                            val y = parts[0].toIntOrNull()
+                            val m = parts[1].toIntOrNull()
+                            if (y != null && m != null && m in 1..12) y to m else null
+                        } else {
+                            null
+                        }
                     }
-                }
                 // We do not put the duration here: for a video it is already visible at
                 // the bottom, on the progress bar ("0:07 / 0:32").
-                val meta = buildList {
-                    current.pixels?.let { add(it) }
-                    current.sizeText?.let { add(it) }
-                }
+                val meta =
+                    buildList {
+                        current.pixels?.let { add(it) }
+                        current.sizeText?.let { add(it) }
+                    }
                 if (current.dateLong != null || meta.isNotEmpty()) {
                     Spacer(Modifier.height(1.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         current.dateLong?.let { label ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable(enabled = dateYm != null) {
-                                        dateYm?.let { (y, m) -> onOpenDate(y, m) }
-                                    }
-                                    .padding(vertical = 1.dp, horizontal = 2.dp)
+                                modifier =
+                                    Modifier
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .clickable(enabled = dateYm != null) {
+                                            dateYm?.let { (y, m) -> onOpenDate(y, m) }
+                                        }
+                                        .padding(vertical = 1.dp, horizontal = 2.dp),
                             ) {
                                 Text(
                                     label,
-                                    color = Color.White.copy(
-                                        alpha = if (dateYm != null) 0.85f else 0.72f
-                                    ),
-                                    fontSize = 13.sp
+                                    color =
+                                        Color.White.copy(
+                                            alpha = if (dateYm != null) 0.85f else 0.72f,
+                                        ),
+                                    fontSize = 13.sp,
                                 )
                                 if (dateYm != null) {
                                     // the chevron — the same clickability hint as for the folder
@@ -433,7 +444,7 @@ fun ViewerScreen(
                                     Text(
                                         "›",
                                         color = Color.White.copy(alpha = 0.55f),
-                                        fontSize = 15.sp
+                                        fontSize = 15.sp,
                                     )
                                 }
                             }
@@ -446,15 +457,16 @@ fun ViewerScreen(
                                 Icons.Filled.Edit,
                                 contentDescription = t("Изменить дату", "Edit date"),
                                 tint = Color.White.copy(alpha = 0.75f),
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .pointerInput(current.id) {
-                                        detectTapGestures(onTap = {
-                                            dateText = dateInputOf(current.ts)
-                                            dateError = null
-                                            dateTarget = current
-                                        })
-                                    }
+                                modifier =
+                                    Modifier
+                                        .size(18.dp)
+                                        .pointerInput(current.id) {
+                                            detectTapGestures(onTap = {
+                                                dateText = dateInputOf(current.ts)
+                                                dateError = null
+                                                dateTarget = current
+                                            })
+                                        },
                             )
                         }
                         if (meta.isNotEmpty()) {
@@ -468,7 +480,7 @@ fun ViewerScreen(
                                 fontSize = 13.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                                modifier = Modifier.weight(1f, fill = false),
                             )
                         }
                     }
@@ -478,7 +490,7 @@ fun ViewerScreen(
                     Text(
                         t("Похожесть: ", "Similarity: ") + "${Math.round(it)}%",
                         color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 13.sp
+                        fontSize = 13.sp,
                     )
                 }
             }
@@ -489,56 +501,63 @@ fun ViewerScreen(
             if (canHideNow || canDeleteNow) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 10.dp, end = 16.dp)
-                        .then(swallowTaps)
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 10.dp, end = 16.dp)
+                            .then(swallowTaps),
                 ) {
                     // the eye: crossed out — the file is hidden from everyone but the admin.
                     // The right is personal: an ordinary person may not have it.
-                val hideBusy = remember(current.id) { mutableStateOf(false) }
-                if (canHideNow) HiddenEyeIcon(
-                    hidden = current.hidden,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .pointerInput(current.id, hideBusy.value) {
-                            detectTapGestures(onTap = {
-                                if (hideBusy.value) return@detectTapGestures
-                                hideBusy.value = true
-                                scope.launch {
-                                    val err = onToggleHidden(current)
-                                    hideBusy.value = false
-                                    Notice.say(
-                                        err ?: if (!current.hidden) {
-                                            t(
-                                                "Файл скрыт — виден только вам",
-                                                "Hidden — only you can see it"
-                                            )
-                                        } else {
-                                            t(
-                                                "Файл снова виден всем",
-                                                "Visible to everyone again"
-                                            )
-                                        }
-                                    )
-                                }
-                            })
-                        }
-                )
-                if (canHideNow && canDeleteNow) Spacer(Modifier.width(16.dp))
-                if (canDeleteNow) Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = t("Удалить", "Delete"),
-                    tint = Color(0xFFFF6B6B),
-                    modifier = Modifier
-                        .size(24.dp)
-                        .pointerInput(current.id) {
-                            detectTapGestures(onTap = {
-                                deleteError = null
-                                confirmTarget = current
-                            })
-                        }
-                )
+                    val hideBusy = remember(current.id) { mutableStateOf(false) }
+                    if (canHideNow) {
+                        HiddenEyeIcon(
+                            hidden = current.hidden,
+                            modifier =
+                                Modifier
+                                    .size(24.dp)
+                                    .pointerInput(current.id, hideBusy.value) {
+                                        detectTapGestures(onTap = {
+                                            if (hideBusy.value) return@detectTapGestures
+                                            hideBusy.value = true
+                                            scope.launch {
+                                                val err = onToggleHidden(current)
+                                                hideBusy.value = false
+                                                Notice.say(
+                                                    err ?: if (!current.hidden) {
+                                                        t(
+                                                            "Файл скрыт — виден только вам",
+                                                            "Hidden — only you can see it",
+                                                        )
+                                                    } else {
+                                                        t(
+                                                            "Файл снова виден всем",
+                                                            "Visible to everyone again",
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                        })
+                                    },
+                        )
+                    }
+                    if (canHideNow && canDeleteNow) Spacer(Modifier.width(16.dp))
+                    if (canDeleteNow) {
+                        Icon(
+                            Icons.Filled.Delete,
+                            contentDescription = t("Удалить", "Delete"),
+                            tint = Color(0xFFFF6B6B),
+                            modifier =
+                                Modifier
+                                    .size(24.dp)
+                                    .pointerInput(current.id) {
+                                        detectTapGestures(onTap = {
+                                            deleteError = null
+                                            confirmTarget = current
+                                        })
+                                    },
+                        )
+                    }
                 }
             }
         }
@@ -547,12 +566,18 @@ fun ViewerScreen(
         val datePhoto = dateTarget
         if (datePhoto != null) {
             AlertDialog(
-                onDismissRequest = { if (!dateBusy) { dateTarget = null; dateError = null } },
+                onDismissRequest = {
+                    if (!dateBusy) {
+                        dateTarget = null
+                        dateError = null
+                    }
+                },
                 containerColor = Color(0xFF1C1C1E),
                 title = {
                     Text(
                         t("Дата съёмки", "Capture date"),
-                        color = Color.White, fontSize = 18.sp
+                        color = Color.White,
+                        fontSize = 18.sp,
                     )
                 },
                 text = {
@@ -562,7 +587,7 @@ fun ViewerScreen(
                             color = Color.White.copy(alpha = 0.9f),
                             fontSize = 14.sp,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(Modifier.height(10.dp))
                         OutlinedTextField(
@@ -576,38 +601,39 @@ fun ViewerScreen(
                             placeholder = {
                                 Text("2024-12-24 19:03", fontSize = 14.sp)
                             },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
                             t(
                                 "Файл не меняется — правится запись в базе, и скан её не перезапишет.",
-                                "The file is untouched — only the database record changes, and rescanning keeps it."
+                                "The file is untouched — only the database record changes, and rescanning keeps it.",
                             ),
                             color = Color.White.copy(alpha = 0.65f),
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
                             t("Вернуть дату из файла", "Restore the file's date"),
                             color = Color(0xFF6FA8FF),
                             fontSize = 13.sp,
-                            modifier = Modifier.clickable(enabled = !dateBusy) {
-                                dateBusy = true
-                                dateError = null
-                                scope.launch {
-                                    val err = onSetDate(datePhoto, null, true)
-                                    dateBusy = false
-                                    if (err == null) {
-                                        dateTarget = null
-                                        Notice.say(
-                                            t("Дата взята из файла", "Date restored from the file")
-                                        )
-                                    } else {
-                                        dateError = err
+                            modifier =
+                                Modifier.clickable(enabled = !dateBusy) {
+                                    dateBusy = true
+                                    dateError = null
+                                    scope.launch {
+                                        val err = onSetDate(datePhoto, null, true)
+                                        dateBusy = false
+                                        if (err == null) {
+                                            dateTarget = null
+                                            Notice.say(
+                                                t("Дата взята из файла", "Date restored from the file"),
+                                            )
+                                        } else {
+                                            dateError = err
+                                        }
                                     }
-                                }
-                            }
+                                },
                         )
                         dateError?.let {
                             Spacer(Modifier.height(8.dp))
@@ -621,10 +647,11 @@ fun ViewerScreen(
                         onClick = {
                             val clean = normalizeDateInput(dateText)
                             if (clean == null) {
-                                dateError = t(
-                                    "Нужны дата и время: ГГГГ-ММ-ДД ЧЧ:ММ",
-                                    "Date and time required: YYYY-MM-DD HH:MM"
-                                )
+                                dateError =
+                                    t(
+                                        "Нужны дата и время: ГГГГ-ММ-ДД ЧЧ:ММ",
+                                        "Date and time required: YYYY-MM-DD HH:MM",
+                                    )
                                 return@TextButton
                             }
                             dateBusy = true
@@ -639,18 +666,26 @@ fun ViewerScreen(
                                     dateError = err
                                 }
                             }
-                        }
+                        },
                     ) {
-                        Text(if (dateBusy) t("Сохраняем…", "Saving…")
-                        else t("Сохранить", "Save"))
+                        Text(
+                            if (dateBusy) {
+                                t("Сохраняем…", "Saving…")
+                            } else {
+                                t("Сохранить", "Save")
+                            },
+                        )
                     }
                 },
                 dismissButton = {
                     TextButton(
                         enabled = !dateBusy,
-                        onClick = { dateTarget = null; dateError = null }
+                        onClick = {
+                            dateTarget = null
+                            dateError = null
+                        },
                     ) { Text(t("Отмена", "Cancel")) }
-                }
+                },
             )
         }
 
@@ -667,10 +702,13 @@ fun ViewerScreen(
                 containerColor = Color(0xFF1C1C1E),
                 title = {
                     Text(
-                        if (target.isVideo) t("Удалить видео?", "Delete video?")
-                        else t("Удалить фотографию?", "Delete photo?"),
+                        if (target.isVideo) {
+                            t("Удалить видео?", "Delete video?")
+                        } else {
+                            t("Удалить фотографию?", "Delete photo?")
+                        },
                         color = Color.White,
-                        fontSize = 18.sp
+                        fontSize = 18.sp,
                     )
                 },
                 text = {
@@ -680,16 +718,16 @@ fun ViewerScreen(
                             color = Color.White.copy(alpha = 0.92f),
                             fontSize = 15.sp,
                             maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
                             t(
                                 "Файл уедет в корзину на сервере — оттуда его ещё можно вернуть.",
-                                "The file goes to the server trash — it can still be restored from there."
+                                "The file goes to the server trash — it can still be restored from there.",
                             ),
                             color = Color.White.copy(alpha = 0.7f),
-                            fontSize = 13.sp
+                            fontSize = 13.sp,
                         )
                         // the same hint as in the web: TerraSync will delete the file on the phone too
                         if (target.path?.contains("/sync/", ignoreCase = true) == true) {
@@ -697,10 +735,10 @@ fun ViewerScreen(
                             Text(
                                 t(
                                     "Файл лежит в папке синхронизации — с телефона он тоже исчезнет",
-                                    "The file is in a sync folder — it will disappear from the phone too"
+                                    "The file is in a sync folder — it will disappear from the phone too",
                                 ),
                                 color = Color(0xFFFFB74D),
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
                             )
                         }
                         deleteError?.let {
@@ -712,7 +750,7 @@ fun ViewerScreen(
                             Text(
                                 t("Удаляю…", "Deleting…"),
                                 color = Color.White.copy(alpha = 0.7f),
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
                             )
                         }
                     }
@@ -733,11 +771,11 @@ fun ViewerScreen(
                                     deleteError = err
                                 }
                             }
-                        }
+                        },
                     ) {
                         Text(
                             t("Удалить", "Delete"),
-                            color = if (deleteBusy) Color.White.copy(alpha = 0.4f) else Color(0xFFFF6B6B)
+                            color = if (deleteBusy) Color.White.copy(alpha = 0.4f) else Color(0xFFFF6B6B),
                         )
                     }
                 },
@@ -747,11 +785,11 @@ fun ViewerScreen(
                         onClick = {
                             confirmTarget = null
                             deleteError = null
-                        }
+                        },
                     ) {
                         Text(t("Отмена", "Cancel"), color = Color.White.copy(alpha = 0.8f))
                     }
-                }
+                },
             )
         }
 
@@ -759,7 +797,12 @@ fun ViewerScreen(
         val notePhoto = noteTarget
         if (notePhoto != null) {
             AlertDialog(
-                onDismissRequest = { if (!noteBusy) { noteTarget = null; noteError = null } },
+                onDismissRequest = {
+                    if (!noteBusy) {
+                        noteTarget = null
+                        noteError = null
+                    }
+                },
                 containerColor = Color(0xFF1C1C1E),
                 title = {
                     Text(t("Заметки", "Notes"), color = Color.White, fontSize = 18.sp)
@@ -768,15 +811,16 @@ fun ViewerScreen(
                     Column(
                         Modifier
                             .heightIn(max = 420.dp)
-                            .verticalScroll(rememberScrollState())
+                            .verticalScroll(rememberScrollState()),
                     ) {
                         if (notes.isEmpty()) {
                             Text(
                                 t(
                                     "Пока пусто. Напишите первую заметку.",
-                                    "Nothing yet. Write the first note."
+                                    "Nothing yet. Write the first note.",
                                 ),
-                                color = Color.White.copy(alpha = 0.6f), fontSize = 13.sp
+                                color = Color.White.copy(alpha = 0.6f),
+                                fontSize = 13.sp,
                             )
                         }
                         notes.forEach { n ->
@@ -785,7 +829,7 @@ fun ViewerScreen(
                                     Text(
                                         n.author + " · " + noteWhen(n.created),
                                         color = Color.White.copy(alpha = 0.55f),
-                                        fontSize = 11.sp
+                                        fontSize = 11.sp,
                                     )
                                     Text(n.text, color = Color.White, fontSize = 14.sp)
                                 }
@@ -795,29 +839,35 @@ fun ViewerScreen(
                                         "✕",
                                         color = Color.White.copy(alpha = 0.55f),
                                         fontSize = 14.sp,
-                                        modifier = Modifier
-                                            .padding(start = 10.dp, top = 2.dp, bottom = 6.dp)
-                                            .pointerInput(n.id) {
-                                                detectTapGestures(onTap = {
-                                                    noteBusy = true
-                                                    scope.launch {
-                                                        val got = onSaveNote(
-                                                            notePhoto, null, n.id, true
-                                                        )
-                                                        noteBusy = false
-                                                        if (got == null) {
-                                                            noteError = t(
-                                                                "Не удалилось",
-                                                                "Delete failed"
-                                                            )
-                                                        } else {
-                                                            notes = got
-                                                            noteCounts = noteCounts +
-                                                                (notePhoto.id to got.size)
+                                        modifier =
+                                            Modifier
+                                                .padding(start = 10.dp, top = 2.dp, bottom = 6.dp)
+                                                .pointerInput(n.id) {
+                                                    detectTapGestures(onTap = {
+                                                        noteBusy = true
+                                                        scope.launch {
+                                                            val got =
+                                                                onSaveNote(
+                                                                    notePhoto,
+                                                                    null,
+                                                                    n.id,
+                                                                    true,
+                                                                )
+                                                            noteBusy = false
+                                                            if (got == null) {
+                                                                noteError =
+                                                                    t(
+                                                                        "Не удалилось",
+                                                                        "Delete failed",
+                                                                    )
+                                                            } else {
+                                                                notes = got
+                                                                noteCounts = noteCounts +
+                                                                    (notePhoto.id to got.size)
+                                                            }
                                                         }
-                                                    }
-                                                })
-                                            }
+                                                    })
+                                                },
                                     )
                                 }
                             }
@@ -829,11 +879,11 @@ fun ViewerScreen(
                             placeholder = {
                                 Text(
                                     t("Написать заметку…", "Write a note…"),
-                                    fontSize = 13.sp
+                                    fontSize = 13.sp,
                                 )
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            maxLines = 5
+                            maxLines = 5,
                         )
                         if (noteError != null) {
                             Spacer(Modifier.height(6.dp))
@@ -858,14 +908,17 @@ fun ViewerScreen(
                                     noteCounts = noteCounts + (notePhoto.id to got.size)
                                 }
                             }
-                        }
+                        },
                     ) { Text(t("Добавить", "Add"), color = Color(0xFF8FB6FF)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { noteTarget = null; noteError = null }) {
+                    TextButton(onClick = {
+                        noteTarget = null
+                        noteError = null
+                    }) {
                         Text(t("Закрыть", "Close"), color = Color.White.copy(alpha = 0.8f))
                     }
-                }
+                },
             )
         }
 
@@ -876,102 +929,109 @@ fun ViewerScreen(
         if (!videoPlaying) {
             // like the header: on a video the bottom strip swallows taps so that a miss
             // past the heart or "share" does not start playback
-            val swallowTaps = if (current.isVideo) {
-                Modifier.pointerInput("controls") { detectTapGestures { } }
-            } else {
-                Modifier
-            }
+            val swallowTaps =
+                if (current.isVideo) {
+                    Modifier.pointerInput("controls") { detectTapGestures { } }
+                } else {
+                    Modifier
+                }
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .then(swallowTaps)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.BottomCenter)
+                        .then(swallowTaps)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f)),
+                            ),
                         )
+                        .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = t("Назад", "Back"),
+                        tint = Color.White,
+                        modifier =
+                            Modifier
+                                .size(26.dp)
+                                .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) },
                     )
-                    .padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 12.dp)
-            ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = t("Назад", "Back"),
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size(26.dp)
-                        .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) }
-                )
-                Spacer(Modifier.width(14.dp))
-                Text(
-                    text = "${pager.currentPage + 1} / ${list.size}",
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 14.sp
-                )
-                Spacer(Modifier.weight(1f))
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        text = "${pager.currentPage + 1} / ${list.size}",
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = 14.sp,
+                    )
+                    Spacer(Modifier.weight(1f))
 
-                val favBusy = remember(current.id) { mutableStateOf(false) }
-                HeartIcon(
-                    filled = current.fav,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .pointerInput(current.id, favBusy.value) {
-                            detectTapGestures(onTap = {
-                                if (favBusy.value) return@detectTapGestures
-                                favBusy.value = true
-                                scope.launch {
-                                    onToggleFav(current)
-                                    favBusy.value = false
-                                }
-                            })
-                        }
-                )
-                Spacer(Modifier.width(22.dp))
-                SimilarIcon(
-                    modifier = Modifier
-                        .size(23.dp)
-                        .pointerInput(current.id) {
-                            detectTapGestures(onTap = { onSimilar(current) })
-                        }
-                )
-                Spacer(Modifier.width(22.dp))
-                NoteIcon(
-                    count = noteCounts[current.id] ?: 0,
-                    modifier = Modifier
-                        // slightly smaller than the heart and the arrow and without the
-                        // "tailed" icon: a rounded, thin cloud, so as not to argue with them
-                        .size(21.dp)
-                        .pointerInput(current.id) {
-                            detectTapGestures(onTap = {
-                                noteError = null
-                                noteText = ""
-                                notes = emptyList()
-                                noteTarget = current
-                                scope.launch {
-                                    val got = onNotes(current)
-                                    if (noteTarget?.id == current.id) {
-                                        notes = got
-                                        noteCounts = noteCounts + (current.id to got.size)
-                                    }
-                                }
-                            })
-                        }
-                )
-                Spacer(Modifier.width(22.dp))
-                Icon(
-                    Icons.Filled.Share,
-                    contentDescription = t("Поделиться", "Share"),
-                    tint = Color.White,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .pointerInput(current.id) {
-                            detectTapGestures(onTap = { onShare(current) })
-                        }
-                )
-            }
+                    val favBusy = remember(current.id) { mutableStateOf(false) }
+                    HeartIcon(
+                        filled = current.fav,
+                        modifier =
+                            Modifier
+                                .size(24.dp)
+                                .pointerInput(current.id, favBusy.value) {
+                                    detectTapGestures(onTap = {
+                                        if (favBusy.value) return@detectTapGestures
+                                        favBusy.value = true
+                                        scope.launch {
+                                            onToggleFav(current)
+                                            favBusy.value = false
+                                        }
+                                    })
+                                },
+                    )
+                    Spacer(Modifier.width(22.dp))
+                    SimilarIcon(
+                        modifier =
+                            Modifier
+                                .size(23.dp)
+                                .pointerInput(current.id) {
+                                    detectTapGestures(onTap = { onSimilar(current) })
+                                },
+                    )
+                    Spacer(Modifier.width(22.dp))
+                    NoteIcon(
+                        count = noteCounts[current.id] ?: 0,
+                        modifier =
+                            Modifier
+                                // slightly smaller than the heart and the arrow and without the
+                                // "tailed" icon: a rounded, thin cloud, so as not to argue with them
+                                .size(21.dp)
+                                .pointerInput(current.id) {
+                                    detectTapGestures(onTap = {
+                                        noteError = null
+                                        noteText = ""
+                                        notes = emptyList()
+                                        noteTarget = current
+                                        scope.launch {
+                                            val got = onNotes(current)
+                                            if (noteTarget?.id == current.id) {
+                                                notes = got
+                                                noteCounts = noteCounts + (current.id to got.size)
+                                            }
+                                        }
+                                    })
+                                },
+                    )
+                    Spacer(Modifier.width(22.dp))
+                    Icon(
+                        Icons.Filled.Share,
+                        contentDescription = t("Поделиться", "Share"),
+                        tint = Color.White,
+                        modifier =
+                            Modifier
+                                .size(24.dp)
+                                .pointerInput(current.id) {
+                                    detectTapGestures(onTap = { onShare(current) })
+                                },
+                    )
+                }
             }
         }
     }
@@ -980,7 +1040,7 @@ fun ViewerScreen(
 @Composable
 private fun ZoomableImage(
     photo: Photo,
-    onTap: () -> Unit
+    onTap: () -> Unit,
 ) {
     val context = LocalContext.current
     val scaleState = remember(photo.id) { mutableFloatStateOf(1f) }
@@ -994,7 +1054,7 @@ private fun ZoomableImage(
                 val slop = viewConfiguration.touchSlop
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
-                    var handled = false   // жест забрали себе (зум/пан)
+                    var handled = false // жест забрали себе (зум/пан)
                     var moved = 0f
                     while (true) {
                         val event = awaitPointerEvent()
@@ -1031,7 +1091,7 @@ private fun ZoomableImage(
                     }
                 }
             },
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         val scale = scaleState.floatValue
         val offset = offsetState.value
@@ -1044,23 +1104,25 @@ private fun ZoomableImage(
                 // we remember the request: building it on every recomposition makes Coil
                 // consider the model new and start loading again — while the old frame is
                 // already erased by then
-                model = remember(photo.id, src) {
-                    ImageRequest.Builder(context)
-                        .data(src)
-                        .crossfade(true)
-                        .build()
-                },
+                model =
+                    remember(photo.id, src) {
+                        ImageRequest.Builder(context)
+                            .data(src)
+                            .crossfade(true)
+                            .build()
+                    },
                 contentDescription = photo.displayTitle,
                 contentScale = ContentScale.Fit,
                 // SubcomposeAsyncImage centres the loading slots itself
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer(
-                        scaleX = scale,
-                        scaleY = scale,
-                        translationX = offset.x,
-                        translationY = offset.y
-                    ),
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer(
+                            scaleX = scale,
+                            scaleY = scale,
+                            translationX = offset.x,
+                            translationY = offset.y,
+                        ),
                 loading = {
                     // A small ring exactly in the centre of the frame. We wrap it in a
                     // fillMaxSize box: the Coil slot lays out its content from the top left
@@ -1072,7 +1134,7 @@ private fun ZoomableImage(
                             // requiredSize, not size: the Coil loading slot measures its
                             // content with the minimum size of the whole frame, and size()
                             // honestly stretched to the whole screen
-                            modifier = Modifier.requiredSize(28.dp)
+                            modifier = Modifier.requiredSize(28.dp),
                         )
                     }
                 },
@@ -1082,16 +1144,16 @@ private fun ZoomableImage(
                     Text(
                         t("Не удалось открыть фото", "Could not open the photo"),
                         color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 14.sp
+                        fontSize = 14.sp,
                     )
                 },
-                success = { SubcomposeAsyncImageContent() }
+                success = { SubcomposeAsyncImageContent() },
             )
         } else {
             CircularProgressIndicator(
                 color = Color.White.copy(alpha = 0.8f),
                 strokeWidth = 2.dp,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(28.dp),
             )
         }
     }
@@ -1118,7 +1180,7 @@ private fun VideoPage(
      * The player could not open the file (a foreign codec or an unbearable bitrate).
      * We report it upwards once: on this request the server will make a compatible copy.
      */
-    onBroken: () -> Unit = {}
+    onBroken: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val src = ApiFactory.absolute(context, photo.full ?: photo.thumb)
@@ -1147,44 +1209,50 @@ private fun VideoPage(
 
     // we create the player only for the active page: neighbouring frames must not
     // pull whole clips from the NAS while the user is just swiping
-    val exoPlayer = remember(photo.id, active, retry) {
-        if (!active) null else src?.let { url ->
-            ExoPlayer.Builder(context).build().apply {
-                setMediaItem(MediaItem.fromUri(url))
-                playWhenReady = false
-                prepare()
-            }
-        }
-    }
-
-    DisposableEffect(exoPlayer) {
-        val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                playing = isPlaying
-                // the first frame could have been drawn before we managed to subscribe
-                // — as soon as playback starts, we remove the cover
-                if (isPlaying) started = true
-                onPlayState(isPlaying)
-            }
-
-            override fun onRenderedFirstFrame() {
-                started = true
-            }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) {
-                    val d = exoPlayer?.duration ?: 0L
-                    if (d > 0) lengthMs = d
+    val exoPlayer =
+        remember(photo.id, active, retry) {
+            if (!active) {
+                null
+            } else {
+                src?.let { url ->
+                    ExoPlayer.Builder(context).build().apply {
+                        setMediaItem(MediaItem.fromUri(url))
+                        playWhenReady = false
+                        prepare()
+                    }
                 }
             }
-
-            override fun onPlayerError(error: PlaybackException) {
-                failed = true
-                started = true
-                // we ask the server to transcode: otherwise "Retry" will change nothing
-                onBroken()
-            }
         }
+
+    DisposableEffect(exoPlayer) {
+        val listener =
+            object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    playing = isPlaying
+                    // the first frame could have been drawn before we managed to subscribe
+                    // — as soon as playback starts, we remove the cover
+                    if (isPlaying) started = true
+                    onPlayState(isPlaying)
+                }
+
+                override fun onRenderedFirstFrame() {
+                    started = true
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY) {
+                        val d = exoPlayer?.duration ?: 0L
+                        if (d > 0) lengthMs = d
+                    }
+                }
+
+                override fun onPlayerError(error: PlaybackException) {
+                    failed = true
+                    started = true
+                    // we ask the server to transcode: otherwise "Retry" will change nothing
+                    onBroken()
+                }
+            }
         exoPlayer?.addListener(listener)
         onDispose {
             exoPlayer?.removeListener(listener)
@@ -1205,12 +1273,13 @@ private fun VideoPage(
     // while the person reads the message and presses "Retry", the copy is already
     // being made. A repeated call does not bother the server — it sees
     // "running"/"done" and stays quiet.
-    val heavyVideo = remember(photo.id) {
-        val px = (photo.w ?: 0).toLong() * (photo.h ?: 0).toLong()
-        val dur = photo.duration ?: 0.0
-        val mbps = if (dur > 0.5) (photo.size ?: 0L) * 8.0 / dur / 1_000_000.0 else 0.0
-        px >= 5_100_000L || mbps >= 30.0
-    }
+    val heavyVideo =
+        remember(photo.id) {
+            val px = (photo.w ?: 0).toLong() * (photo.h ?: 0).toLong()
+            val dur = photo.duration ?: 0.0
+            val mbps = if (dur > 0.5) (photo.size ?: 0L) * 8.0 / dur / 1_000_000.0 else 0.0
+            px >= 5_100_000L || mbps >= 30.0
+        }
     LaunchedEffect(photo.id, active, heavyVideo) {
         if (active && heavyVideo) {
             // Half a second is too little: swiping through the feed flips clips fast,
@@ -1251,7 +1320,7 @@ private fun VideoPage(
                         this.player = exoPlayer
                     }
                 },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
             )
         }
 
@@ -1261,7 +1330,7 @@ private fun VideoPage(
                 model = ImageRequest.Builder(context).data(poster).build(),
                 contentDescription = photo.displayTitle,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
             )
         }
 
@@ -1286,8 +1355,10 @@ private fun VideoPage(
                                 // to play() — it stays on the last frame. First we rewind to
                                 // the start, then play.
                                 if (p.playbackState == Player.STATE_ENDED ||
-                                    (p.duration > 0 &&
-                                        p.currentPosition >= p.duration - 300)
+                                    (
+                                        p.duration > 0 &&
+                                            p.currentPosition >= p.duration - 300
+                                    )
                                 ) {
                                     p.seekTo(0L)
                                     positionMs = 0L
@@ -1308,8 +1379,9 @@ private fun VideoPage(
                             seekChain = if (now - seekChainAt < 1500L) seekChain + 1 else 0
                             seekChainAt = now
                             val step = (10L + 5L * seekChain) * 1000L
-                            val target = (p.currentPosition + if (back) -step else step)
-                                .coerceAtLeast(0L)
+                            val target =
+                                (p.currentPosition + if (back) -step else step)
+                                    .coerceAtLeast(0L)
                             val dur = p.duration
                             val t = if (dur > 0) target.coerceAtMost(dur) else target
                             p.seekTo(t)
@@ -1320,7 +1392,7 @@ private fun VideoPage(
                             seekSide = if (back) -1 else 1
                             seekFlash++
                         },
-                        onLongPress = { onTap() }
+                        onLongPress = { onTap() },
                     )
                 }
                 .pointerInput(photo.id, exoPlayer) {
@@ -1333,9 +1405,9 @@ private fun VideoPage(
                         onHorizontalDrag = { change, delta ->
                             dragAcc += delta
                             change.consume()
-                        }
+                        },
                     )
-                }
+                },
         )
 
         // the seek hint: only two chevrons at the edge, the size of the "play"
@@ -1345,8 +1417,12 @@ private fun VideoPage(
                 Modifier
                     .fillMaxSize()
                     .padding(horizontal = 28.dp),
-                contentAlignment = if (seekSide < 0) Alignment.CenterStart
-                else Alignment.CenterEnd
+                contentAlignment =
+                    if (seekSide < 0) {
+                        Alignment.CenterStart
+                    } else {
+                        Alignment.CenterEnd
+                    },
             ) {
                 val chevron = Color.White.copy(alpha = 0.85f)
                 Canvas(Modifier.size(64.dp)) {
@@ -1358,22 +1434,26 @@ private fun VideoPage(
                     // two chevrons: the same outline shifted to the right
                     for (i in 0..1) {
                         val dx = w * 0.16f * i
-                        val x0 = if (seekSide < 0) w * 0.62f + dx - w * 0.22f
-                        else w * 0.14f + dx
+                        val x0 =
+                            if (seekSide < 0) {
+                                w * 0.62f + dx - w * 0.22f
+                            } else {
+                                w * 0.14f + dx
+                            }
                         val tipX = if (seekSide < 0) x0 - w * 0.20f else x0 + w * 0.20f
                         drawLine(
                             chevron,
                             Offset(x0, h * 0.24f),
                             Offset(tipX, h * 0.50f),
                             strokeWidth = sw,
-                            cap = StrokeCap.Round
+                            cap = StrokeCap.Round,
                         )
                         drawLine(
                             chevron,
                             Offset(tipX, h * 0.50f),
                             Offset(x0, h * 0.76f),
                             strokeWidth = sw,
-                            cap = StrokeCap.Round
+                            cap = StrokeCap.Round,
                         )
                     }
                 }
@@ -1386,13 +1466,13 @@ private fun VideoPage(
                 Modifier
                     .size(72.dp)
                     .background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Filled.PlayArrow,
                     contentDescription = t("Смотреть", "Play"),
                     tint = Color.White,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(40.dp),
                 )
             }
         }
@@ -1400,16 +1480,16 @@ private fun VideoPage(
         if (failed) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(horizontal = 32.dp)
+                modifier = Modifier.padding(horizontal = 32.dp),
             ) {
                 Text(
                     t(
                         "Телефон не воспроизводит этот файл. Сервер перекодирует его — попробуйте позже.",
-                        "The phone cannot play this file. The server is transcoding it — try again later."
+                        "The phone cannot play this file. The server is transcoding it — try again later.",
                     ),
                     color = Color.White.copy(alpha = 0.9f),
                     fontSize = 14.sp,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(10.dp))
                 Box(
@@ -1421,12 +1501,12 @@ private fun VideoPage(
                             started = false
                             retry++
                         }
-                        .padding(horizontal = 18.dp, vertical = 8.dp)
+                        .padding(horizontal = 18.dp, vertical = 8.dp),
                 ) {
                     Text(
                         t("Повторить", "Retry"),
                         color = Color.White,
-                        fontSize = 14.sp
+                        fontSize = 14.sp,
                     )
                 }
             }
@@ -1435,7 +1515,7 @@ private fun VideoPage(
             CircularProgressIndicator(
                 color = Color.White.copy(alpha = 0.8f),
                 strokeWidth = 2.dp,
-                modifier = Modifier.size(34.dp)
+                modifier = Modifier.size(34.dp),
             )
         }
 
@@ -1448,11 +1528,15 @@ private fun VideoPage(
                     // the seek bar is not a place for play/pause either: a tap in its
                     // field must either seek or do nothing
                     .pointerInput(photo.id) { detectTapGestures { } }
-                    .padding(start = 14.dp, end = 14.dp, bottom = bottomPad)
+                    .padding(start = 14.dp, end = 14.dp, bottom = bottomPad),
             ) {
                 val total = lengthMs.coerceAtLeast(1L)
-                val frac = if (scrubbing) scrubFrac
-                else (positionMs.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                val frac =
+                    if (scrubbing) {
+                        scrubFrac
+                    } else {
+                        (positionMs.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                    }
                 val shownMs = if (scrubbing) (scrubFrac * total).toLong() else positionMs
 
                 Canvas(
@@ -1473,8 +1557,9 @@ private fun VideoPage(
                                     scrubFrac = (off.x / size.width.toFloat()).coerceIn(0f, 1f)
                                 },
                                 onHorizontalDrag = { change, _ ->
-                                    scrubFrac = (change.position.x / size.width.toFloat())
-                                        .coerceIn(0f, 1f)
+                                    scrubFrac =
+                                        (change.position.x / size.width.toFloat())
+                                            .coerceIn(0f, 1f)
                                     change.consume()
                                 },
                                 onDragEnd = {
@@ -1482,32 +1567,36 @@ private fun VideoPage(
                                     latestPlayer.value?.seekTo(positionMs)
                                     scrubbing = false
                                 },
-                                onDragCancel = { scrubbing = false }
+                                onDragCancel = { scrubbing = false },
                             )
-                        }
+                        },
                 ) {
                     val y = size.height / 2f
                     val stroke = 3.dp.toPx()
                     drawLine(
                         Color.White.copy(alpha = 0.28f),
-                        Offset(0f, y), Offset(size.width, y),
-                        strokeWidth = stroke, cap = StrokeCap.Round
+                        Offset(0f, y),
+                        Offset(size.width, y),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
                     )
                     drawLine(
                         Color.White,
-                        Offset(0f, y), Offset(size.width * frac, y),
-                        strokeWidth = stroke, cap = StrokeCap.Round
+                        Offset(0f, y),
+                        Offset(size.width * frac, y),
+                        strokeWidth = stroke,
+                        cap = StrokeCap.Round,
                     )
                     drawCircle(
                         color = Color.White,
                         radius = if (scrubbing) 9.dp.toPx() else 7.dp.toPx(),
-                        center = Offset(size.width * frac, y)
+                        center = Offset(size.width * frac, y),
                     )
                 }
                 Text(
                     "${clock(shownMs)} / ${clock(lengthMs)}",
                     color = Color.White.copy(alpha = 0.75f),
-                    fontSize = 12.sp
+                    fontSize = 12.sp,
                 )
             }
         }
@@ -1531,19 +1620,23 @@ private fun clock(ms: Long): String {
  * curves takes a dozen lines and looks the same on all Android versions.
  */
 @Composable
-private fun HeartIcon(filled: Boolean, modifier: Modifier = Modifier) {
+private fun HeartIcon(
+    filled: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val color = if (filled) Color(0xFFFF4D6D) else Color.White
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val heart = Path().apply {
-            moveTo(w * 0.50f, h * 0.92f)
-            cubicTo(w * 0.12f, h * 0.64f, w * 0.02f, h * 0.34f, w * 0.22f, h * 0.19f)
-            cubicTo(w * 0.38f, h * 0.07f, w * 0.47f, h * 0.22f, w * 0.50f, h * 0.31f)
-            cubicTo(w * 0.53f, h * 0.22f, w * 0.62f, h * 0.07f, w * 0.78f, h * 0.19f)
-            cubicTo(w * 0.98f, h * 0.34f, w * 0.88f, h * 0.64f, w * 0.50f, h * 0.92f)
-            close()
-        }
+        val heart =
+            Path().apply {
+                moveTo(w * 0.50f, h * 0.92f)
+                cubicTo(w * 0.12f, h * 0.64f, w * 0.02f, h * 0.34f, w * 0.22f, h * 0.19f)
+                cubicTo(w * 0.38f, h * 0.07f, w * 0.47f, h * 0.22f, w * 0.50f, h * 0.31f)
+                cubicTo(w * 0.53f, h * 0.22f, w * 0.62f, h * 0.07f, w * 0.78f, h * 0.19f)
+                cubicTo(w * 0.98f, h * 0.34f, w * 0.88f, h * 0.64f, w * 0.50f, h * 0.92f)
+                close()
+            }
         if (filled) {
             drawPath(heart, color)
         } else {
@@ -1565,17 +1658,18 @@ internal fun HiddenEyeIcon(
      * A dark outline under the white stroke. Needed on a tile: light sky or snow
      * may be under the icon there, and white on white disappears.
      */
-    outline: Boolean = false
+    outline: Boolean = false,
 ) {
     Canvas(modifier) {
         val w = size.width
         val h = size.height
-        val eye = Path().apply {
-            moveTo(w * 0.08f, h * 0.50f)
-            cubicTo(w * 0.30f, h * 0.20f, w * 0.70f, h * 0.20f, w * 0.92f, h * 0.50f)
-            cubicTo(w * 0.70f, h * 0.80f, w * 0.30f, h * 0.80f, w * 0.08f, h * 0.50f)
-            close()
-        }
+        val eye =
+            Path().apply {
+                moveTo(w * 0.08f, h * 0.50f)
+                cubicTo(w * 0.30f, h * 0.20f, w * 0.70f, h * 0.20f, w * 0.92f, h * 0.50f)
+                cubicTo(w * 0.70f, h * 0.80f, w * 0.30f, h * 0.80f, w * 0.08f, h * 0.50f)
+                close()
+            }
         val start = Offset(w * 0.10f, h * 0.10f)
         val end = Offset(w * 0.90f, h * 0.90f)
         if (outline) {
@@ -1595,7 +1689,7 @@ internal fun HiddenEyeIcon(
                 start = start,
                 end = end,
                 strokeWidth = w * 0.10f,
-                cap = StrokeCap.Round
+                cap = StrokeCap.Round,
             )
         } else {
             drawCircle(Color.White, radius = w * 0.12f, center = Offset(w * 0.5f, h * 0.5f))
@@ -1604,29 +1698,28 @@ internal fun HiddenEyeIcon(
 }
 
 /**
- * The notes icon: a cloud with a tail, like a message badge.
- * We do not pull material-icons-extended into the build for one icon, so we draw
- * it. The counter — only if there are notes already: an empty badge says nothing.
- */
-/**
  * "Similar": two frames one after another. We do not draw the full second frame —
  * at 23 dp two closed frames read as a "copy" icon.
  */
 @Composable
-private fun SimilarIcon(modifier: Modifier = Modifier, tint: Color = Color.White) {
+private fun SimilarIcon(
+    modifier: Modifier = Modifier,
+    tint: Color = Color.White,
+) {
     Canvas(modifier) {
         val w = size.width
-        val stroke = Stroke(
-            width = w * 0.085f,
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round
-        )
+        val stroke =
+            Stroke(
+                width = w * 0.085f,
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round,
+            )
         drawRoundRect(
             color = tint,
             topLeft = Offset(w * 0.34f, w * 0.34f),
             size = Size(w * 0.56f, w * 0.56f),
             cornerRadius = CornerRadius(w * 0.14f),
-            style = stroke
+            style = stroke,
         )
         val back = Path()
         back.moveTo(w * 0.52f, w * 0.10f)
@@ -1637,8 +1730,16 @@ private fun SimilarIcon(modifier: Modifier = Modifier, tint: Color = Color.White
     }
 }
 
+/**
+ * The notes icon: a cloud with a tail, like a message badge.
+ * We do not pull material-icons-extended into the build for one icon, so we draw
+ * it. The counter — only if there are notes already: an empty badge says nothing.
+ */
 @Composable
-private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
+private fun NoteIcon(
+    count: Int,
+    modifier: Modifier = Modifier,
+) {
     Box(modifier) {
         Canvas(Modifier.fillMaxSize()) {
             val w = size.width
@@ -1655,26 +1756,27 @@ private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
             val right = w - sw / 2
             val top = sw / 2
             val bottom = h * 0.70f
-            val contour = Path().apply {
-                moveTo(left + r, top)
-                lineTo(right - r, top)
-                quadraticBezierTo(right, top, right, top + r)
-                lineTo(right, bottom - r)
-                quadraticBezierTo(right, bottom, right - r, bottom)
-                // the bottom right to left: up to the tail, down into the tip, back
-                lineTo(w * 0.52f, bottom)
-                lineTo(w * 0.20f, h - sw * 0.6f)
-                lineTo(w * 0.28f, bottom)
-                lineTo(left + r, bottom)
-                quadraticBezierTo(left, bottom, left, bottom - r)
-                lineTo(left, top + r)
-                quadraticBezierTo(left, top, left + r, top)
-                close()
-            }
+            val contour =
+                Path().apply {
+                    moveTo(left + r, top)
+                    lineTo(right - r, top)
+                    quadraticBezierTo(right, top, right, top + r)
+                    lineTo(right, bottom - r)
+                    quadraticBezierTo(right, bottom, right - r, bottom)
+                    // the bottom right to left: up to the tail, down into the tip, back
+                    lineTo(w * 0.52f, bottom)
+                    lineTo(w * 0.20f, h - sw * 0.6f)
+                    lineTo(w * 0.28f, bottom)
+                    lineTo(left + r, bottom)
+                    quadraticBezierTo(left, bottom, left, bottom - r)
+                    lineTo(left, top + r)
+                    quadraticBezierTo(left, top, left + r, top)
+                    close()
+                }
             drawPath(
                 contour,
                 color = Color.White,
-                style = Stroke(width = sw, join = StrokeJoin.Round, cap = StrokeCap.Round)
+                style = Stroke(width = sw, join = StrokeJoin.Round, cap = StrokeCap.Round),
             )
         }
         if (count > 0) {
@@ -1683,17 +1785,18 @@ private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
             // fixed, the width stretches to the number — for two or three digits it
             // comes out as a pill.
             Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .offset(x = 7.dp, y = (-7).dp)
-                    .height(14.dp)
-                    .widthIn(min = 14.dp)
-                    .background(
-                        Color(0xFF8FB6FF),
-                        shape = RoundedCornerShape(percent = 50)
-                    )
-                    .padding(horizontal = 3.dp),
-                contentAlignment = Alignment.Center
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 7.dp, y = (-7).dp)
+                        .height(14.dp)
+                        .widthIn(min = 14.dp)
+                        .background(
+                            Color(0xFF8FB6FF),
+                            shape = RoundedCornerShape(percent = 50),
+                        )
+                        .padding(horizontal = 3.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     if (count > 99) "99+" else count.toString(),
@@ -1701,7 +1804,7 @@ private fun NoteIcon(count: Int, modifier: Modifier = Modifier) {
                     fontSize = 8.sp,
                     lineHeight = 8.sp,
                     fontWeight = FontWeight.Bold,
-                    maxLines = 1
+                    maxLines = 1,
                 )
             }
         }
@@ -1736,11 +1839,15 @@ private fun dateInputOf(ts: Double?): String {
 private fun normalizeDateInput(text: String): String? {
     val v = text.trim()
     if (v.isEmpty()) return null
-    val patterns = listOf(
-        "yyyy-MM-dd HH:mm", "yyyy-MM-dd HH:mm:ss",
-        "yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss",
-        "dd.MM.yyyy HH:mm", "dd.MM.yyyy HH:mm:ss"
-    )
+    val patterns =
+        listOf(
+            "yyyy-MM-dd HH:mm",
+            "yyyy-MM-dd HH:mm:ss",
+            "yyyy-MM-dd'T'HH:mm",
+            "yyyy-MM-dd'T'HH:mm:ss",
+            "dd.MM.yyyy HH:mm",
+            "dd.MM.yyyy HH:mm:ss",
+        )
     for (p in patterns) {
         try {
             val f = java.text.SimpleDateFormat(p, java.util.Locale.US)

@@ -54,15 +54,21 @@ fun PwdGateScreen(viewModel: GalleryViewModel) {
     fun send() {
         err = null
         when {
-            one.length < 8 -> err = t("Новый пароль: минимум 8 символов",
-                "New password: at least 8 characters")
+            one.length < 8 ->
+                err =
+                    t(
+                        "Новый пароль: минимум 8 символов",
+                        "New password: at least 8 characters",
+                    )
             one != two -> err = t("Пароли не совпадают", "Passwords do not match")
             else -> {
                 busy = true
                 scope.launch {
                     val e = viewModel.changeOwnPassword(one)
                     busy = false
-                    if (e != null) err = e else {
+                    if (e != null) {
+                        err = e
+                    } else {
                         one = ""
                         two = ""
                     }
@@ -72,61 +78,71 @@ fun PwdGateScreen(viewModel: GalleryViewModel) {
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(WebColors.Bg)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
-            .padding(horizontal = 28.dp),
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(WebColors.Bg)
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 28.dp),
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = t("Смените пароль", "Change your password"),
             fontSize = 22.sp,
             color = WebColors.Text,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = t(
-                "Вам выдан временный пароль. Придумайте свой — без этого в галерею не пустят.",
-                "You were given a temporary password. Choose your own — the gallery stays closed until then."
-            ),
+            text =
+                t(
+                    "Вам выдан временный пароль. Придумайте свой — без этого в галерею не пустят.",
+                    "You were given a temporary password. Choose your own — the gallery stays closed until then.",
+                ),
             fontSize = 13.sp,
             color = WebColors.Muted,
             textAlign = TextAlign.Center,
             lineHeight = 19.sp,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(22.dp))
 
         OutlinedTextField(
             value = one,
-            onValueChange = { one = it; err = null },
+            onValueChange = {
+                one = it
+                err = null
+            },
             label = { Text(t("Новый пароль", "New password")) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Next
-            ),
-            modifier = Modifier.fillMaxWidth()
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Next,
+                ),
+            modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(12.dp))
         OutlinedTextField(
             value = two,
-            onValueChange = { two = it; err = null },
+            onValueChange = {
+                two = it
+                err = null
+            },
             label = { Text(t("Ещё раз", "Repeat password")) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Done
-            ),
-            modifier = Modifier.fillMaxWidth()
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType = KeyboardType.Password,
+                    imeAction = ImeAction.Done,
+                ),
+            modifier = Modifier.fillMaxWidth(),
         )
 
         if (err != null) {
@@ -136,7 +152,7 @@ fun PwdGateScreen(viewModel: GalleryViewModel) {
                 fontSize = 13.sp,
                 color = WebColors.Bad,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 
@@ -145,16 +161,20 @@ fun PwdGateScreen(viewModel: GalleryViewModel) {
             onClick = { send() },
             enabled = !busy,
             shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = WebColors.Accent,
-                contentColor = WebColors.AccentText
-            ),
-            modifier = Modifier.fillMaxWidth()
+            colors =
+                ButtonDefaults.buttonColors(
+                    containerColor = WebColors.Accent,
+                    contentColor = WebColors.AccentText,
+                ),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Text(
-                if (busy) t("Сохраняю…", "Saving…")
-                else t("Сохранить пароль", "Save password"),
-                fontSize = 15.sp
+                if (busy) {
+                    t("Сохраняю…", "Saving…")
+                } else {
+                    t("Сохранить пароль", "Save password")
+                },
+                fontSize = 15.sp,
             )
         }
     }

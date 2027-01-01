@@ -9,13 +9,13 @@ import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
-import ru.vovten.gallery.R
-import ru.vovten.gallery.ui.t
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import ru.vovten.gallery.R
+import ru.vovten.gallery.ui.t
 
 /**
  * Background upload of photos and videos.
@@ -30,9 +30,8 @@ import kotlinx.coroutines.launch
  */
 class PhoneUploadWorker(
     appContext: Context,
-    params: WorkerParameters
+    params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
-
     override suspend fun doWork(): Result {
         val days = inputData.getInt(KEY_DAYS, PhoneUpload.ALL_DAYS)
         return try {
@@ -41,13 +40,14 @@ class PhoneUploadWorker(
             // screen sees. Once every two seconds: Android complains about spam.
             // doWork is not a CoroutineScope, so we create our own bound to it.
             val tickerJob = Job(coroutineContext[Job])
-            val ticker = CoroutineScope(coroutineContext + tickerJob).launch {
-                while (true) {
-                    val st = PhoneUpload.status.value
-                    notifyProgress(st.done, st.total)
-                    delay(2000)
+            val ticker =
+                CoroutineScope(coroutineContext + tickerJob).launch {
+                    while (true) {
+                        val st = PhoneUpload.status.value
+                        notifyProgress(st.done, st.total)
+                        delay(2000)
+                    }
                 }
-            }
             try {
                 PhoneUpload.execute(applicationContext, days)
             } finally {
@@ -69,7 +69,10 @@ class PhoneUploadWorker(
     }
 
     /** Refresh the shade. A separate method: inside a launch lambda `this` is not the worker. */
-    private suspend fun notifyProgress(done: Int, total: Int) {
+    private suspend fun notifyProgress(
+        done: Int,
+        total: Int,
+    ) {
         setForeground(info(done, total))
     }
 
@@ -77,19 +80,26 @@ class PhoneUploadWorker(
      * With a service type: on Android 14 an app targeting SDK 34 must pass one,
      * or setForeground throws MissingForegroundServiceTypeException.
      */
-    private fun info(done: Int, total: Int) = ForegroundInfo(
+    private fun info(
+        done: Int,
+        total: Int,
+    ) = ForegroundInfo(
         NOTIF_ID,
         progressNotification(done, total),
-        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
     )
 
-    private fun progressNotification(done: Int, total: Int) = NotificationCompat.Builder(
-        applicationContext, CHANNEL
+    private fun progressNotification(
+        done: Int,
+        total: Int,
+    ) = NotificationCompat.Builder(
+        applicationContext,
+        CHANNEL,
     )
         .setSmallIcon(R.mipmap.ic_launcher)
         .setContentTitle(t("Загрузка с телефона", "Uploading from phone"))
         .setContentText(
-            if (total > 0) "$done / $total" else t("Готовлюсь", "Preparing")
+            if (total > 0) "$done / $total" else t("Готовлюсь", "Preparing"),
         )
         .setOngoing(true)
         .setOnlyAlertOnce(true)
@@ -106,11 +116,12 @@ class PhoneUploadWorker(
             if (Build.VERSION.SDK_INT < 26) return
             val mgr = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (mgr.getNotificationChannel(CHANNEL) != null) return
-            val ch = NotificationChannel(
-                CHANNEL,
-                t("Загрузка фото", "Photo upload"),
-                NotificationManager.IMPORTANCE_LOW
-            )
+            val ch =
+                NotificationChannel(
+                    CHANNEL,
+                    t("Загрузка фото", "Photo upload"),
+                    NotificationManager.IMPORTANCE_LOW,
+                )
             ch.setShowBadge(false)
             mgr.createNotificationChannel(ch)
         }

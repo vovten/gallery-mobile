@@ -1,6 +1,5 @@
 package ru.vovten.gallery.ui
 
-import ru.vovten.gallery.logic.humanSizeRu as fmtSizeRu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,7 +38,7 @@ import kotlinx.coroutines.launch
 import ru.vovten.gallery.data.ApiFactory
 import ru.vovten.gallery.data.DupGroup
 import ru.vovten.gallery.data.GalleryRepository
-import java.util.Locale
+import ru.vovten.gallery.logic.humanSizeRu as fmtSizeRu
 
 /**
  * "Duplicates and series": groups of near-identical frames.
@@ -53,7 +52,10 @@ import java.util.Locale
  * the one a messenger has not recompressed.
  */
 @Composable
-fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
+fun AdminDupsPane(
+    repo: GalleryRepository,
+    onMsg: (String) -> Unit,
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -105,7 +107,10 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     LaunchedEffect(Unit) { load(true) }
 
     /** In a group we keep the biggest file, the rest go to deletion. */
-    fun pickAll(g: DupGroup, only: Boolean) {
+    fun pickAll(
+        g: DupGroup,
+        only: Boolean,
+    ) {
         var best = 0
         for (i in g.items.indices) {
             if (g.items[i].size > g.items[best].size) best = i
@@ -122,8 +127,11 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     fun pickAllGroups() {
         if (busy) return
         busy = true
-        progress = t("Считаю лишние файлы по всем группам…",
-                     "Counting extras in all groups…")
+        progress =
+            t(
+                "Считаю лишние файлы по всем группам…",
+                "Counting extras in all groups…",
+            )
         scope.launch {
             val (d, err) = repo.duplicates(offset = 0, limit = 0, auto = 1)
             busy = false
@@ -141,8 +149,12 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             a.ids.forEachIndexed { i, id -> map[id] = a.sizes.getOrElse(i) { 0L } }
             sizes = map
             sel = a.ids.toSet()
-            onMsg(t("Отмечено ${a.count} из ${d.totalGroups} групп",
-                    "Selected ${a.count} in ${d.totalGroups} groups"))
+            onMsg(
+                t(
+                    "Отмечено ${a.count} из ${d.totalGroups} групп",
+                    "Selected ${a.count} in ${d.totalGroups} groups",
+                ),
+            )
         }
     }
 
@@ -157,23 +169,25 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        val sub = when {
-            progress != null -> progress ?: ""
-            loading && groups.isEmpty() -> t("Ищу дубликаты… это несколько секунд", "Looking for duplicates…")
-            error != null -> error ?: ""
-            totalGroups == 0 -> t("Дубликатов не нашлось", "No duplicates found")
-            else -> t(
-                "Групп: $totalGroups · фото: $totalPhotos · лишнего: $extra (${
-                    fmtSizeRu(extraBytes)
-                })",
-                "$totalGroups groups · $totalPhotos photos · extra ${fmtSizeRu(extraBytes)}"
-            )
-        }
+        val sub =
+            when {
+                progress != null -> progress ?: ""
+                loading && groups.isEmpty() -> t("Ищу дубликаты… это несколько секунд", "Looking for duplicates…")
+                error != null -> error ?: ""
+                totalGroups == 0 -> t("Дубликатов не нашлось", "No duplicates found")
+                else ->
+                    t(
+                        "Групп: $totalGroups · фото: $totalPhotos · лишнего: $extra (${
+                            fmtSizeRu(extraBytes)
+                        })",
+                        "$totalGroups groups · $totalPhotos photos · extra ${fmtSizeRu(extraBytes)}",
+                    )
+            }
         Text(
             sub,
             color = if (error != null) WebColors.Bad else WebColors.Muted,
             fontSize = 12.sp,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
         )
 
         Row(
@@ -181,7 +195,7 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 if (sel.isEmpty()) {
@@ -191,49 +205,52 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 },
                 color = WebColors.Muted,
                 fontSize = 12.sp,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             )
         }
         Row(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SmallBtn(
-                label = if (busy) {
-                    t("Считаю…", "Counting…")
-                } else {
-                    t("Отметить дубли", "Mark duplicates")
-                },
+                label =
+                    if (busy) {
+                        t("Считаю…", "Counting…")
+                    } else {
+                        t("Отметить дубли", "Mark duplicates")
+                    },
                 enabled = groups.isNotEmpty() && !busy,
-                onClick = { pickAllGroups() }
+                onClick = { pickAllGroups() },
             )
             SmallBtn(
-                label = if (sel.isEmpty()) {
-                    t("Скрыть", "Hide")
-                } else {
-                    t("Скрыть (${sel.size})", "Hide (${sel.size})")
-                },
+                label =
+                    if (sel.isEmpty()) {
+                        t("Скрыть", "Hide")
+                    } else {
+                        t("Скрыть (${sel.size})", "Hide (${sel.size})")
+                    },
                 enabled = sel.isNotEmpty() && !busy,
-                onClick = { hideAsk = true }
+                onClick = { hideAsk = true },
             )
             SmallBtn(
-                label = if (sel.isEmpty()) {
-                    t("Удалить", "Delete")
-                } else {
-                    t("Удалить (${sel.size})", "Delete (${sel.size})")
-                },
+                label =
+                    if (sel.isEmpty()) {
+                        t("Удалить", "Delete")
+                    } else {
+                        t("Удалить (${sel.size})", "Delete (${sel.size})")
+                    },
                 enabled = sel.isNotEmpty() && !busy,
                 bad = true,
-                onClick = { ask = true }
+                onClick = { ask = true },
             )
         }
 
         LazyColumn(
             Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp)
+                .padding(horizontal = 12.dp),
         ) {
             items(groups) { g ->
                 DupGroupCard(
@@ -242,7 +259,7 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     onToggle = { id ->
                         sel = if (id in sel) sel - id else sel + id
                     },
-                    onPickOne = { pickAll(g, only = true) }
+                    onPickOne = { pickAll(g, only = true) },
                 )
             }
             item {
@@ -251,16 +268,17 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                         Modifier
                             .fillMaxWidth()
                             .padding(vertical = 10.dp),
-                        horizontalArrangement = Arrangement.Center
+                        horizontalArrangement = Arrangement.Center,
                     ) {
                         SmallBtn(
-                            label = if (loading) {
-                                t("Загружаю…", "Loading…")
-                            } else {
-                                t("Показать ещё", "Show more")
-                            },
+                            label =
+                                if (loading) {
+                                    t("Загружаю…", "Loading…")
+                                } else {
+                                    t("Показать ещё", "Show more")
+                                },
                             enabled = !loading,
-                            onClick = { scope.launch { load(false) } }
+                            onClick = { scope.launch { load(false) } },
                         )
                     }
                 }
@@ -278,9 +296,9 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     t(
                         "Выбрано ${sel.size} шт. (${fmtSizeRu(pickedBytes())})." +
                             " Файлы останутся на NAS — просто пропадут из галереи.",
-                        "${sel.size} files (${fmtSizeRu(pickedBytes())}) will stay on the NAS and just disappear from the gallery."
+                        "${sel.size} files (${fmtSizeRu(pickedBytes())}) will stay on the NAS and just disappear from the gallery.",
                     ),
-                    fontSize = 13.sp
+                    fontSize = 13.sp,
                 )
             },
             confirmButton = {
@@ -292,8 +310,11 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                         var done = 0
                         var firstErr: String? = null
                         ids.chunked(200).forEach { part ->
-                            progress = t("Скрываю… $done из ${ids.size}",
-                                         "Hiding… $done of ${ids.size}")
+                            progress =
+                                t(
+                                    "Скрываю… $done из ${ids.size}",
+                                    "Hiding… $done of ${ids.size}",
+                                )
                             val err = repo.setHiddenMany(part, true)
                             if (err != null) {
                                 if (firstErr == null) firstErr = err
@@ -316,7 +337,7 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { hideAsk = false }) { Text(t("Отмена", "Cancel")) }
-            }
+            },
         )
     }
 
@@ -329,9 +350,9 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     t(
                         "Выбрано ${sel.size} шт. (${fmtSizeRu(pickedBytes())})." +
                             " Файлы уедут в корзину на NAS — вернуть можно оттуда.",
-                        "${sel.size} files (${fmtSizeRu(pickedBytes())}) will be moved to the NAS trash."
+                        "${sel.size} files (${fmtSizeRu(pickedBytes())}) will be moved to the NAS trash.",
                     ),
-                    fontSize = 13.sp
+                    fontSize = 13.sp,
                 )
             },
             confirmButton = {
@@ -346,8 +367,11 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                         var done = 0
                         var firstErr: String? = null
                         ids.chunked(200).forEach { part ->
-                            progress = t("Удаляю… $done из ${ids.size}",
-                                         "Deleting… $done of ${ids.size}")
+                            progress =
+                                t(
+                                    "Удаляю… $done из ${ids.size}",
+                                    "Deleting… $done of ${ids.size}",
+                                )
                             val err = repo.deletePhotos(part)
                             if (err != null) {
                                 if (firstErr == null) firstErr = err
@@ -368,7 +392,7 @@ fun AdminDupsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { ask = false }) { Text(t("Отмена", "Cancel")) }
-            }
+            },
         )
     }
 }
@@ -379,23 +403,23 @@ private fun DupGroupCard(
     g: DupGroup,
     sel: Set<Long>,
     onToggle: (Long) -> Unit,
-    onPickOne: () -> Unit
+    onPickOne: () -> Unit,
 ) {
     Column(Modifier.padding(bottom = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 t(
                     "${g.n} фото · лишнего ${fmtSizeRu(g.extraBytes)}",
-                    "${g.n} photos · ${fmtSizeRu(g.extraBytes)} extra"
+                    "${g.n} photos · ${fmtSizeRu(g.extraBytes)} extra",
                 ),
                 color = WebColors.Muted,
                 fontSize = 12.sp,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             )
             SmallBtn(
                 label = t("По одному", "Keep one"),
                 enabled = true,
-                onClick = onPickOne
+                onClick = onPickOne,
             )
         }
         Spacer(Modifier.height(6.dp))
@@ -406,7 +430,7 @@ private fun DupGroupCard(
                 Modifier
                     .fillMaxWidth()
                     .padding(bottom = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 line.forEach { it ->
                     DupThumb(
@@ -416,7 +440,7 @@ private fun DupGroupCard(
                         picked = it.id in sel,
                         hidden = it.hidden,
                         modifier = Modifier.weight(1f),
-                        onClick = { onToggle(it.id) }
+                        onClick = { onToggle(it.id) },
                     )
                 }
                 // pad the empty cells so the thumbnails do not stretch
@@ -434,7 +458,7 @@ private fun DupThumb(
     picked: Boolean,
     hidden: Boolean,
     modifier: Modifier,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     // Coil: remember the address and the request by id, otherwise the picture
@@ -448,40 +472,43 @@ private fun DupThumb(
             .border(
                 if (picked) 2.dp else 1.dp,
                 if (picked) WebColors.Bad else WebColors.Line,
-                RoundedCornerShape(8.dp)
+                RoundedCornerShape(8.dp),
             )
-            .clickable { onClick() }
+            .clickable { onClick() },
     ) {
         AsyncImage(
             model = src,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha(if (hidden) 0.45f else 1f)
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .alpha(if (hidden) 0.45f else 1f),
         )
         Text(
             fmtSizeRu(size),
             color = WebColors.Text,
             fontSize = 9.sp,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(4.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(WebColors.Bg.copy(alpha = 0.72f))
-                .padding(horizontal = 4.dp, vertical = 1.dp)
+            modifier =
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(WebColors.Bg.copy(alpha = 0.72f))
+                    .padding(horizontal = 4.dp, vertical = 1.dp),
         )
         if (hidden) {
             Text(
                 t("скрыто", "hidden"),
                 color = WebColors.Text,
                 fontSize = 9.sp,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(4.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(WebColors.Accent.copy(alpha = 0.75f))
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
+                modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(4.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(WebColors.Accent.copy(alpha = 0.75f))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
             )
         }
         if (picked) {
@@ -489,11 +516,12 @@ private fun DupThumb(
                 "✕",
                 color = WebColors.Text,
                 fontSize = 22.sp,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(WebColors.Bad.copy(alpha = 0.55f))
-                    .padding(horizontal = 8.dp)
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(WebColors.Bad.copy(alpha = 0.55f))
+                        .padding(horizontal = 8.dp),
             )
         }
     }
@@ -505,22 +533,25 @@ private fun SmallBtn(
     label: String,
     enabled: Boolean,
     bad: Boolean = false,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
-    val color = when {
-        !enabled -> WebColors.Muted.copy(alpha = 0.5f)
-        bad -> WebColors.Bad
-        else -> WebColors.Text
-    }
+    val color =
+        when {
+            !enabled -> WebColors.Muted.copy(alpha = 0.5f)
+            bad -> WebColors.Bad
+            else -> WebColors.Text
+        }
     Box(
         Modifier
             .clip(RoundedCornerShape(8.dp))
-            .border(1.dp, if (enabled) WebColors.Line else WebColors.Line.copy(alpha = 0.4f),
-                RoundedCornerShape(8.dp))
+            .border(
+                1.dp,
+                if (enabled) WebColors.Line else WebColors.Line.copy(alpha = 0.4f),
+                RoundedCornerShape(8.dp),
+            )
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Text(label, color = color, fontSize = 12.sp)
     }
 }
-

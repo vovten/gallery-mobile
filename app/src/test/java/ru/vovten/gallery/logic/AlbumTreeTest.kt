@@ -13,7 +13,6 @@ import org.junit.Test
  * checked here, without Android and without a phone.
  */
 class AlbumTreeTest {
-
     // --- the folder key ---
 
     @Test
@@ -169,9 +168,10 @@ class AlbumTreeTest {
 
     @Test
     fun `server order is preserved`() {
-        val out = albumFolders(
-            listOf("Отпуск", "Новый год · 2009", "Работа", "Новый год · 2010")
-        )
+        val out =
+            albumFolders(
+                listOf("Отпуск", "Новый год · 2009", "Работа", "Новый год · 2010"),
+            )
         assertEquals(3, out.size)
         assertEquals(AlbumFolder("", listOf(0)), out[0])
         assertEquals(AlbumFolder("Новый год", listOf(1, 3)), out[1])
@@ -205,10 +205,16 @@ class AlbumTreeTest {
 
     @Test
     fun `every album appears exactly once`() {
-        val titles = listOf(
-            "Рыбалка", "Новый год · 2009", "Отпуск", "Новый год · 2010",
-            "Рыбалка · 2", "Крым, 2020", "🎄 · 2019"
-        )
+        val titles =
+            listOf(
+                "Рыбалка",
+                "Новый год · 2009",
+                "Отпуск",
+                "Новый год · 2010",
+                "Рыбалка · 2",
+                "Крым, 2020",
+                "🎄 · 2019",
+            )
         val out = albumFolders(titles)
         val seen = out.flatMap { it.indexes }.sorted()
         assertEquals(titles.indices.toList(), seen)
@@ -217,9 +223,10 @@ class AlbumTreeTest {
 
     @Test
     fun `folder keys never repeat in the output`() {
-        val out = albumFolders(
-            listOf("Новый год · 2009", "Новый год · 2010", "Новый год · 2011")
-        )
+        val out =
+            albumFolders(
+                listOf("Новый год · 2009", "Новый год · 2010", "Новый год · 2011"),
+            )
         val keys = out.map { it.key }.filter { it.isNotEmpty() }
         assertEquals(keys.distinct(), keys)
     }

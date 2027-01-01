@@ -15,25 +15,25 @@ data class MediaFolder(
     val path: String,
     val photos: Int,
     val videos: Int,
-    val size: Long
+    val size: Long,
 ) {
     val name: String get() = path.substringAfterLast('/').ifBlank { path }
 }
 
 object MediaFolders {
-
     /** Every folder with media. One pass over images, one over videos. */
     fun list(context: Context): List<MediaFolder> {
         // key is the path, value is [photos, videos, bytes]
         val acc = HashMap<String, LongArray>()
         for ((uri, video) in listOf(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI to false,
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI to true
+            MediaStore.Video.Media.EXTERNAL_CONTENT_URI to true,
         )) {
-            val cols = arrayOf(
-                MediaStore.MediaColumns.RELATIVE_PATH,
-                MediaStore.MediaColumns.SIZE
-            )
+            val cols =
+                arrayOf(
+                    MediaStore.MediaColumns.RELATIVE_PATH,
+                    MediaStore.MediaColumns.SIZE,
+                )
             try {
                 context.contentResolver.query(uri, cols, null, null, null)?.use { c ->
                     val iPath = c.getColumnIndex(MediaStore.MediaColumns.RELATIVE_PATH)

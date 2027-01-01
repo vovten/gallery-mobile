@@ -11,7 +11,6 @@ import org.junit.Test
  * and whether a request goes anywhere at all depends on it.
  */
 class UrlsTest {
-
     @Test
     fun `blank address stays blank`() {
         assertEquals("", normalizeBaseUrl(""))

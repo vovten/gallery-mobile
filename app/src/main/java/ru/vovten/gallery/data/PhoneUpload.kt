@@ -46,7 +46,6 @@ import kotlin.math.min
  * [PhoneUploadWorker].
  */
 object PhoneUpload {
-
     // A 2 MB chunk, not 8: on home Wi-Fi eight-megabyte bodies regularly broke
     // mid-way (the server saw "got less than Content-Length") and every break
     // cost a whole file. Short chunks survive to the end.
@@ -69,10 +68,17 @@ object PhoneUpload {
     private val CT = "application/octet-stream".toMediaType()
 
     /** Where we do not look: other people's messengers and screenshots are not "photos from the phone". */
-    private val SKIP = listOf(
-        "telegram", "whatsapp", "screenshots", "viber", "instagram",
-        "android/data", ".thumbnails", "download/"
-    )
+    private val SKIP =
+        listOf(
+            "telegram",
+            "whatsapp",
+            "screenshots",
+            "viber",
+            "instagram",
+            "android/data",
+            ".thumbnails",
+            "download/",
+        )
 
     data class Status(
         val running: Boolean = false,
@@ -99,7 +105,7 @@ object PhoneUpload {
         /** What failed: the file and the reason. The person must see it and be able to copy it. */
         val errors: List<String> = emptyList(),
         /** The last line is about a problem, it must be shown prominently. */
-        val problem: Boolean = false
+        val problem: Boolean = false,
     )
 
     private data class Item(
@@ -108,7 +114,7 @@ object PhoneUpload {
         val size: Long,
         /** Epoch seconds; 0 means unknown (the server takes EXIF or mtime). */
         val taken: Double,
-        val path: String
+        val path: String,
     )
 
     private var running = false
@@ -130,11 +136,17 @@ object PhoneUpload {
         if (owner.isBlank()) return
         if (owner == Settings.username(app)) return
         disable(app)
-        _status.value = _status.value.copy(
-            running = false, current = "", problem = false,
-            message = t("Выгрузка выключена: вошли другим пользователем",
-                        "Upload switched off: another user signed in")
-        )
+        _status.value =
+            _status.value.copy(
+                running = false,
+                current = "",
+                problem = false,
+                message =
+                    t(
+                        "Выгрузка выключена: вошли другим пользователем",
+                        "Upload switched off: another user signed in",
+                    ),
+            )
     }
 
     /** Does the upload owner differ from the current user? */
@@ -145,11 +157,17 @@ object PhoneUpload {
 
     /** Switch the upload off because the user changed. */
     private fun stopForOwner(context: Context) {
-        _status.value = _status.value.copy(
-            running = false, current = "", problem = false,
-            message = t("Выгрузка выключена: вошли другим пользователем",
-                        "Upload switched off: another user signed in")
-        )
+        _status.value =
+            _status.value.copy(
+                running = false,
+                current = "",
+                problem = false,
+                message =
+                    t(
+                        "Выгрузка выключена: вошли другим пользователем",
+                        "Upload switched off: another user signed in",
+                    ),
+            )
         disable(context)
     }
 
@@ -164,31 +182,41 @@ object PhoneUpload {
      * backgrounding and a process restart; tapping again does not start a second
      * copy.
      */
-    fun start(context: Context, days: Int = ALL_DAYS, delayMinutes: Long = 0) {
+    fun start(
+        context: Context,
+        days: Int = ALL_DAYS,
+        delayMinutes: Long = 0,
+    ) {
         val app = context.applicationContext
         PhoneUploadWorker.ensureChannel(app)
-        val builder = OneTimeWorkRequestBuilder<PhoneUploadWorker>()
-            .setInputData(workDataOf(PhoneUploadWorker.KEY_DAYS to days))
-            // Unmetered networks only: phone photos must not eat mobile traffic.
-            .setConstraints(
-                Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build()
-            )
-        val req = (if (delayMinutes > 0) {
-            builder.setInitialDelay(delayMinutes, TimeUnit.MINUTES)
-        } else {
-            builder
-        }).build()
+        val builder =
+            OneTimeWorkRequestBuilder<PhoneUploadWorker>()
+                .setInputData(workDataOf(PhoneUploadWorker.KEY_DAYS to days))
+                // Unmetered networks only: phone photos must not eat mobile traffic.
+                .setConstraints(
+                    Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build(),
+                )
+        val req =
+            (
+                if (delayMinutes > 0) {
+                    builder.setInitialDelay(delayMinutes, TimeUnit.MINUTES)
+                } else {
+                    builder
+                }
+            ).build()
         // On some firmware WorkManager throws right here (no initialisation,
         // background work forbidden). We must not crash the screen — write to the status.
         try {
             workManager(app).enqueueUniqueWork(WORK, ExistingWorkPolicy.KEEP, req)
         } catch (e: Exception) {
             CrashLog.save(app, Thread.currentThread(), e)
-            _status.value = _status.value.copy(
-                running = false,
-                message = t("Не удалось запустить: ", "Could not start: ") +
-                    (e.message ?: e.javaClass.simpleName)
-            )
+            _status.value =
+                _status.value.copy(
+                    running = false,
+                    message =
+                        t("Не удалось запустить: ", "Could not start: ") +
+                            (e.message ?: e.javaClass.simpleName),
+                )
         }
     }
 
@@ -249,19 +277,22 @@ object PhoneUpload {
         // Every two hours, not six: new photos must leave the same day, not
         // "someday". The media store observer catches fresh files immediately;
         // this task is a safety net for when the process was killed.
-        val req = PeriodicWorkRequestBuilder<PhoneUploadWorker>(2, TimeUnit.HOURS)
-            // Without a window: "everything from the phone" mode, not "last three months".
-            .setInputData(workDataOf(PhoneUploadWorker.KEY_DAYS to ALL_DAYS))
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.UNMETERED)
-                    .setRequiresBatteryNotLow(true)
-                    .build()
-            )
-            .build()
+        val req =
+            PeriodicWorkRequestBuilder<PhoneUploadWorker>(2, TimeUnit.HOURS)
+                // Without a window: "everything from the phone" mode, not "last three months".
+                .setInputData(workDataOf(PhoneUploadWorker.KEY_DAYS to ALL_DAYS))
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.UNMETERED)
+                        .setRequiresBatteryNotLow(true)
+                        .build(),
+                )
+                .build()
         try {
             workManager(app).enqueueUniquePeriodicWork(
-                WORK_PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, req
+                WORK_PERIODIC,
+                ExistingPeriodicWorkPolicy.UPDATE,
+                req,
             )
         } catch (e: Exception) {
             CrashLog.save(app, Thread.currentThread(), e)
@@ -275,33 +306,42 @@ object PhoneUpload {
         } catch (e: Exception) {
             // the cancel failed — we still show "stopped"
         }
-        _status.value = _status.value.copy(
-            running = false, current = "",
-            message = t("Остановлено", "Stopped")
-        )
+        _status.value =
+            _status.value.copy(
+                running = false,
+                current = "",
+                message = t("Остановлено", "Stopped"),
+            )
     }
 
     /** How much is taken and whether it is allowed — for the settings screen. */
-    suspend fun refreshState(context: Context): UploadState? = try {
-        val st = ApiFactory.api(context).uploadState()
-        _status.value = _status.value.copy(
-            enabled = st.enabled, used = st.used, quota = st.quota, folder = st.folder
-        )
-        st
-    } catch (e: Exception) {
-        null
-    }
+    suspend fun refreshState(context: Context): UploadState? =
+        try {
+            val st = ApiFactory.api(context).uploadState()
+            _status.value =
+                _status.value.copy(
+                    enabled = st.enabled,
+                    used = st.used,
+                    quota = st.quota,
+                    folder = st.folder,
+                )
+            st
+        } catch (e: Exception) {
+            null
+        }
 
     /**
      * Here we go. [days] is the depth of the archive: the first run takes 3
      * months, "everything" takes 3650 (beyond that it is just the whole feed —
      * nothing is older than ten years).
-     */
-    /**
+     *
      * The work itself. Called from [PhoneUploadWorker]; kept apart from the queue
      * so it can be run in a test without bringing WorkManager up.
      */
-    suspend fun execute(context: Context, days: Int) {
+    suspend fun execute(
+        context: Context,
+        days: Int,
+    ) {
         if (running) return
         running = true
         _status.value = Status(running = true, message = t("Смотрю, что есть", "Scanning"))
@@ -314,32 +354,41 @@ object PhoneUpload {
             return
         } catch (e: NetworkGone) {
             // When the network comes back we come back too. The files are not marked, we start with them.
-            val dns = e.why.contains("resolve", true) ||
-                e.why.contains("host", true)
-            _status.value = _status.value.copy(
-                running = false, problem = true,
-                message = if (dns) t(
-                    "Сервер не находится по имени (DNS): %s. Проверю снова через 3 минуты",
-                    "Cannot resolve the server name (DNS): %s. Will retry in 3 minutes"
-                ).format(e.why) else t(
-                    "Нет связи с сервером: %s. Продолжу, когда сеть вернётся",
-                    "No connection to the server: %s. Will continue when it returns"
-                ).format(e.why)
-            )
+            val dns =
+                e.why.contains("resolve", true) ||
+                    e.why.contains("host", true)
+            _status.value =
+                _status.value.copy(
+                    running = false,
+                    problem = true,
+                    message =
+                        if (dns) {
+                            t(
+                                "Сервер не находится по имени (DNS): %s. Проверю снова через 3 минуты",
+                                "Cannot resolve the server name (DNS): %s. Will retry in 3 minutes",
+                            ).format(e.why)
+                        } else {
+                            t(
+                                "Нет связи с сервером: %s. Продолжу, когда сеть вернётся",
+                                "No connection to the server: %s. Will continue when it returns",
+                            ).format(e.why)
+                        },
+                )
             running = false
             try {
                 ApiFactory.api(context).clientLog(
-                    ClientLogRequest("phone upload: сеть пропала — " + e.why)
+                    ClientLogRequest("phone upload: сеть пропала — " + e.why),
                 )
             } catch (ignored: Exception) {
             }
             if (Settings.phoneSyncOn(context)) start(context, days, delayMinutes = 3)
             return
         } catch (e: Exception) {
-            _status.value = _status.value.copy(
-                running = false,
-                message = e.message ?: t("Не получилось", "Failed")
-            )
+            _status.value =
+                _status.value.copy(
+                    running = false,
+                    message = e.message ?: t("Не получилось", "Failed"),
+                )
             running = false
             return
         }
@@ -348,15 +397,19 @@ object PhoneUpload {
     }
 
     /** The failure reason in one line: an HTTP code or the exception text. */
-    private fun reason(e: Exception?): String = when {
-        e == null -> t("нет ответа", "no answer")
-        e is UploadFail -> "HTTP ${e.code}" + if (e.body.isBlank()) "" else ": " + e.body.take(200)
-        e is retrofit2.HttpException -> "HTTP ${e.code()}"
-        e.message.isNullOrBlank() -> e.javaClass.simpleName
-        else -> e.message!!
-    }
+    private fun reason(e: Exception?): String =
+        when {
+            e == null -> t("нет ответа", "no answer")
+            e is UploadFail -> "HTTP ${e.code}" + if (e.body.isBlank()) "" else ": " + e.body.take(200)
+            e is retrofit2.HttpException -> "HTTP ${e.code()}"
+            e.message.isNullOrBlank() -> e.javaClass.simpleName
+            else -> e.message!!
+        }
 
-    private suspend fun run(context: Context, days: Int) {
+    private suspend fun run(
+        context: Context,
+        days: Int,
+    ) {
         if (!Settings.phoneSyncOn(context)) {
             // The person cleared the tick while the task was already queued — exit quietly.
             _status.value = _status.value.copy(running = false)
@@ -371,10 +424,12 @@ object PhoneUpload {
         // In the background the process may have started again — there is no token
         // in memory. We sign in with the saved credentials, or the upload dies on 401.
         GalleryRepository(context).ensureAuth()?.let { err ->
-            _status.value = _status.value.copy(
-                running = false, problem = true,
-                message = t("Не удалось войти: %s", "Cannot sign in: %s").format(err)
-            )
+            _status.value =
+                _status.value.copy(
+                    running = false,
+                    problem = true,
+                    message = t("Не удалось войти: %s", "Cannot sign in: %s").format(err),
+                )
             return
         }
         val api = ApiFactory.api(context)
@@ -392,27 +447,37 @@ object PhoneUpload {
         }
         if (st == null) {
             last?.let { CrashLog.save(context, Thread.currentThread(), it) }
-            _status.value = _status.value.copy(
-                running = false, problem = true,
-                message = t("Сервер не ответил (%s)", "Server did not answer (%s)")
-                    .format(reason(last))
-            )
+            _status.value =
+                _status.value.copy(
+                    running = false,
+                    problem = true,
+                    message =
+                        t("Сервер не ответил (%s)", "Server did not answer (%s)")
+                            .format(reason(last)),
+                )
             return
         }
         val state = st
         if (!state.enabled) {
-            _status.value = _status.value.copy(
-                enabled = false, running = false, problem = true,
-                message = t("Администратор не разрешил загрузку", "Upload is not allowed by admin")
-            )
+            _status.value =
+                _status.value.copy(
+                    enabled = false,
+                    running = false,
+                    problem = true,
+                    message = t("Администратор не разрешил загрузку", "Upload is not allowed by admin"),
+                )
             return
         }
         if (!wifiOk(context)) {
-            _status.value = _status.value.copy(
-                running = false,
-                message = t("Жду Wi-Fi, чтобы не жечь мобильный трафик",
-                    "Waiting for Wi-Fi to save mobile data")
-            )
+            _status.value =
+                _status.value.copy(
+                    running = false,
+                    message =
+                        t(
+                            "Жду Wi-Fi, чтобы не жечь мобильный трафик",
+                            "Waiting for Wi-Fi to save mobile data",
+                        ),
+                )
             return
         }
         val cr = context.contentResolver
@@ -430,24 +495,32 @@ object PhoneUpload {
         // staring at zeros while a half-gigabyte video uploads.
         val dirs = Settings.phoneDirs(context)
         if (dirs.isEmpty()) {
-            _status.value = _status.value.copy(
-                running = false, problem = true, total = 0, done = 0,
-                message = t("Не выбраны каталоги для выгрузки",
-                            "No folders selected for upload")
-            )
+            _status.value =
+                _status.value.copy(
+                    running = false,
+                    problem = true,
+                    total = 0,
+                    done = 0,
+                    message =
+                        t(
+                            "Не выбраны каталоги для выгрузки",
+                            "No folders selected for upload",
+                        ),
+                )
             return
         }
         val scanned = scan(context, days, dirs).sortedBy { it.size }
         val items = scanned.filter { badKey(it) !in bad }
         _status.value = _status.value.copy(skipped = scanned.size - items.size)
-        _status.value = _status.value.copy(
-            enabled = true,
-            total = items.size,
-            bytesTotal = items.sumOf { it.size },
-            used = state.used,
-            quota = state.quota,
-            message = t("Считаю отпечатки", "Hashing")
-        )
+        _status.value =
+            _status.value.copy(
+                enabled = true,
+                total = items.size,
+                bytesTotal = items.sumOf { it.size },
+                used = state.used,
+                quota = state.quota,
+                message = t("Считаю отпечатки", "Hashing"),
+            )
 
         // We work in batches: fingerprints → "what do you already have" → upload.
         // So the counter moves from the first files, not after a thousand of them.
@@ -467,12 +540,14 @@ object PhoneUpload {
                 if (!alive()) return
                 if (ownerChanged(context)) throw OwnerChanged()
                 index++
-                _status.value = _status.value.copy(
-                    current = item.name,
-                    from = item.path,
-                    message = t("Отпечаток %d из %d", "Hash %d of %d")
-                        .format(index, items.size)
-                )
+                _status.value =
+                    _status.value.copy(
+                        current = item.name,
+                        from = item.path,
+                        message =
+                            t("Отпечаток %d из %d", "Hash %d of %d")
+                                .format(index, items.size),
+                    )
                 try {
                     hashed.add(item to sha256(cr, item.uri))
                 } catch (e: kotlinx.coroutines.CancellationException) {
@@ -486,9 +561,11 @@ object PhoneUpload {
             }
             if (hashed.isEmpty()) continue
             try {
-                known.addAll(api.uploadCheck(
-                    UploadCheckRequest(hashed.map { it.second })
-                ).known)
+                known.addAll(
+                    api.uploadCheck(
+                        UploadCheckRequest(hashed.map { it.second }),
+                    ).known,
+                )
             } catch (e: Exception) {
                 // Could not ask — no big deal: begin itself says "exists".
             }
@@ -498,13 +575,14 @@ object PhoneUpload {
                 if (ownerChanged(context)) throw OwnerChanged()
                 if (known.contains(hash)) {
                     bytesDone += item.size
-                    _status.value = _status.value.copy(
-                        done = _status.value.done + 1,
-                        bytesDone = bytesDone,
-                        current = item.name,
-                        from = item.path,
-                        message = t("Уже на сервере", "Already on the server")
-                    )
+                    _status.value =
+                        _status.value.copy(
+                            done = _status.value.done + 1,
+                            bytesDone = bytesDone,
+                            current = item.name,
+                            from = item.path,
+                            message = t("Уже на сервере", "Already on the server"),
+                        )
                     continue
                 }
                 if (started >= PER_RUN) {
@@ -513,11 +591,14 @@ object PhoneUpload {
                     break
                 }
                 started++
-                _status.value = _status.value.copy(
-                    current = item.name, from = item.path,
-                    currentPart = 0, currentSize = item.size,
-                    message = t("Загружаю", "Uploading")
-                )
+                _status.value =
+                    _status.value.copy(
+                        current = item.name,
+                        from = item.path,
+                        currentPart = 0,
+                        currentSize = item.size,
+                        message = t("Загружаю", "Uploading"),
+                    )
                 try {
                     var sent = 0L
                     var attempt = 0
@@ -532,20 +613,25 @@ object PhoneUpload {
                             // are cheaper than stopping the whole upload over one file.
                             if (!isNetwork(e) || attempt >= 2) throw e
                             attempt++
-                            _status.value = _status.value.copy(
-                                message = t("Нет связи, повтор %d из 2",
-                                            "No connection, retry %d of 2").format(attempt)
-                            )
+                            _status.value =
+                                _status.value.copy(
+                                    message =
+                                        t(
+                                            "Нет связи, повтор %d из 2",
+                                            "No connection, retry %d of 2",
+                                        ).format(attempt),
+                                )
                             delay(3000L * attempt)
                         }
                     }
                     bad.remove(badKey(item))
                     bytesDone += item.size
-                    _status.value = _status.value.copy(
-                        done = _status.value.done + 1,
-                        bytesDone = bytesDone,
-                        used = if (sent > 0) sent else _status.value.used
-                    )
+                    _status.value =
+                        _status.value.copy(
+                            done = _status.value.done + 1,
+                            bytesDone = bytesDone,
+                            used = if (sent > 0) sent else _status.value.used,
+                        )
                 } catch (e: OwnerChanged) {
                     // The user changed — we switch the upload off, the file is not to blame.
                     throw e
@@ -567,48 +653,55 @@ object PhoneUpload {
                     // Only genuine file defects go into "bad": no access, the file is
                     // shorter than declared, the server did not accept the format or
                     // the size. Everything else is retried next time.
-                    val code = when {
-                        e is retrofit2.HttpException -> e.code()
-                        e is UploadFail -> e.code
-                        else -> 0
-                    }
-                    val defect = e is SecurityException ||
-                        e is java.io.FileNotFoundException || e is FileBroken ||
-                        code == 413 || code == 415
+                    val code =
+                        when {
+                            e is retrofit2.HttpException -> e.code()
+                            e is UploadFail -> e.code
+                            else -> 0
+                        }
+                    val defect =
+                        e is SecurityException ||
+                            e is java.io.FileNotFoundException || e is FileBroken ||
+                            code == 413 || code == 415
                     if (defect) bad.add(badKey(item))
-                    errs = (errs + (item.path.trimEnd('/') + "/" + item.name + " — " + key))
-                        .takeLast(30)
+                    errs =
+                        (errs + (item.path.trimEnd('/') + "/" + item.name + " — " + key))
+                            .takeLast(30)
                     _status.value = _status.value.copy(errors = errs)
                 }
             }
             if (hasMore) break
         }
         val s = _status.value
-        val top = why.entries.sortedByDescending { it.value }.take(3)
-            .joinToString("; ") { (r, n) -> "$n × $r" }
-        _status.value = s.copy(
-            running = false,
-            current = "",
-            problem = s.failed > 0,
-            message = when {
-                s.failed > 0 -> t("Ошибка: %d. %s", "Error: %d. %s").format(s.failed, top)
-                hasMore -> t("Продолжу позже", "Will continue later")
-                else -> t("Всё с телефона уже на сервере", "Everything is on the server")
-            }
-        )
+        val top =
+            why.entries.sortedByDescending { it.value }.take(3)
+                .joinToString("; ") { (r, n) -> "$n × $r" }
+        _status.value =
+            s.copy(
+                running = false,
+                current = "",
+                problem = s.failed > 0,
+                message =
+                    when {
+                        s.failed > 0 -> t("Ошибка: %d. %s", "Error: %d. %s").format(s.failed, top)
+                        hasMore -> t("Продолжу позже", "Will continue later")
+                        else -> t("Всё с телефона уже на сервере", "Everything is on the server")
+                    },
+            )
         Settings.setPhoneBad(context, bad)
         // A report for every run — even a successful one: otherwise "the upload is
         // not moving" turns into guesswork. The device is at the person's place, the
         // log is needed right here.
-        val text = buildString {
-            append("phone upload run: days=").append(days)
-            append(" total=").append(s.total)
-            append(" done=").append(s.done)
-            append(" failed=").append(s.failed)
-            append(" known=").append(known.size)
-            append(" more=").append(hasMore).append('\n')
-            for ((r, n) in why) append(n).append(" × ").append(r).append('\n')
-        }
+        val text =
+            buildString {
+                append("phone upload run: days=").append(days)
+                append(" total=").append(s.total)
+                append(" done=").append(s.done)
+                append(" failed=").append(s.failed)
+                append(" known=").append(known.size)
+                append(" more=").append(hasMore).append('\n')
+                for ((r, n) in why) append(n).append(" × ").append(r).append('\n')
+            }
         try {
             ApiFactory.api(context).clientLog(ClientLogRequest(text))
         } catch (e: Exception) {
@@ -625,11 +718,12 @@ object PhoneUpload {
             return "HTTP ${e.code}" + if (e.body.isBlank()) "" else " " + e.body.take(160)
         }
         if (e is retrofit2.HttpException) {
-            val body = try {
-                e.response()?.errorBody()?.string()?.take(160) ?: ""
-            } catch (x: Exception) {
-                ""
-            }
+            val body =
+                try {
+                    e.response()?.errorBody()?.string()?.take(160) ?: ""
+                } catch (x: Exception) {
+                    ""
+                }
             return "HTTP ${e.code()}" + if (body.isBlank()) "" else " " + body
         }
         val m = e.message ?: ""
@@ -642,32 +736,39 @@ object PhoneUpload {
         cr: ContentResolver,
         item: Item,
         hash: String,
-        context: Context
+        context: Context,
     ): Long {
         var last: Exception? = null
         // A file broken mid-way starts from zero instead of being stitched by
         // offsets: any mistake in the offset arithmetic produces "the file got
         // corrupted in transit", and debugging that on a phone is impossible.
         for (attempt in 0 until 2) {
-            val begin = api.uploadBegin(
-                UploadBeginRequest(
-                    name = item.name,
-                    size = item.size,
-                    hash = hash,
-                    taken = if (item.taken > 0) item.taken else null
+            val begin =
+                api.uploadBegin(
+                    UploadBeginRequest(
+                        name = item.name,
+                        size = item.size,
+                        hash = hash,
+                        taken = if (item.taken > 0) item.taken else null,
+                    ),
                 )
-            )
             if (begin.exists) return 0
             val id = begin.id ?: throw IOException("сервер не дал номер загрузки")
             try {
                 return sendParts(api, cr, item, id, context)
             } catch (e: kotlinx.coroutines.CancellationException) {
-                try { api.uploadAbort(UploadDoneRequest(id)) } catch (ignored: Exception) {}
+                try {
+                    api.uploadAbort(UploadDoneRequest(id))
+                } catch (ignored: Exception) {
+                }
                 throw e
             } catch (e: Exception) {
                 // An unfinished session is closed right away: otherwise it hangs in
                 // the database and occupies space with chunks.
-                try { api.uploadAbort(UploadDoneRequest(id)) } catch (ignored: Exception) {}
+                try {
+                    api.uploadAbort(UploadDoneRequest(id))
+                } catch (ignored: Exception) {
+                }
                 // The network disappeared or the server refused on the merits
                 // (rights, quota, format) — restarting from zero is pointless, go up:
                 // there is a pause or a clear reason on screen. We only retry "broken".
@@ -693,14 +794,15 @@ object PhoneUpload {
         cr: ContentResolver,
         item: Item,
         id: String,
-        context: Context
+        context: Context,
     ): Long {
         var position = 0L
         var stalls = 0
         val buf = ByteArray(PART)
         while (position < item.size) {
-            val ins = cr.openInputStream(item.uri)
-                ?: throw java.io.FileNotFoundException("нет доступа к файлу")
+            val ins =
+                cr.openInputStream(item.uri)
+                    ?: throw java.io.FileNotFoundException("нет доступа к файлу")
             var reopen = false
             ins.use { stream ->
                 skipTo(stream, position)
@@ -754,10 +856,11 @@ object PhoneUpload {
                         reopen = true
                         delay(400L)
                     }
-                    _status.value = _status.value.copy(
-                        currentPart = position,
-                        currentSize = item.size
-                    )
+                    _status.value =
+                        _status.value.copy(
+                            currentPart = position,
+                            currentSize = item.size,
+                        )
                 }
             }
         }
@@ -766,7 +869,10 @@ object PhoneUpload {
     }
 
     /** Seek the stream to an offset: the file is reopened after a break. */
-    private fun skipTo(stream: java.io.InputStream, offset: Long) {
+    private fun skipTo(
+        stream: java.io.InputStream,
+        offset: Long,
+    ) {
         if (offset <= 0L) return
         if (stream is java.io.FileInputStream) {
             try {
@@ -789,11 +895,12 @@ object PhoneUpload {
     private class UploadFail(val code: Int, val body: String) :
         IOException("HTTP $code" + if (body.isBlank()) "" else " " + body.take(200))
 
-    private fun bodyOfOnce(e: retrofit2.HttpException): String = try {
-        e.response()?.errorBody()?.string() ?: ""
-    } catch (x: Exception) {
-        ""
-    }
+    private fun bodyOfOnce(e: retrofit2.HttpException): String =
+        try {
+            e.response()?.errorBody()?.string() ?: ""
+        } catch (x: Exception) {
+            ""
+        }
 
     /** How many bytes the server has already taken — from the body of a 400/409. */
     private fun receivedIn(body: String): Long? {
@@ -827,14 +934,19 @@ object PhoneUpload {
                 c is java.net.ConnectException ||
                 c is java.net.NoRouteToHostException ||
                 c is java.net.SocketTimeoutException
-            ) return true
+            ) {
+                return true
+            }
             c = c.cause
             depth++
         }
         return false
     }
 
-    private fun sha256(cr: ContentResolver, uri: Uri): String {
+    private fun sha256(
+        cr: ContentResolver,
+        uri: Uri,
+    ): String {
         val md = MessageDigest.getInstance("SHA-256")
         val ins = cr.openInputStream(uri) ?: throw IOException("нет доступа к файлу")
         ins.use {
@@ -856,24 +968,37 @@ object PhoneUpload {
      * no names — that is enough for the "found N photos and M videos" dialog and
      * it is fast.
      */
-    fun countMedia(context: Context, days: Int): Pair<Int, Int> {
+    fun countMedia(
+        context: Context,
+        days: Int,
+    ): Pair<Int, Int> {
         val since = (System.currentTimeMillis() - days * 86400_000L) / 1000
-        val sel = MediaStore.MediaColumns.DATE_ADDED + " >= ? AND " +
-            MediaStore.MediaColumns.SIZE + " > 0"
-        fun count(base: Uri): Int = try {
-            context.contentResolver.query(
-                base, arrayOf(MediaStore.MediaColumns._ID), sel,
-                arrayOf(since.toString()), null
-            )?.use { it.count } ?: 0
-        } catch (e: Exception) {
-            0
-        }
+        val sel =
+            MediaStore.MediaColumns.DATE_ADDED + " >= ? AND " +
+                MediaStore.MediaColumns.SIZE + " > 0"
+
+        fun count(base: Uri): Int =
+            try {
+                context.contentResolver.query(
+                    base,
+                    arrayOf(MediaStore.MediaColumns._ID),
+                    sel,
+                    arrayOf(since.toString()),
+                    null,
+                )?.use { it.count } ?: 0
+            } catch (e: Exception) {
+                0
+            }
         return count(MediaStore.Images.Media.EXTERNAL_CONTENT_URI) to
             count(MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
     }
 
     /** Only the folders the person picked: no initiative of our own. */
-    private fun scan(context: Context, days: Int, dirs: Set<String>): List<Item> {
+    private fun scan(
+        context: Context,
+        days: Int,
+        dirs: Set<String>,
+    ): List<Item> {
         val since = (System.currentTimeMillis() - days * 86400_000L) / 1000
         val out = ArrayList<Item>()
         collect(context, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, since, dirs, out)
@@ -886,26 +1011,34 @@ object PhoneUpload {
         base: Uri,
         since: Long,
         dirs: Set<String>,
-        out: MutableList<Item>
+        out: MutableList<Item>,
     ) {
-        val relCol = if (Build.VERSION.SDK_INT >= 29) {
-            MediaStore.MediaColumns.RELATIVE_PATH
-        } else {
-            MediaStore.MediaColumns.DATA
-        }
-        val cols = arrayOf(
-            MediaStore.MediaColumns._ID,
-            MediaStore.MediaColumns.DISPLAY_NAME,
-            MediaStore.MediaColumns.SIZE,
-            MediaStore.MediaColumns.DATE_ADDED,
-            MediaStore.MediaColumns.DATE_TAKEN,
-            relCol
-        )
-        val sel = MediaStore.MediaColumns.DATE_ADDED + " >= ? AND " +
-            MediaStore.MediaColumns.SIZE + " > 0"
+        val relCol =
+            if (Build.VERSION.SDK_INT >= 29) {
+                MediaStore.MediaColumns.RELATIVE_PATH
+            } else {
+                MediaStore.MediaColumns.DATA
+            }
+        val cols =
+            arrayOf(
+                MediaStore.MediaColumns._ID,
+                MediaStore.MediaColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.SIZE,
+                MediaStore.MediaColumns.DATE_ADDED,
+                MediaStore.MediaColumns.DATE_TAKEN,
+                relCol,
+            )
+        val sel =
+            MediaStore.MediaColumns.DATE_ADDED + " >= ? AND " +
+                MediaStore.MediaColumns.SIZE + " > 0"
         try {
-            context.contentResolver.query(base, cols, sel, arrayOf(since.toString()),
-                MediaStore.MediaColumns.DATE_ADDED + " ASC")?.use { c ->
+            context.contentResolver.query(
+                base,
+                cols,
+                sel,
+                arrayOf(since.toString()),
+                MediaStore.MediaColumns.DATE_ADDED + " ASC",
+            )?.use { c ->
                 val iId = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
                 val iName = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
                 val iSize = c.getColumnIndexOrThrow(MediaStore.MediaColumns.SIZE)
@@ -922,10 +1055,11 @@ object PhoneUpload {
                     val dir = rel.trimEnd('/')
                     if (!dirs.any { dir == it || dir.startsWith("$it/") }) continue
                     val taken = c.getLong(iTak)
-                    val sec = when {
-                        taken > 0 -> taken / 1000.0
-                        else -> c.getLong(iAdd).toDouble()
-                    }
+                    val sec =
+                        when {
+                            taken > 0 -> taken / 1000.0
+                            else -> c.getLong(iAdd).toDouble()
+                        }
                     // The server decides "photo or video" by the extension, so a file
                     // without one is useless to us: it would land in the wrong folder.
                     if (!name.contains(".")) continue
@@ -938,8 +1072,9 @@ object PhoneUpload {
     }
 
     private fun wifiOk(context: Context): Boolean {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: return true
+        val cm =
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return true
         val net = cm.activeNetwork ?: return false
         val caps = cm.getNetworkCapabilities(net) ?: return false
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||

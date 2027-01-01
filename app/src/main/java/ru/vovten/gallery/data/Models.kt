@@ -10,7 +10,6 @@ import ru.vovten.gallery.logic.isVideoKind
 import ru.vovten.gallery.logic.pixelsText
 import ru.vovten.gallery.logic.sizeText
 import ru.vovten.gallery.ui.Lang
-import ru.vovten.gallery.ui.t
 
 /**
  * The gallery API contract (verified live on 2026-12-20).
@@ -59,7 +58,7 @@ data class Photo(
      * account.
      */
     @SerializedName("can_hide") val canHide: Boolean = false,
-    @SerializedName("can_delete") val canDelete: Boolean = false
+    @SerializedName("can_delete") val canDelete: Boolean = false,
 ) {
     val displayTitle: String get() = title ?: name ?: "Без названия"
 
@@ -108,7 +107,7 @@ data class Photo(
 
 /** How many files each funnel item gives under the current filters. */
 data class KindCounts(
-    @SerializedName("counts") val counts: Map<String, Int> = emptyMap()
+    @SerializedName("counts") val counts: Map<String, Int> = emptyMap(),
 )
 
 /**
@@ -120,14 +119,14 @@ data class MemoryYear(
     /** How many years ago: 1 → "год назад", 2–4 → "года", 5+ → "лет". */
     @SerializedName("ago") val ago: Int = 0,
     @SerializedName("count") val count: Int = 0,
-    @SerializedName("photos") val photos: List<Photo> = emptyList()
+    @SerializedName("photos") val photos: List<Photo> = emptyList(),
 )
 
 data class MemoriesResponse(
     /** MM-DD — the same day the search used. */
     @SerializedName("day") val day: String = "",
     @SerializedName("years") val years: List<MemoryYear> = emptyList(),
-    @SerializedName("total") val total: Int = 0
+    @SerializedName("total") val total: Int = 0,
 )
 
 /**
@@ -143,29 +142,31 @@ data class EventChip(
     @SerializedName("photos") val photos: Int = 0,
     @SerializedName("videos") val videos: Int = 0,
     @SerializedName("count") val count: Int = 0,
-    @SerializedName("cover") val cover: String? = null
+    @SerializedName("cover") val cover: String? = null,
 )
 
 data class EventChipsResponse(
     @SerializedName("events") val events: List<EventChip> = emptyList(),
-    @SerializedName("total") val total: Int = 0
+    @SerializedName("total") val total: Int = 0,
 )
 
 /** The request body of "make an album from an event" and "do not offer it again". */
-data class EventKeyRequest(@SerializedName("key") val key: String)
+data class EventKeyRequest(
+    @SerializedName("key") val key: String,
+)
 
 data class EventAcceptResponse(
     @SerializedName("ok") val ok: Boolean = false,
     @SerializedName("album_id") val albumId: Long = 0,
     @SerializedName("title") val title: String = "",
     @SerializedName("added") val added: Int = 0,
-    @SerializedName("error") val error: String? = null
+    @SerializedName("error") val error: String? = null,
 )
 
 /** The source frame of the "similar" collection: needed for the caption, even when it came by link. */
 data class PhotoSource(
     @SerializedName("id") val id: Long = 0,
-    @SerializedName("name") val name: String = ""
+    @SerializedName("name") val name: String = "",
 )
 
 /** "Ask the archive": how the server parsed a free-form phrase. */
@@ -174,7 +175,7 @@ data class AskInfo(
     @SerializedName("years") val years: List<Int> = emptyList(),
     @SerializedName("months") val months: List<Int> = emptyList(),
     @SerializedName("place") val place: String = "",
-    @SerializedName("rest") val rest: String = ""
+    @SerializedName("rest") val rest: String = "",
 )
 
 data class PhotoPage(
@@ -219,7 +220,7 @@ data class PhotoPage(
     @SerializedName("birth_missed") val birthMissed: Boolean = false,
     @SerializedName("clusters") val clusters: List<Long> = emptyList(),
     /** The year, season and city pulled out of the phrase (1.50.0). */
-    @SerializedName("ask") val ask: AskInfo? = null
+    @SerializedName("ask") val ask: AskInfo? = null,
 ) {
     val list: List<Photo> get() = if (items.isNotEmpty()) items else photos
 }
@@ -230,7 +231,7 @@ data class Folder(
     @SerializedName("count") val count: Int = 0,
     // the path from the root without the technical prefix: only on search
     // results, so the list shows where a folder comes from ("test/phone/2024")
-    @SerializedName("rel") val rel: String? = null
+    @SerializedName("rel") val rel: String? = null,
 )
 
 /** An album is a folder. id is the folder path. */
@@ -242,7 +243,7 @@ data class Album(
     @SerializedName("count_photos") val countPhotos: Int = 0,
     @SerializedName("path") val path: String? = null,
     @SerializedName("cover") val cover: String? = null,
-    @SerializedName("cover_id") val coverId: Long? = null
+    @SerializedName("cover_id") val coverId: Long? = null,
 ) {
     val displayName: String get() = title ?: name ?: id.substringAfterLast('/')
     val photoCount: Int get() = if (countPhotos > 0) countPhotos else count
@@ -250,7 +251,7 @@ data class Album(
 
 data class AlbumResponse(
     @SerializedName("albums") val albums: List<Album> = emptyList(),
-    @SerializedName("items") val items: List<Album> = emptyList()
+    @SerializedName("items") val items: List<Album> = emptyList(),
 ) {
     val list: List<Album> get() = if (albums.isNotEmpty()) albums else items
 }
@@ -280,7 +281,7 @@ data class VAlbum(
     /** Someone else's album: it can be hidden locally and restored from the settings. */
     @SerializedName("can_hide") val canHide: Boolean = false,
     /** This person's own album (there is nothing to hide). */
-    @SerializedName("mine") val mine: Boolean = false
+    @SerializedName("mine") val mine: Boolean = false,
 ) {
     val displayName: String get() = title?.takeIf { it.isNotBlank() } ?: "Без названия"
 }
@@ -289,7 +290,7 @@ data class VAlbumList(
     @SerializedName("albums") val albums: List<VAlbum> = emptyList(),
     @SerializedName("items") val items: List<VAlbum> = emptyList(),
     /** Other people's albums this person hid: visible in settings → "View". */
-    @SerializedName("hidden") val hidden: List<VAlbum> = emptyList()
+    @SerializedName("hidden") val hidden: List<VAlbum> = emptyList(),
 ) {
     val list: List<VAlbum> get() = if (albums.isNotEmpty()) albums else items
 }
@@ -297,19 +298,19 @@ data class VAlbumList(
 /** Create an album: shared=true (common) is accepted from the admin only. */
 data class AlbumCreateRequest(
     @SerializedName("title") val title: String,
-    @SerializedName("shared") val shared: Boolean = false
+    @SerializedName("shared") val shared: Boolean = false,
 )
 
 data class AlbumCreateResponse(
     @SerializedName("ok") val ok: Boolean = false,
     @SerializedName("album") val album: VAlbum? = null,
-    @SerializedName("error") val error: String? = null
+    @SerializedName("error") val error: String? = null,
 )
 
 /** Add or remove files: {"id": album, "ids": [...]}. */
 data class AlbumIdsRequest(
     @SerializedName("id") val id: Long,
-    @SerializedName("ids") val ids: List<Long>
+    @SerializedName("ids") val ids: List<Long>,
 )
 
 data class AlbumAddResponse(
@@ -319,50 +320,52 @@ data class AlbumAddResponse(
     @SerializedName("removed") val removed: Int = 0,
     @SerializedName("error") val error: String? = null,
     // create/rename return the album itself — so the name updates at once
-    @SerializedName("album") val album: VAlbum? = null
+    @SerializedName("album") val album: VAlbum? = null,
 )
 
 /** Delete a whole album (the files stay in place). */
-data class AlbumIdRequest(@SerializedName("id") val id: Long)
+data class AlbumIdRequest(
+    @SerializedName("id") val id: Long,
+)
 
 /** Open your album to everyone or close it again. */
 data class AlbumShareRequest(
     @SerializedName("id") val id: Long,
-    @SerializedName("on") val on: Boolean
+    @SerializedName("on") val on: Boolean,
 )
 
 /** Renaming an album: the server checks name uniqueness itself. */
 data class AlbumRenameRequest(
     @SerializedName("id") val id: Long,
-    @SerializedName("title") val title: String
+    @SerializedName("title") val title: String,
 )
 
 /** Grant or revoke a user's access to an album (admin only). */
 data class AlbumAccessRequest(
     @SerializedName("id") val id: Long,
     @SerializedName("user_id") val userId: Long,
-    @SerializedName("on") val on: Boolean
+    @SerializedName("on") val on: Boolean,
 )
 
 data class FolderResponse(
     @SerializedName("parent") val parent: String? = null,
-    @SerializedName("folders") val folders: List<Folder> = emptyList()
+    @SerializedName("folders") val folders: List<Folder> = emptyList(),
 )
 
 data class MonthEntry(
     @SerializedName("month") val month: Int = 0,
-    @SerializedName("count") val count: Int = 0
+    @SerializedName("count") val count: Int = 0,
 )
 
 data class YearEntry(
     @SerializedName("year") val year: Int = 0,
     @SerializedName("count") val count: Int = 0,
-    @SerializedName("months") val months: List<MonthEntry> = emptyList()
+    @SerializedName("months") val months: List<MonthEntry> = emptyList(),
 )
 
 data class Timeline(
     @SerializedName("years") val years: List<YearEntry> = emptyList(),
-    @SerializedName("total") val total: Int = 0
+    @SerializedName("total") val total: Int = 0,
 )
 
 data class UserInfo(
@@ -380,13 +383,13 @@ data class UserInfo(
      * Upload from the phone is enabled: the person has their own folder on disk,
      * so folders are shown even in "albums only" mode.
      */
-    @SerializedName("phone_upload") val phoneUpload: Boolean = false
+    @SerializedName("phone_upload") val phoneUpload: Boolean = false,
 )
 
 /** Changing one's own password: the old (temporary) one and the new one. */
 data class PasswordRequest(
     @SerializedName("old") val old: String,
-    @SerializedName("new") val new: String
+    @SerializedName("new") val new: String,
 )
 
 /** The answer to a password change: the server drops sessions, so it returns a new token. */
@@ -394,7 +397,7 @@ data class PasswordReply(
     @SerializedName("ok") val ok: Boolean = false,
     @SerializedName("token") val token: String? = null,
     @SerializedName("expires_in") val expiresIn: Long = 0,
-    @SerializedName("error") val error: String? = null
+    @SerializedName("error") val error: String? = null,
 )
 
 data class LoginResponse(
@@ -409,13 +412,13 @@ data class LoginResponse(
     @SerializedName("can_delete") val canDelete: Boolean = false,
     // Which funnel items ordinary users are allowed ("all", "photo", "video",
     // "fav"). null — the server is old and knows nothing about the setting.
-    @SerializedName("funnel_kinds") val funnelKinds: List<String>? = null
+    @SerializedName("funnel_kinds") val funnelKinds: List<String>? = null,
 )
 
 data class LoginRequest(
     @SerializedName("username") val username: String,
     @SerializedName("password") val password: String,
-    @SerializedName("remember") val remember: Boolean = true
+    @SerializedName("remember") val remember: Boolean = true,
 )
 
 /** Full scan progress: clients poll it instead of a "Saving…" pill. */
@@ -423,26 +426,26 @@ data class ScanProgress(
     @SerializedName("running") val running: Boolean = false,
     @SerializedName("pct") val pct: Int = 0,
     @SerializedName("seen") val seen: Int = 0,
-    @SerializedName("expect") val expect: Int = 0
+    @SerializedName("expect") val expect: Int = 0,
 )
 
 data class Stats(
     @SerializedName("photos") val photos: Int = 0,
     @SerializedName("bytes") val bytes: Long = 0,
-    @SerializedName("human_bytes") val humanBytes: String? = null
+    @SerializedName("human_bytes") val humanBytes: String? = null,
 )
 
 data class ErrorResponse(
-    @SerializedName("error") val error: String? = null
+    @SerializedName("error") val error: String? = null,
 )
 
 data class ShareRequest(
-    @SerializedName("p") val path: String
+    @SerializedName("p") val path: String,
 )
 
 /** Deleting a photo (admin only). The server expects {"id": N}. */
 data class DeleteRequest(
-    @SerializedName("id") val id: Long
+    @SerializedName("id") val id: Long,
 )
 
 /**
@@ -460,7 +463,7 @@ data class PhotoNote(
     @SerializedName("user_id") val userId: Long = 0,
     @SerializedName("author") val author: String = "",
     @SerializedName("mine") val mine: Boolean = false,
-    @SerializedName("can_delete") val canDelete: Boolean = false
+    @SerializedName("can_delete") val canDelete: Boolean = false,
 )
 
 /** The notes answer: the full list for this photo. */
@@ -468,7 +471,7 @@ data class NotesResponse(
     @SerializedName("id") val id: Long = 0,
     @SerializedName("notes") val notes: List<PhotoNote> = emptyList(),
     @SerializedName("max") val max: Int = 2000,
-    @SerializedName("error") val error: String? = null
+    @SerializedName("error") val error: String? = null,
 )
 
 /** A new note, or an edit or deletion of an existing one. */
@@ -476,19 +479,19 @@ data class NoteRequest(
     @SerializedName("id") val id: Long,
     @SerializedName("text") val text: String? = null,
     @SerializedName("note") val note: Long? = null,
-    @SerializedName("delete") val delete: Boolean? = null
+    @SerializedName("delete") val delete: Boolean? = null,
 )
 
 /** Favourites: {"id": N, "on": true|false}. */
 data class FavoriteRequest(
     @SerializedName("id") val id: Long,
-    @SerializedName("on") val on: Boolean
+    @SerializedName("on") val on: Boolean,
 )
 
 /** Hiding a file from everyone (admin only): {"id": N, "on": true|false}. */
 data class HideRequest(
     @SerializedName("id") val id: Long,
-    @SerializedName("on") val on: Boolean
+    @SerializedName("on") val on: Boolean,
 )
 
 /** Editing the shot date: date is "YYYY-MM-DDTHH:MM" in the client's hours; reset — back to the file's own. */
@@ -496,7 +499,7 @@ data class DateRequest(
     @SerializedName("id") val id: Long,
     @SerializedName("date") val date: String? = null,
     @SerializedName("tz") val tz: Int? = null,
-    @SerializedName("reset") val reset: Boolean? = null
+    @SerializedName("reset") val reset: Boolean? = null,
 )
 
 data class DateResponse(
@@ -505,20 +508,20 @@ data class DateResponse(
     @SerializedName("ts") val ts: Double? = null,
     @SerializedName("date") val date: String? = null,
     @SerializedName("fixed") val fixed: Boolean = false,
-    @SerializedName("error") val error: String? = null
+    @SerializedName("error") val error: String? = null,
 )
 
 /** The result of a date edit: the new values or an error text. */
 data class DateEdit(
     val ts: Double? = null,
     val date: String? = null,
-    val error: String? = null
+    val error: String? = null,
 )
 
 /** In bulk: {"ids": [...], "on": true|false} — the selection in the grid. */
 data class ManyRequest(
     @SerializedName("ids") val ids: List<Long>,
-    @SerializedName("on") val on: Boolean? = null
+    @SerializedName("on") val on: Boolean? = null,
 )
 
 /** The answer of a bulk operation: what the server really did. */
@@ -528,13 +531,13 @@ data class ManyResponse(
     @SerializedName("deleted") val deleted: Int = 0,
     @SerializedName("hidden") val hidden: Boolean = false,
     @SerializedName("ok") val ok: Boolean = false,
-    @SerializedName("error") val error: String? = null
+    @SerializedName("error") val error: String? = null,
 )
 
 data class HideResponse(
     @SerializedName("id") val id: Long = 0,
     @SerializedName("hidden") val hidden: Boolean = false,
-    @SerializedName("error") val error: String? = null
+    @SerializedName("error") val error: String? = null,
 )
 
 /** The heart's answer: the new state and how many favourites there are in total. */
@@ -542,7 +545,7 @@ data class FavoriteResponse(
     @SerializedName("id") val id: Long = 0,
     @SerializedName("fav") val fav: Boolean = false,
     @SerializedName("count") val count: Int = 0,
-    @SerializedName("error") val error: String? = null
+    @SerializedName("error") val error: String? = null,
 )
 
 /**
@@ -556,14 +559,14 @@ data class DeleteResponse(
     @SerializedName("name") val name: String? = null,
     @SerializedName("trashed") val trashed: String? = null,
     @SerializedName("missing") val missing: Boolean = false,
-    @SerializedName("error") val error: String? = null
+    @SerializedName("error") val error: String? = null,
 )
 
 data class ShareResponse(
     @SerializedName("token") val token: String? = null,
     @SerializedName("name") val name: String? = null,
     @SerializedName("expires") val expires: Double = 0.0,
-    @SerializedName("url") val url: String? = null
+    @SerializedName("url") val url: String? = null,
 ) {
     /** How many days the link still lives. */
     val daysLeft: Int
@@ -608,7 +611,7 @@ data class AdminUser(
     /** The owner's mini photo: a face cover from "People" with the same name. */
     @SerializedName("avatar") val avatar: String? = null,
     /** The user's session is active right now — a green dot in the list. */
-    @SerializedName("online") val online: Boolean = false
+    @SerializedName("online") val online: Boolean = false,
 ) {
     /** The creation date as a string — like the web, only without the browser locale. */
     val createdText: String get() = createdText(createdAt)
@@ -620,24 +623,24 @@ data class AdminUsersResponse(
     @SerializedName("all_roots") val allRoots: List<String> = emptyList(),
     /** The password generated on creation: comes once, in this answer. */
     @SerializedName("created_password") val createdPassword: String? = null,
-    @SerializedName("created_username") val createdUsername: String? = null
+    @SerializedName("created_username") val createdUsername: String? = null,
 )
 
 /** The /api/admin/tree answer: subfolders of the given folder (or of the roots when empty). */
 data class AdminTreeResponse(
     @SerializedName("parent") val parent: String = "",
-    @SerializedName("folders") val folders: List<String> = emptyList()
+    @SerializedName("folders") val folders: List<String> = emptyList(),
+)
+
+/** The /api/video/fix answer: what the server is doing with this video. */
+data class VideoFixState(
+    val state: String? = null,
 )
 
 /**
  * Global gallery settings (/api/admin/settings): search delay and document hiding.
  * They affect every user, so only the admin can change them.
  */
-/** The /api/video/fix answer: what the server is doing with this video. */
-data class VideoFixState(
-    val state: String? = null
-)
-
 data class AdminSettings(
     @SerializedName("search_delay_ms") val searchDelayMs: Int = 0,
     @SerializedName("min") val min: Int = 0,
@@ -647,7 +650,7 @@ data class AdminSettings(
     @SerializedName("hide_junk") val hideJunk: Boolean = true,
     @SerializedName("docs_threshold") val docsThreshold: Double = 0.0,
     @SerializedName("trash_threshold") val trashThreshold: Double = 0.0,
-    @SerializedName("docs_flagged") val docsFlagged: DocsFlagged? = null
+    @SerializedName("docs_flagged") val docsFlagged: DocsFlagged? = null,
 )
 
 /**
@@ -665,7 +668,7 @@ data class AdminScanConfig(
      * schedule and retention period. An empty block means an old server — do not
      * show it.
      */
-    val trash: AdminTrashConfig? = null
+    val trash: AdminTrashConfig? = null,
 )
 
 /** The trash cleanup schedule: mode/every/at plus the retention in days. */
@@ -679,7 +682,7 @@ data class AdminTrashConfig(
     @SerializedName("days_max") val daysMax: Int = 3650,
     @SerializedName("last_files") val lastFiles: Int = 0,
     @SerializedName("last_bytes") val lastBytes: Long = 0,
-    val last: Double = 0.0
+    val last: Double = 0.0,
 )
 
 /** How many photos are already recognised as documents — a hint next to the tick. */
@@ -687,7 +690,7 @@ data class DocsFlagged(
     @SerializedName("hidden") val hidden: Int = 0,
     // Documents only: junk lives in its own tab, its number in the documents
     // row was superfluous and confusing.
-    @SerializedName("docs") val docs: Int = 0
+    @SerializedName("docs") val docs: Int = 0,
 )
 
 /** A PATCH-like request: null fields are not sent, the server changes only what it got. */
@@ -697,7 +700,7 @@ data class AdminSettingsRequest(
     @SerializedName("hide_junk") val hideJunk: Boolean? = null,
     @SerializedName("doc_threshold") val docThreshold: Double? = null,
     @SerializedName("docs_threshold") val docsThreshold: Double? = null,
-    @SerializedName("funnel_kinds") val funnelKinds: List<String>? = null
+    @SerializedName("funnel_kinds") val funnelKinds: List<String>? = null,
 )
 
 /**
@@ -711,14 +714,14 @@ data class TrashPhoto(
     val path: String = "",
     val label: Int? = null,
     val score: Double? = null,
-    val hidden: Boolean = false
+    val hidden: Boolean = false,
 )
 
 /** The junk grid counters: how many are marked, how many will be hidden automatically. */
 data class TrashCounts(
     val trash: Int = 0,
     val keep: Int = 0,
-    val auto: Int = 0
+    val auto: Int = 0,
 )
 
 data class TrashResponse(
@@ -728,7 +731,7 @@ data class TrashResponse(
     @SerializedName("hide_on") val hideOn: Boolean = true,
     // The "hide documents" tick — separate from junk.
     @SerializedName("docs_on") val docsOn: Boolean = false,
-    val threshold: Double? = null
+    val threshold: Double? = null,
 )
 
 /** One photo inside a duplicate group: thumbnail, size, date. */
@@ -742,7 +745,7 @@ data class DupItem(
     // the photo was already hidden before: the file is in place, it is gone from the gallery
     val hidden: Boolean = false,
     val ts: Double? = null,
-    val thumb: String = ""
+    val thumb: String = "",
 )
 
 /**
@@ -752,7 +755,7 @@ data class DupItem(
 data class DupGroup(
     val n: Int = 0,
     @SerializedName("extra_bytes") val extraBytes: Long = 0,
-    val items: List<DupItem> = emptyList()
+    val items: List<DupItem> = emptyList(),
 )
 
 /** The /api/duplicates answer: a page of groups plus the totals for the whole archive. */
@@ -768,7 +771,7 @@ data class DupResponse(
     val offset: Int = 0,
     // auto=1: the set of "extras" across ALL groups (ids/sizes are parallel lists)
     val auto: DupAuto? = null,
-    val error: String? = null
+    val error: String? = null,
 )
 
 /** The cleanup set for the whole cache: the groups on screen are paged by 40. */
@@ -776,13 +779,13 @@ data class DupAuto(
     val ids: List<Long> = emptyList(),
     val sizes: List<Long> = emptyList(),
     val count: Int = 0,
-    val bytes: Long = 0
+    val bytes: Long = 0,
 )
 
 /** Set or clear a mark: label = 1 junk, 0 keep, null — clear. */
 data class TrashLabelRequest(
     val id: Long,
-    val label: Int? = null
+    val label: Int? = null,
 )
 
 data class TrashLabelResponse(
@@ -790,7 +793,7 @@ data class TrashLabelResponse(
     val label: Int? = null,
     val score: Double? = null,
     val hidden: Boolean = false,
-    val counts: TrashCounts? = null
+    val counts: TrashCounts? = null,
 )
 
 /** The filter training result: how many were scored, how many will hide, the hit rate on the marks. */
@@ -800,12 +803,12 @@ data class TrashTrainStats(
     @SerializedName("would_hit") val wouldHit: Int = 0,
     val pos: Int = 0,
     val ms: Long? = null,
-    val threshold: Double? = null
+    val threshold: Double? = null,
 )
 
 data class TrashTrainResponse(
     val ok: Boolean = false,
-    val stats: TrashTrainStats? = null
+    val stats: TrashTrainStats? = null,
 )
 
 /** A face cluster: the cover comes by id, size is how many photos are in the cluster. */
@@ -816,13 +819,13 @@ data class FaceCluster(
     val name: String? = null,
     /** The person's birth date: "1985-05-14" or "--05-14" (the year is unknown). */
     val birth: String? = null,
-    val aliases: List<String> = emptyList()
+    val aliases: List<String> = emptyList(),
 )
 
 data class FacesResponse(
     val total: Int = 0,
     val unnamed: Int = 0,
-    val clusters: List<FaceCluster> = emptyList()
+    val clusters: List<FaceCluster> = emptyList(),
 )
 
 data class FaceNameRequest(val id: Long, val name: String)
@@ -832,7 +835,7 @@ data class FaceBirthRequest(val id: Long, val birth: String)
 
 data class FaceNameResponse(
     val name: String? = null,
-    val aliases: List<String> = emptyList()
+    val aliases: List<String> = emptyList(),
 )
 
 /** Merging clusters: ids — what we merge, target — who survives (may be omitted). */
@@ -842,7 +845,7 @@ data class FaceMergeResponse(
     val id: Long = 0,
     val size: Int = 0,
     val name: String? = null,
-    val merged: Int = 0
+    val merged: Int = 0,
 )
 
 /**
@@ -874,7 +877,7 @@ data class AdminUserRequest(
     /** The right to hide photos; null — leave it alone. */
     @SerializedName("can_hide") val canHide: Boolean? = null,
     /** The right to delete photos; null — leave it alone. */
-    @SerializedName("can_delete") val canDelete: Boolean? = null
+    @SerializedName("can_delete") val canDelete: Boolean? = null,
 )
 
 /**
@@ -888,17 +891,17 @@ data class KinRole(
     /** Comes from the server only — for the caption in the list. */
     @SerializedName("name") val name: String? = null,
     /** The person's birth date: "1985-05-14" or "--05-14" when the year is unknown. */
-    @SerializedName("birth") val birth: String? = null
+    @SerializedName("birth") val birth: String? = null,
 )
 
 /** The answer to saving a birth date: an empty string means the date was erased. */
 data class BirthReply(
     @SerializedName("ok") val ok: Boolean = false,
     @SerializedName("id") val id: Long = 0,
-    @SerializedName("birth") val birth: String = ""
+    @SerializedName("birth") val birth: String = "",
 )
 
-/* ---------- uploading from the phone (server 1.9.0) ---------- */
+// ---------- uploading from the phone (server 1.9.0) ----------
 
 /** What the server thinks about uploading for the current person. */
 data class UploadState(
@@ -906,27 +909,27 @@ data class UploadState(
     @SerializedName("used") val used: Long = 0,
     @SerializedName("quota") val quota: Long = 0,
     @SerializedName("files") val files: Int = 0,
-    @SerializedName("folder") val folder: String = ""
+    @SerializedName("folder") val folder: String = "",
 )
 
 data class UploadCheckRequest(
-    @SerializedName("hashes") val hashes: List<String>
+    @SerializedName("hashes") val hashes: List<String>,
 )
 
-/** known — hashes that are already on the server: we do not upload them. */
 /** An error text from the phone: we have no device of our own, crashes arrive this way. */
 data class ClientLogRequest(
-    @SerializedName("text") val text: String = ""
+    @SerializedName("text") val text: String = "",
 )
 
 data class SimpleReply(
     @SerializedName("ok") val ok: Boolean = false,
-    @SerializedName("error") val error: String? = null
+    @SerializedName("error") val error: String? = null,
 )
 
+/** The answer to the hash check: known — already on the server, we do not upload them. */
 data class UploadCheckReply(
     @SerializedName("known") val known: List<String> = emptyList(),
-    @SerializedName("enabled") val enabled: Boolean = true
+    @SerializedName("enabled") val enabled: Boolean = true,
 )
 
 data class UploadBeginRequest(
@@ -934,7 +937,7 @@ data class UploadBeginRequest(
     @SerializedName("size") val size: Long,
     @SerializedName("hash") val hash: String,
     /** Epoch seconds: the shot date, so the server sorts it into years and months. */
-    @SerializedName("taken") val taken: Double? = null
+    @SerializedName("taken") val taken: Double? = null,
 )
 
 /** id — start from zero; exists=true — the file is already there, nothing to upload. */
@@ -945,15 +948,15 @@ data class UploadBeginReply(
     @SerializedName("size") val size: Long = 0,
     @SerializedName("exists") val exists: Boolean = false,
     @SerializedName("hash") val hash: String? = null,
-    @SerializedName("photo_id") val photoId: Long = 0
+    @SerializedName("photo_id") val photoId: Long = 0,
 )
 
 data class UploadPartReply(
-    @SerializedName("received") val received: Long = 0
+    @SerializedName("received") val received: Long = 0,
 )
 
 data class UploadDoneRequest(
-    @SerializedName("id") val id: String
+    @SerializedName("id") val id: String,
 )
 
 data class UploadDoneReply(
@@ -962,7 +965,7 @@ data class UploadDoneReply(
     @SerializedName("hash") val hash: String? = null,
     @SerializedName("path") val path: String? = null,
     @SerializedName("photo_id") val photoId: Long = 0,
-    @SerializedName("used") val used: Long = 0
+    @SerializedName("used") val used: Long = 0,
 )
 
 /* ------------------------------- guest album link ----------------------------
@@ -980,13 +983,13 @@ data class AlbumLink(
     /** Whether the link has a password (the server never sends the password itself). */
     @SerializedName("password") val password: Boolean = false,
     @SerializedName("views") val views: Int = 0,
-    @SerializedName("uploads") val uploads: Int = 0
+    @SerializedName("uploads") val uploads: Int = 0,
 )
 
 data class AlbumLinkList(
     @SerializedName("ok") val ok: Boolean = false,
     @SerializedName("items") val items: List<AlbumLink> = emptyList(),
-    @SerializedName("links") val links: List<AlbumLink> = emptyList()
+    @SerializedName("links") val links: List<AlbumLink> = emptyList(),
 ) {
     val list: List<AlbumLink> get() = if (items.isNotEmpty()) items else links
 }
@@ -996,7 +999,7 @@ data class AlbumLinkRequest(
     @SerializedName("album_id") val albumId: Long,
     @SerializedName("days") val days: Int = 7,
     @SerializedName("password") val password: String? = null,
-    @SerializedName("upload") val upload: Boolean = true
+    @SerializedName("upload") val upload: Boolean = true,
 )
 
 data class AlbumLinkCreateResponse(
@@ -1004,10 +1007,12 @@ data class AlbumLinkCreateResponse(
     @SerializedName("token") val token: String? = null,
     @SerializedName("url") val url: String? = null,
     @SerializedName("expires") val expires: Double? = null,
-    @SerializedName("error") val error: String? = null
+    @SerializedName("error") val error: String? = null,
 )
 
-data class TokenRequest(@SerializedName("token") val token: String)
+data class TokenRequest(
+    @SerializedName("token") val token: String,
+)
 
 /**
  * The `/api/ids` answer: the id of the whole selection and the truncation flag.
@@ -1019,5 +1024,5 @@ data class TokenRequest(@SerializedName("token") val token: String)
 data class IdsReply(
     val ids: List<Long> = emptyList(),
     val total: Int = 0,
-    val truncated: Boolean = false
+    val truncated: Boolean = false,
 )

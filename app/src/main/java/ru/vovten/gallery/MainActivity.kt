@@ -20,7 +20,6 @@ import ru.vovten.gallery.ui.Lang
 import ru.vovten.gallery.ui.WebColors
 
 class MainActivity : ComponentActivity() {
-
     /**
      * The model is kept in a field: returning to the app must re-read the rights.
      * An admin edits the account on the fly (enabled uploads — the folder must

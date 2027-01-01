@@ -27,38 +27,40 @@ class Palette(
     val AccentText: Color,
     val AccentMuted: Color,
     val Ok: Color,
-    val Bad: Color
+    val Bad: Color,
 )
 
-private val DARK = Palette(
-    Bg = Color(0xFF0C0E12),
-    Panel = Color(0xFF15181F),
-    Panel2 = Color(0xFF1C202A),
-    Line = Color(0xFF262B36),
-    Text = Color(0xFFE8EBF1),
-    Muted = Color(0xFF8D95A5),
-    Accent = Color(0xFF5B8DFF),
-    AccentSoft = Color(0x2E5B8DFF),
-    AccentText = Color(0xFFBCD0FF),
-    AccentMuted = Color(0xFF9DB6EE),
-    Ok = Color(0xFF6BCB8B),
-    Bad = Color(0xFFE06C6C)
-)
+private val DARK =
+    Palette(
+        Bg = Color(0xFF0C0E12),
+        Panel = Color(0xFF15181F),
+        Panel2 = Color(0xFF1C202A),
+        Line = Color(0xFF262B36),
+        Text = Color(0xFFE8EBF1),
+        Muted = Color(0xFF8D95A5),
+        Accent = Color(0xFF5B8DFF),
+        AccentSoft = Color(0x2E5B8DFF),
+        AccentText = Color(0xFFBCD0FF),
+        AccentMuted = Color(0xFF9DB6EE),
+        Ok = Color(0xFF6BCB8B),
+        Bad = Color(0xFFE06C6C),
+    )
 
-private val LIGHT = Palette(
-    Bg = Color(0xFFF4F5F8),
-    Panel = Color(0xFFFFFFFF),
-    Panel2 = Color(0xFFEDEFF4),
-    Line = Color(0xFFDCE0E8),
-    Text = Color(0xFF14181F),
-    Muted = Color(0xFF6B7383),
-    Accent = Color(0xFF2F6BFF),
-    AccentSoft = Color(0x1F2F6BFF),
-    AccentText = Color(0xFF1B48C4),
-    AccentMuted = Color(0xFF4A76D8),
-    Ok = Color(0xFF2E9E62),
-    Bad = Color(0xFFCF4545)
-)
+private val LIGHT =
+    Palette(
+        Bg = Color(0xFFF4F5F8),
+        Panel = Color(0xFFFFFFFF),
+        Panel2 = Color(0xFFEDEFF4),
+        Line = Color(0xFFDCE0E8),
+        Text = Color(0xFF14181F),
+        Muted = Color(0xFF6B7383),
+        Accent = Color(0xFF2F6BFF),
+        AccentSoft = Color(0x1F2F6BFF),
+        AccentText = Color(0xFF1B48C4),
+        AccentMuted = Color(0xFF4A76D8),
+        Ok = Color(0xFF2E9E62),
+        Bad = Color(0xFFCF4545),
+    )
 
 object WebColors {
     /** the system theme — reported by MainActivity via isSystemInDarkTheme() */
@@ -68,11 +70,12 @@ object WebColors {
     var mode by mutableStateOf("dark")
 
     val dark: Boolean
-        get() = when (mode) {
-            "light" -> false
-            "system" -> systemDark
-            else -> true
-        }
+        get() =
+            when (mode) {
+                "light" -> false
+                "system" -> systemDark
+                else -> true
+            }
 
     private val p: Palette
         get() = if (dark) DARK else LIGHT
@@ -91,38 +94,40 @@ object WebColors {
     val Bad: Color get() = p.Bad
 }
 
-private fun darkScheme() = darkColorScheme(
-    primary = DARK.Accent,
-    onPrimary = Color(0xFFFFFFFF),
-    secondary = DARK.Accent,
-    onSecondary = Color(0xFFFFFFFF),
-    background = DARK.Bg,
-    onBackground = DARK.Text,
-    surface = DARK.Panel,
-    onSurface = DARK.Text,
-    surfaceVariant = DARK.Panel2,
-    onSurfaceVariant = DARK.Muted,
-    outline = DARK.Line
-)
+private fun darkScheme() =
+    darkColorScheme(
+        primary = DARK.Accent,
+        onPrimary = Color(0xFFFFFFFF),
+        secondary = DARK.Accent,
+        onSecondary = Color(0xFFFFFFFF),
+        background = DARK.Bg,
+        onBackground = DARK.Text,
+        surface = DARK.Panel,
+        onSurface = DARK.Text,
+        surfaceVariant = DARK.Panel2,
+        onSurfaceVariant = DARK.Muted,
+        outline = DARK.Line,
+    )
 
-private fun lightScheme() = lightColorScheme(
-    primary = LIGHT.Accent,
-    onPrimary = Color(0xFFFFFFFF),
-    secondary = LIGHT.Accent,
-    onSecondary = Color(0xFFFFFFFF),
-    background = LIGHT.Bg,
-    onBackground = LIGHT.Text,
-    surface = LIGHT.Panel,
-    onSurface = LIGHT.Text,
-    surfaceVariant = LIGHT.Panel2,
-    onSurfaceVariant = LIGHT.Muted,
-    outline = LIGHT.Line
-)
+private fun lightScheme() =
+    lightColorScheme(
+        primary = LIGHT.Accent,
+        onPrimary = Color(0xFFFFFFFF),
+        secondary = LIGHT.Accent,
+        onSecondary = Color(0xFFFFFFFF),
+        background = LIGHT.Bg,
+        onBackground = LIGHT.Text,
+        surface = LIGHT.Panel,
+        onSurface = LIGHT.Text,
+        surfaceVariant = LIGHT.Panel2,
+        onSurfaceVariant = LIGHT.Muted,
+        outline = LIGHT.Line,
+    )
 
 @androidx.compose.runtime.Composable
 fun GalleryMobileTheme(content: @androidx.compose.runtime.Composable () -> Unit) {
     androidx.compose.material3.MaterialTheme(
         colorScheme = if (WebColors.dark) darkScheme() else lightScheme(),
-        content = content
+        content = content,
     )
 }

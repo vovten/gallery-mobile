@@ -17,7 +17,6 @@ import java.util.concurrent.TimeUnit
  * Images (/img/...) are authorised via ?token=, we add it in [absolute].
  */
 object ApiFactory {
-
     /**
      * A resolver that does not give up on the first try.
      *
@@ -43,7 +42,10 @@ object ApiFactory {
                     last = e
                 }
                 if (attempt < 2) {
-                    try { Thread.sleep(300L * (attempt + 1)) } catch (ignored: InterruptedException) {}
+                    try {
+                        Thread.sleep(300L * (attempt + 1))
+                    } catch (ignored: InterruptedException) {
+                    }
                 }
             }
             synchronized(known) { known[hostname] }?.let { return it }
@@ -64,20 +66,22 @@ object ApiFactory {
         override fun intercept(chain: okhttp3.Interceptor.Chain): okhttp3.Response {
             val req = chain.request()
             val path = req.url.encodedPath
-            val writes = when (req.method) {
-                "POST", "PUT", "PATCH", "DELETE" -> true
-                else -> false
-            }
+            val writes =
+                when (req.method) {
+                    "POST", "PUT", "PATCH", "DELETE" -> true
+                    else -> false
+                }
             // Scanning and training on the rubbish is not "saving": they have their
             // own life, a percentage by the button. The "Saving…" plate lied there.
-            val quiet = path.startsWith("/api/upload/") ||
-                path == "/api/login" || path == "/api/logout" ||
-                path == "/api/password" || path == "/api/client-log" ||
-                path == "/api/scan" || path == "/api/admin/trash/train"
+            val quiet =
+                path.startsWith("/api/upload/") ||
+                    path == "/api/login" || path == "/api/logout" ||
+                    path == "/api/password" || path == "/api/client-log" ||
+                    path == "/api/scan" || path == "/api/admin/trash/train"
             if (!writes || quiet) return chain.proceed(req)
             val delete = path.contains("delete") || path.contains("trash")
             ru.vovten.gallery.ui.Saving.begin(
-                if (delete) "Удаление…" else "Сохранение…"
+                if (delete) "Удаление…" else "Сохранение…",
             )
             try {
                 return chain.proceed(req)
@@ -92,18 +96,20 @@ object ApiFactory {
 
     private fun verName(ctx: Context): String {
         verCached?.let { return it }
-        val v = try {
-            @Suppress("DEPRECATION")
-            val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-            pi.versionName ?: "?"
-        } catch (e: Exception) {
-            "?"
-        }
+        val v =
+            try {
+                @Suppress("DEPRECATION")
+                val pi = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+                pi.versionName ?: "?"
+            } catch (e: Exception) {
+                "?"
+            }
         verCached = v
         return v
     }
 
     @Volatile private var cachedBase: String? = null
+
     @Volatile private var cachedApi: GalleryApi? = null
 
     /**
@@ -113,38 +119,42 @@ object ApiFactory {
      * A separate function — so that the integration tests check exactly the stack
      * that goes into the APK, and not its retelling in the test.
      */
-    internal fun baseClient(version: String): OkHttpClient.Builder = OkHttpClient.Builder()
-        .dns(StickyDns)
-        .retryOnConnectionFailure(true)
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(120, TimeUnit.SECONDS)
-        // Writing one chunk is megabytes over the phone's Wi-Fi. The default 10
-        // seconds tore the upload in mid-word: the server received 1–2 MB while the
-        // file was considered broken.
-        .writeTimeout(180, TimeUnit.SECONDS)
-        // The version — in every request: from the server journal one sees at once
-        // which build is on the phone (complaints of "it does not work" cannot be told
-        // from an old APK without it).
-        .addInterceptor { chain ->
-            chain.proceed(
-                chain.request().newBuilder()
-                    .header("X-Client", "gallerymobile/" + version)
-                    .build()
-            )
-        }
-        .addInterceptor { chain ->
-            val req = chain.request()
-            val token = TokenStore.token
-            val out = if (token != null && req.header("Authorization") == null) {
-                req.newBuilder().header("Authorization", "Bearer $token").build()
-            } else req
-            chain.proceed(out)
-        }
-        .addInterceptor(
-            HttpLoggingInterceptor().apply {
-                level = HttpLoggingInterceptor.Level.BASIC
+    internal fun baseClient(version: String): OkHttpClient.Builder =
+        OkHttpClient.Builder()
+            .dns(StickyDns)
+            .retryOnConnectionFailure(true)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(120, TimeUnit.SECONDS)
+            // Writing one chunk is megabytes over the phone's Wi-Fi. The default 10
+            // seconds tore the upload in mid-word: the server received 1–2 MB while the
+            // file was considered broken.
+            .writeTimeout(180, TimeUnit.SECONDS)
+            // The version — in every request: from the server journal one sees at once
+            // which build is on the phone (complaints of "it does not work" cannot be told
+            // from an old APK without it).
+            .addInterceptor { chain ->
+                chain.proceed(
+                    chain.request().newBuilder()
+                        .header("X-Client", "gallerymobile/" + version)
+                        .build(),
+                )
             }
-        )
+            .addInterceptor { chain ->
+                val req = chain.request()
+                val token = TokenStore.token
+                val out =
+                    if (token != null && req.header("Authorization") == null) {
+                        req.newBuilder().header("Authorization", "Bearer $token").build()
+                    } else {
+                        req
+                    }
+                chain.proceed(out)
+            }
+            .addInterceptor(
+                HttpLoggingInterceptor().apply {
+                    level = HttpLoggingInterceptor.Level.BASIC
+                },
+            )
 
     /**
      * Build [GalleryApi] for an arbitrary address — the same way as in the app.
@@ -154,7 +164,7 @@ object ApiFactory {
     internal fun buildApi(
         baseUrl: String,
         version: String = "test",
-        decorate: ((OkHttpClient.Builder) -> Unit)? = null
+        decorate: ((OkHttpClient.Builder) -> Unit)? = null,
     ): GalleryApi {
         val builder = baseClient(version)
         decorate?.invoke(builder)
@@ -177,11 +187,12 @@ object ApiFactory {
         synchronized(this) {
             val again = cachedApi
             if (again != null && cachedBase == base) return again
-            val api = buildApi(base, verName(context.applicationContext)) {
-                // The "Saving…" plate is needed only by a live app: there is no
-                // interface in tests, and Compose state is of no use there.
-                it.addInterceptor(SavingInterceptor)
-            }
+            val api =
+                buildApi(base, verName(context.applicationContext)) {
+                    // The "Saving…" plate is needed only by a live app: there is no
+                    // interface in tests, and Compose state is of no use there.
+                    it.addInterceptor(SavingInterceptor)
+                }
             cachedBase = base
             cachedApi = api
             return api
@@ -198,16 +209,20 @@ object ApiFactory {
     }
 
     /** The full URL of an image with the token. */
-    fun absolute(context: Context, path: String?): String? {
+    fun absolute(
+        context: Context,
+        path: String?,
+    ): String? {
         if (path.isNullOrBlank()) return null
         val base = Settings.baseUrl(context)
         // While the address is not configured there are no images — an empty link is better than a broken one.
         if (base.isBlank() && !path.startsWith("http")) return null
-        val full = if (path.startsWith("http://") || path.startsWith("https://")) {
-            path
-        } else {
-            base.trimEnd('/') + "/" + path.trimStart('/')
-        }
+        val full =
+            if (path.startsWith("http://") || path.startsWith("https://")) {
+                path
+            } else {
+                base.trimEnd('/') + "/" + path.trimStart('/')
+            }
         val token = TokenStore.token ?: return full
         if (full.contains("token=")) return full
         val parsed = full.toHttpUrlOrNull() ?: return full

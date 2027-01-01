@@ -14,7 +14,6 @@ import java.util.TimeZone
  * the screens, and each counted the size its own way.
  */
 class FormatTest {
-
     private lateinit var tz: TimeZone
 
     @Before

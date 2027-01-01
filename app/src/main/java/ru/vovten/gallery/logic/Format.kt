@@ -4,7 +4,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
+/*
  * Number, size and date formatting as pure functions.
  *
  * It used to live across screens: `fmtNum` in AppRoot, `humanSize` in the admin
@@ -16,8 +16,7 @@ import java.util.Locale
  */
 
 /** "12 345" — thousands separated by a space. A minus sign stays with the number. */
-fun fmtNum(n: Int): String =
-    n.toString().reversed().chunked(3).joinToString(" ").reversed()
+fun fmtNum(n: Int): String = n.toString().reversed().chunked(3).joinToString(" ").reversed()
 
 /**
  * A size for a file card: "31.1 MB", "900 KB", "512 B".
@@ -25,7 +24,10 @@ fun fmtNum(n: Int): String =
  * The unit is translated, so `ru` comes from outside: the format must not depend
  * on global language state.
  */
-fun sizeText(bytes: Long?, ru: Boolean): String? {
+fun sizeText(
+    bytes: Long?,
+    ru: Boolean,
+): String? {
     if (bytes == null || bytes < 0) return null
     return when {
         bytes >= 1024L * 1024L ->
@@ -50,8 +52,11 @@ fun humanSizeRu(bytes: Long): String {
         v /= 1024
         i++
     }
-    return if (i == 0) "${v.toLong()} ${units[i]}"
-    else String.format(Locale.US, "%.1f", v).replace('.', ',') + " " + units[i]
+    return if (i == 0) {
+        "${v.toLong()} ${units[i]}"
+    } else {
+        String.format(Locale.US, "%.1f", v).replace('.', ',') + " " + units[i]
+    }
 }
 
 /** A compact size for admin lists: "1.5 GB", "512 MB", "900 KB", "12 B". */
@@ -73,8 +78,11 @@ fun durationText(seconds: Double?): String? {
     val h = sec / 3600
     val m = (sec % 3600) / 60
     val s = sec % 60
-    return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s)
-    else String.format(Locale.US, "%d:%02d", m, s)
+    return if (h > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", h, m, s)
+    } else {
+        String.format(Locale.US, "%d:%02d", m, s)
+    }
 }
 
 /** "2026-11-29T20:20:40+00:00" → "29.11.2026". Unparsed — return the part before "T". */
@@ -97,7 +105,10 @@ fun createdText(createdAtSec: Double): String {
 }
 
 /** "54.9837, 73.3770" — coordinates in one line. No pair — no line. */
-fun coordsText(lat: Double?, lon: Double?): String? {
+fun coordsText(
+    lat: Double?,
+    lon: Double?,
+): String? {
     if (lat == null || lon == null) return null
     return String.format(Locale.US, "%.4f, %.4f", lat, lon)
 }
@@ -106,7 +117,12 @@ fun coordsText(lat: Double?, lon: Double?): String? {
  * "1920×1080". Width and height come in two fields: `width/height` and `w/h` —
  * the old and the new backend. Zero and negative values are hidden.
  */
-fun pixelsText(width: Int?, height: Int?, w: Int?, h: Int?): String? {
+fun pixelsText(
+    width: Int?,
+    height: Int?,
+    w: Int?,
+    h: Int?,
+): String? {
     val ww = width ?: w
     val hh = height ?: h
     return if (ww != null && hh != null && ww > 0 && hh > 0) "$ww×$hh" else null
@@ -131,16 +147,35 @@ fun albumFromPath(path: String?): String? {
 }
 
 /** Extensions the server treats as video (matches VID_EXTS in app.py). */
-val VIDEO_EXTS: Set<String> = setOf(
-    "mp4", "m4v", "mov", "avi", "mkv", "webm", "3gp", "3g2", "mpg", "mpeg",
-    "wmv", "flv", "ts", "mts", "m2ts", "ogv"
-)
+val VIDEO_EXTS: Set<String> =
+    setOf(
+        "mp4",
+        "m4v",
+        "mov",
+        "avi",
+        "mkv",
+        "webm",
+        "3gp",
+        "3g2",
+        "mpg",
+        "mpeg",
+        "wmv",
+        "flv",
+        "ts",
+        "mts",
+        "m2ts",
+        "ogv",
+    )
 
 /**
  * Whether this is a video. The `kind` field comes from the server, but older
  * backend versions do not send it — then the file extension decides.
  */
-fun isVideoKind(kind: String?, name: String?, path: String?): Boolean {
+fun isVideoKind(
+    kind: String?,
+    name: String?,
+    path: String?,
+): Boolean {
     if (kind == "video") return true
     if (kind != null) return false
     val ext = (name ?: path ?: "").substringAfterLast('.', "").lowercase(Locale.US)

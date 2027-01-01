@@ -21,17 +21,15 @@ import java.util.Collections
  * the server comes up on 127.0.0.1 with a random port.
  */
 class FakeGallery : AutoCloseable {
-
     /** One accepted request: everything needed for a check. */
     data class Rec(
         val method: String,
         val path: String,
         val query: Map<String, String>,
         val headers: Map<String, String>,
-        val body: String
+        val body: String,
     ) {
-        fun header(name: String): String? =
-            headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
+        fun header(name: String): String? = headers.entries.firstOrNull { it.key.equals(name, ignoreCase = true) }?.value
     }
 
     private data class Reply(val code: Int, val body: String)
@@ -44,11 +42,12 @@ class FakeGallery : AutoCloseable {
     init {
         Thread {
             while (!socket.isClosed) {
-                val client = try {
-                    socket.accept()
-                } catch (e: IOException) {
-                    return@Thread
-                }
+                val client =
+                    try {
+                        socket.accept()
+                    } catch (e: IOException) {
+                        return@Thread
+                    }
                 try {
                     serve(client)
                 } catch (e: Exception) {
@@ -75,7 +74,12 @@ class FakeGallery : AutoCloseable {
 
     /** A response for a specific route: `on("GET", "/api/photos", """{"items":[]}""")`. */
     @Synchronized
-    fun on(method: String, path: String, body: String, code: Int = 200) {
+    fun on(
+        method: String,
+        path: String,
+        body: String,
+        code: Int = 200,
+    ) {
         routes["${method.uppercase()} $path"] = Reply(code, body)
     }
 
@@ -112,28 +116,34 @@ class FakeGallery : AutoCloseable {
         val body = if (length > 0) readN(input, length) else ""
 
         val target = requestLine[1]
-        val rec = Rec(
-            method = requestLine[0],
-            path = target.substringBefore('?'),
-            query = parseQuery(target.substringAfter('?', "")),
-            headers = headers,
-            body = body
-        )
+        val rec =
+            Rec(
+                method = requestLine[0],
+                path = target.substringBefore('?'),
+                query = parseQuery(target.substringAfter('?', "")),
+                headers = headers,
+                body = body,
+            )
         synchronized(hits) { hits.add(rec) }
 
-        val reply = synchronized(this) { routes["${rec.method.uppercase()} ${rec.path}"] }
-            ?: Reply(404, """{"error":"no route for ${rec.method} ${rec.path}"}""")
+        val reply =
+            synchronized(this) { routes["${rec.method.uppercase()} ${rec.path}"] }
+                ?: Reply(404, """{"error":"no route for ${rec.method} ${rec.path}"}""")
         write(client, reply)
     }
 
-    private fun write(client: Socket, reply: Reply) {
+    private fun write(
+        client: Socket,
+        reply: Reply,
+    ) {
         val bytes = reply.body.toByteArray(Charsets.UTF_8)
-        val head = buildString {
-            append("HTTP/1.1 ").append(reply.code).append(" OK\r\n")
-            append("Content-Type: application/json; charset=utf-8\r\n")
-            append("Content-Length: ").append(bytes.size).append("\r\n")
-            append("Connection: close\r\n\r\n")
-        }
+        val head =
+            buildString {
+                append("HTTP/1.1 ").append(reply.code).append(" OK\r\n")
+                append("Content-Type: application/json; charset=utf-8\r\n")
+                append("Content-Length: ").append(bytes.size).append("\r\n")
+                append("Connection: close\r\n\r\n")
+            }
         val out = client.getOutputStream()
         out.write(head.toByteArray(Charsets.UTF_8))
         out.write(bytes)
@@ -151,7 +161,10 @@ class FakeGallery : AutoCloseable {
         }
     }
 
-    private fun readN(input: InputStream, n: Int): String {
+    private fun readN(
+        input: InputStream,
+        n: Int,
+    ): String {
         val bytes = ByteArray(n)
         var read = 0
         while (read < n) {

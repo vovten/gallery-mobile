@@ -112,14 +112,16 @@ ktlint {
 // The threshold covers the `logic` package only: it is the "brains" without
 // Android, so it can honestly reach a high number. Screen code (Compose) stays
 // out of the metric — faking a coverage figure is worse than scoping it.
-val logicClasses = fileTree("$buildDir/tmp/kotlin-classes/debug") {
-    include("ru/vovten/gallery/logic/**")
-    exclude("**/R.class", "**/R$*.class", "**/BuildConfig.*")
-}
-val coverageExec = fileTree(buildDir) {
-    include("outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec")
-    include("jacoco/testDebugUnitTest.exec")
-}
+val logicClasses =
+    fileTree("$buildDir/tmp/kotlin-classes/debug") {
+        include("ru/vovten/gallery/logic/**")
+        exclude("**/R.class", "**/R$*.class", "**/BuildConfig.*")
+    }
+val coverageExec =
+    fileTree(buildDir) {
+        include("outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec")
+        include("jacoco/testDebugUnitTest.exec")
+    }
 
 val jacocoTestReport by tasks.registering(JacocoReport::class) {
     group = "verification"
@@ -137,7 +139,7 @@ val jacocoTestReport by tasks.registering(JacocoReport::class) {
     doFirst {
         if (coverageExec.isEmpty) {
             throw GradleException(
-                "No coverage data: run ./gradlew testDebugUnitTest first"
+                "No coverage data: run ./gradlew testDebugUnitTest first",
             )
         }
     }

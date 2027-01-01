@@ -17,7 +17,6 @@ import java.util.TimeZone
  * own way. Any "own" formula in a model is a second format of the same size on screen.
  */
 class ModelsTest {
-
     private lateinit var tz: TimeZone
 
     @Before
@@ -47,11 +46,21 @@ class ModelsTest {
         date: String? = null,
         place: String? = null,
         lat: Double? = null,
-        lon: Double? = null
+        lon: Double? = null,
     ) = Photo(
-        name = name, path = path, kind = kind, duration = duration, size = size,
-        width = width, height = height, w = w, h = h, date = date,
-        place = place, lat = lat, lon = lon
+        name = name,
+        path = path,
+        kind = kind,
+        duration = duration,
+        size = size,
+        width = width,
+        height = height,
+        w = w,
+        h = h,
+        date = date,
+        place = place,
+        lat = lat,
+        lon = lon,
     )
 
     @Test
@@ -132,10 +141,11 @@ class ModelsTest {
 
     @Test
     fun `album list prefers albums over items`() {
-        val both = VAlbumList(
-            albums = listOf(VAlbum(id = 1, title = "A")),
-            items = listOf(VAlbum(id = 2, title = "B"))
-        )
+        val both =
+            VAlbumList(
+                albums = listOf(VAlbum(id = 1, title = "A")),
+                items = listOf(VAlbum(id = 2, title = "B")),
+            )
         assertEquals(1L, both.list.single().id)
 
         val onlyItems = VAlbumList(items = listOf(VAlbum(id = 3, title = "C")))

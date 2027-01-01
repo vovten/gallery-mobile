@@ -20,7 +20,6 @@ import ru.vovten.gallery.data.Settings
  * case.
  */
 class GalleryApp : Application(), Configuration.Provider {
-
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().build()
 
@@ -40,17 +39,25 @@ class GalleryApp : Application(), Configuration.Provider {
         // the tick is already set, so the work must run by itself. The queue
         // policy is KEEP, so repeated runs do not create copies.
         wakeOnLaunch()
-        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean, uri: Uri?) {
-                wakeUpload()
+        val observer =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(
+                    selfChange: Boolean,
+                    uri: Uri?,
+                ) {
+                    wakeUpload()
+                }
             }
-        }
         try {
             contentResolver.registerContentObserver(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, observer
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                true,
+                observer,
             )
             contentResolver.registerContentObserver(
-                MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, observer
+                MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                true,
+                observer,
             )
         } catch (e: Exception) {
             // The provider refused to register — the schedule still works.

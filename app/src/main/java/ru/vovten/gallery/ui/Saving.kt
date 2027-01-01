@@ -76,12 +76,12 @@ fun SavingPill() {
             .border(1.dp, WebColors.Line, RoundedCornerShape(10.dp))
             .padding(horizontal = 16.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         CircularProgressIndicator(
             color = WebColors.Accent,
             strokeWidth = 2.dp,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size(18.dp),
         )
         Spacer(Modifier.width(10.dp))
         Text(Saving.label, color = WebColors.Text, fontSize = 13.sp)

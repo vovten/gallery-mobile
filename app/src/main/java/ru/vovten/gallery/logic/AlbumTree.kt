@@ -1,6 +1,6 @@
 package ru.vovten.gallery.logic
 
-/**
+/*
  * Album folders in a list: "Новый год · 2009" and "Новый год · 2010" collapse into
  * one expandable folder "Новый год", while "Отпуск" and "Работа" stay as rows.
  *
@@ -65,11 +65,12 @@ fun albumFolders(titles: List<String>): List<AlbumFolder> {
     val done = mutableSetOf<String>()
     titles.forEachIndexed { i, title ->
         val key = albumFolderKey(title)
-        val folderKey = when {
-            title in byKey -> title
-            key.isNotEmpty() && key in byKey -> key
-            else -> ""
-        }
+        val folderKey =
+            when {
+                title in byKey -> title
+                key.isNotEmpty() && key in byKey -> key
+                else -> ""
+            }
         if (folderKey.isEmpty()) {
             out += AlbumFolder("", listOf(i))
         } else if (done.add(folderKey)) {

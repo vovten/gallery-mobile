@@ -12,7 +12,6 @@ import org.junit.Test
  * exclusions inside a root.
  */
 class FolderRightsTest {
-
     @Test
     fun `rootTitle shows the last segment`() {
         assertEquals("public", rootTitle("/photos/public/"))
@@ -31,13 +30,13 @@ class FolderRightsTest {
     fun `topRoots keeps only parents`() {
         assertEquals(
             listOf("/photos/public"),
-            topRoots(setOf("/photos/public", "/photos/public/2026"))
+            topRoots(setOf("/photos/public", "/photos/public/2026")),
         )
         assertEquals(
             listOf("/photos/public"),
             topRoots(
-                setOf("/photos/public", "/photos/public/2026", "/photos/public/2026/05")
-            )
+                setOf("/photos/public", "/photos/public/2026", "/photos/public/2026/05"),
+            ),
         )
     }
 
@@ -45,7 +44,7 @@ class FolderRightsTest {
     fun `topRoots sorts and keeps siblings`() {
         assertEquals(
             listOf("/photos/media", "/photos/public", "/photos/user"),
-            topRoots(setOf("/photos/user", "/photos/public", "/photos/media"))
+            topRoots(setOf("/photos/user", "/photos/public", "/photos/media")),
         )
     }
 
@@ -59,7 +58,7 @@ class FolderRightsTest {
         // "/photos/pub" is not the parent of "/photos/public": the letters coincide, not the paths.
         assertEquals(
             listOf("/photos/pub", "/photos/public"),
-            topRoots(setOf("/photos/pub", "/photos/public"))
+            topRoots(setOf("/photos/pub", "/photos/public")),
         )
     }
 
@@ -106,8 +105,8 @@ class FolderRightsTest {
             listOf("/photos/public/2026"),
             topDeny(
                 setOf("/photos/public"),
-                setOf("/photos/public/2026", "/photos/public/2026/05")
-            )
+                setOf("/photos/public/2026", "/photos/public/2026/05"),
+            ),
         )
     }
 
@@ -117,8 +116,8 @@ class FolderRightsTest {
             listOf("/photos/public/2026"),
             topDeny(
                 setOf("/photos/public"),
-                setOf("/photos/public/2026", "/photos/user/secret", "/other")
-            )
+                setOf("/photos/public/2026", "/photos/user/secret", "/other"),
+            ),
         )
     }
 
@@ -128,7 +127,7 @@ class FolderRightsTest {
         // the server does not expect that.
         assertEquals(
             emptyList<String>(),
-            topDeny(setOf("/photos/public"), setOf("/photos/public"))
+            topDeny(setOf("/photos/public"), setOf("/photos/public")),
         )
     }
 
@@ -138,8 +137,8 @@ class FolderRightsTest {
             listOf("/photos/public/2026", "/photos/user/private"),
             topDeny(
                 setOf("/photos/public", "/photos/user"),
-                setOf("/photos/user/private", "/photos/public/2026")
-            )
+                setOf("/photos/user/private", "/photos/public/2026"),
+            ),
         )
     }
 
@@ -150,8 +149,8 @@ class FolderRightsTest {
             listOf("/photos/public/2026"),
             topDeny(
                 setOf("/photos/public"),
-                setOf("/photos/public/2026/05/01", "/photos/public/2026")
-            )
+                setOf("/photos/public/2026/05/01", "/photos/public/2026"),
+            ),
         )
     }
 }

@@ -12,7 +12,7 @@ fun userDisplayName(
     firstName: String?,
     lastName: String?,
     fullName: String?,
-    username: String?
+    username: String?,
 ): String {
     val full = ((firstName ?: "").trim() + " " + (lastName ?: "").trim()).trim()
     return full
@@ -21,7 +21,10 @@ fun userDisplayName(
 }
 
 /** The first letter of the name (or the login); "?" when both are empty. */
-fun userInitial(firstName: String?, username: String?): String {
+fun userInitial(
+    firstName: String?,
+    username: String?,
+): String {
     val name = (firstName ?: "").trim().ifEmpty { (username ?: "").trim() }
     return name.take(1).uppercase().ifEmpty { "?" }
 }

@@ -1,22 +1,28 @@
 package ru.vovten.gallery.ui
 
-import ru.vovten.gallery.logic.albumFolders
-import ru.vovten.gallery.logic.fmtNum
+import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import android.app.Activity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,20 +35,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -52,23 +57,21 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.pullrefresh.pullRefresh
 import androidx.compose.material.pullrefresh.rememberPullRefreshState
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -83,62 +86,55 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.unit.IntOffset
-import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.vovten.gallery.R
-import ru.vovten.gallery.data.Album
-import ru.vovten.gallery.data.AskInfo
 import ru.vovten.gallery.data.AlbumLink
-import ru.vovten.gallery.data.GalleryRepository
 import ru.vovten.gallery.data.ApiFactory
+import ru.vovten.gallery.data.AskInfo
+import ru.vovten.gallery.data.CrashLog
 import ru.vovten.gallery.data.EventChip
 import ru.vovten.gallery.data.Folder
+import ru.vovten.gallery.data.GalleryRepository
 import ru.vovten.gallery.data.MemoryYear
 import ru.vovten.gallery.data.MonthEntry
 import ru.vovten.gallery.data.Photo
-import ru.vovten.gallery.data.CrashLog
 import ru.vovten.gallery.data.Settings
-import ru.vovten.gallery.data.VAlbum
 import ru.vovten.gallery.data.ShareResponse
-import ru.vovten.gallery.data.YearEntry
+import ru.vovten.gallery.data.VAlbum
+import ru.vovten.gallery.logic.albumFolders
+import ru.vovten.gallery.logic.fmtNum
+import kotlin.math.roundToInt
 
 internal enum class Tab { PHOTOS, SETTINGS, ADMIN }
 
@@ -149,12 +145,13 @@ private val MONTHS: List<String>
     get() = Lang.months()
 
 private val SORTS: List<Pair<String, String>>
-    get() = listOf(
-        "taken_desc" to t("Сначала новые", "Newest first"),
-        "taken_asc" to t("Сначала старые", "Oldest first"),
-        "name_asc" to t("По имени", "By name"),
-        "size_desc" to t("По размеру", "By size")
-    )
+    get() =
+        listOf(
+            "taken_desc" to t("Сначала новые", "Newest first"),
+            "taken_asc" to t("Сначала старые", "Oldest first"),
+            "name_asc" to t("По имени", "By name"),
+            "size_desc" to t("По размеру", "By size"),
+        )
 
 @Composable
 fun AppRoot(viewModel: GalleryViewModel) {
@@ -181,17 +178,19 @@ fun AppRoot(viewModel: GalleryViewModel) {
     // exitArmed lives exactly as long as the hint is shown.
     var exitArmed by remember { mutableStateOf(false) }
     var exitHint by remember { mutableStateOf(false) }
-    val voiceLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val said = result.data
-            ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            ?.firstOrNull()
-        if (!said.isNullOrBlank()) {
-            searchText = said
-            viewModel.setQuery(said)
+    val voiceLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.StartActivityForResult(),
+        ) { result ->
+            val said =
+                result.data
+                    ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                    ?.firstOrNull()
+            if (!said.isNullOrBlank()) {
+                searchText = said
+                viewModel.setQuery(said)
+            }
         }
-    }
 
     // The last crash — to the server: it is Vova's device, the stack trace is needed
     // here. Auto-offering to upload photos is gone: uploading is enabled only with a
@@ -225,7 +224,7 @@ fun AppRoot(viewModel: GalleryViewModel) {
         // the middle, the second within 1.4 s — exit.
         val activity = context as? Activity
         BackHandler(
-            enabled = tab == Tab.PHOTOS && hasAddress && !viewModel.mustChange
+            enabled = tab == Tab.PHOTOS && hasAddress && !viewModel.mustChange,
         ) {
             if (exitArmed) {
                 activity?.finish()
@@ -247,98 +246,103 @@ fun AppRoot(viewModel: GalleryViewModel) {
             // There is no address at all — a short instruction and one button instead of
             // an empty grid. If there is an address but the login/password are bad, that
             // is already a sign-in error and is shown as text in the feed itself.
-            !hasAddress && tab != Tab.SETTINGS -> SetupScreen(
-                onOpenSettings = { tab = Tab.SETTINGS }
-            )
+            !hasAddress && tab != Tab.SETTINGS ->
+                SetupScreen(
+                    onOpenSettings = { tab = Tab.SETTINGS },
+                )
 
             // A temporary password from the admin section: the server closes everything
             // but the password change, so we cover the whole app, not with a dialog.
             viewModel.mustChange -> PwdGateScreen(viewModel)
 
-            tab == Tab.PHOTOS -> PhotosTab(
-                state = state,
-                viewModel = viewModel,
-                searchText = searchText,
-                onSearchText = { searchText = it },
-                onVoice = {
-                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.isRu) "ru-RU" else "en-US")
-                        putExtra(RecognizerIntent.EXTRA_PROMPT, t("Что искать?", "What to search?"))
-                        putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                    }
-                    try {
-                        voiceLauncher.launch(intent)
-                    } catch (e: Exception) {
-                        /* there is no recogniser — we stay with the keyboard */
-                    }
-                },
-                onOpen = { viewing = it },
-                onLoadMore = { viewModel.loadMore() },
-                foldersOpen = foldersOpen,
-                onToggleFolders = {
-                    foldersOpen = !foldersOpen
-                    if (foldersOpen) albumsOpen = false
-                },
-                albumsOpen = albumsOpen,
-                onToggleAlbums = {
-                    albumsOpen = !albumsOpen
-                    if (albumsOpen) foldersOpen = false
-                },
-                onHome = {
-                    // home = a full reset to the root: folder, year, month, search
-                    viewModel.goHome()
-                    if (searchText.isNotEmpty()) searchText = ""
-                    foldersOpen = false
-                    albumsOpen = false
-                },
-                onSettings = { tab = Tab.SETTINGS },
-                onAdmin = { tab = Tab.ADMIN }
-            )
+            tab == Tab.PHOTOS ->
+                PhotosTab(
+                    state = state,
+                    viewModel = viewModel,
+                    searchText = searchText,
+                    onSearchText = { searchText = it },
+                    onVoice = {
+                        val intent =
+                            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.isRu) "ru-RU" else "en-US")
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, t("Что искать?", "What to search?"))
+                                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                            }
+                        try {
+                            voiceLauncher.launch(intent)
+                        } catch (e: Exception) {
+                            // there is no recogniser — we stay with the keyboard
+                        }
+                    },
+                    onOpen = { viewing = it },
+                    onLoadMore = { viewModel.loadMore() },
+                    foldersOpen = foldersOpen,
+                    onToggleFolders = {
+                        foldersOpen = !foldersOpen
+                        if (foldersOpen) albumsOpen = false
+                    },
+                    albumsOpen = albumsOpen,
+                    onToggleAlbums = {
+                        albumsOpen = !albumsOpen
+                        if (albumsOpen) foldersOpen = false
+                    },
+                    onHome = {
+                        // home = a full reset to the root: folder, year, month, search
+                        viewModel.goHome()
+                        if (searchText.isNotEmpty()) searchText = ""
+                        foldersOpen = false
+                        albumsOpen = false
+                    },
+                    onSettings = { tab = Tab.SETTINGS },
+                    onAdmin = { tab = Tab.ADMIN },
+                )
 
-            tab == Tab.ADMIN -> AdminScreen(
-                onBack = { tab = Tab.PHOTOS },
-                onChanged = { /* список учёток живёт внутри экрана */ }
-            )
+            tab == Tab.ADMIN ->
+                AdminScreen(
+                    onBack = { tab = Tab.PHOTOS },
+                    onChanged = { /* список учёток живёт внутри экрана */ },
+                )
 
-            else -> SettingsScreen(
-                onBack = {
-                    tab = Tab.PHOTOS
-                    // the shelf ticks could have changed: the shelf must disappear at once
-                    viewModel.reloadViewPrefs()
-                },
-                onCredsChanged = {
-                    // changed the address/login/password — we sign in again and refresh the feed
-                    hasAddress = Settings.hasAddress(context)
-                    searchText = ""
-                    if (hasAddress) viewModel.resetAndRefresh()
-                },
-                onUploadEnabled = {
-                    // a personal folder appeared on the server — we show it in the feed at once
-                    viewModel.resetAndRefresh()
-                },
-                onDelayChanged = {
-                    searchDelay = Settings.searchDelayMs(context)
-                },
-                // Signed out: we stay in the settings (there is nowhere else to enter a
-                // password), while the feed under this person is cleared.
-                onLogout = {
-                    viewModel.loggedOut()
-                    searchText = ""
-                    viewing = null
-                }
-            )
+            else ->
+                SettingsScreen(
+                    onBack = {
+                        tab = Tab.PHOTOS
+                        // the shelf ticks could have changed: the shelf must disappear at once
+                        viewModel.reloadViewPrefs()
+                    },
+                    onCredsChanged = {
+                        // changed the address/login/password — we sign in again and refresh the feed
+                        hasAddress = Settings.hasAddress(context)
+                        searchText = ""
+                        if (hasAddress) viewModel.resetAndRefresh()
+                    },
+                    onUploadEnabled = {
+                        // a personal folder appeared on the server — we show it in the feed at once
+                        viewModel.resetAndRefresh()
+                    },
+                    onDelayChanged = {
+                        searchDelay = Settings.searchDelayMs(context)
+                    },
+                    // Signed out: we stay in the settings (there is nowhere else to enter a
+                    // password), while the feed under this person is cleared.
+                    onLogout = {
+                        viewModel.loggedOut()
+                        searchText = ""
+                        viewing = null
+                    },
+                )
         }
 
         // The message lives 2.6 s and goes away by itself: 1.6 s is not enough to read
         // a short text while you are looking at a photo.
-    LaunchedEffect(Notice.seq) {
-        if (Notice.seq == 0) return@LaunchedEffect
-        delay(2600)
-        Notice.clear()
-    }
+        LaunchedEffect(Notice.seq) {
+            if (Notice.seq == 0) return@LaunchedEffect
+            delay(2600)
+            Notice.clear()
+        }
 
-    // ---- the photo viewer: a separate layer over the grid, the grid stays in memory
+        // ---- the photo viewer: a separate layer over the grid, the grid stays in memory
         // and does not lose its scroll position
         val opened = viewing
         if (opened != null) {
@@ -395,7 +399,7 @@ fun AppRoot(viewModel: GalleryViewModel) {
                     val next = list.getOrNull(idx + 1) ?: list.getOrNull(idx - 1)
                     viewModel.forget(p.id)
                     viewing = next
-                }
+                },
             )
         }
 
@@ -411,16 +415,17 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 Modifier
                     .fillMaxSize()
                     .pointerInput(Unit) { detectTapGestures { } },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     t("Ещё раз — выход", "Press again to exit"),
                     color = WebColors.Text,
                     fontSize = 14.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(WebColors.Panel.copy(alpha = 0.95f))
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(WebColors.Panel.copy(alpha = 0.95f))
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                 )
             }
         }
@@ -440,7 +445,7 @@ fun AppRoot(viewModel: GalleryViewModel) {
                 onClose = {
                     shareTarget = null
                     shareResult = null
-                }
+                },
             )
         }
 
@@ -450,7 +455,7 @@ fun AppRoot(viewModel: GalleryViewModel) {
         val noticeAlpha by animateFloatAsState(
             targetValue = if (Notice.text.isEmpty()) 0f else 1f,
             animationSpec = tween(durationMillis = if (Notice.text.isEmpty()) 220 else 120),
-            label = "notice"
+            label = "notice",
         )
         if (noticeAlpha > 0f) {
             Box(
@@ -462,14 +467,14 @@ fun AppRoot(viewModel: GalleryViewModel) {
                     .background(WebColors.Panel.copy(alpha = 0.96f))
                     .border(1.dp, WebColors.Line, RoundedCornerShape(12.dp))
                     .padding(horizontal = 14.dp, vertical = 9.dp)
-                    .alpha(noticeAlpha)
+                    .alpha(noticeAlpha),
             ) {
                 Text(
                     Notice.text,
                     color = WebColors.Text,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
                 )
             }
         }
@@ -492,7 +497,7 @@ private fun PhotosTab(
     onToggleAlbums: () -> Unit,
     onHome: () -> Unit,
     onSettings: () -> Unit,
-    onAdmin: () -> Unit
+    onAdmin: () -> Unit,
 ) {
     val gridState = rememberLazyGridState()
     val context = LocalContext.current
@@ -514,6 +519,7 @@ private fun PhotosTab(
     // person came from. null — the ordinary tile selection, no hint.
     var albumSuggest by remember { mutableStateOf<String?>(null) }
     var albumToDelete by remember { mutableStateOf<VAlbum?>(null) }
+
     /** Settings of one's own album: open to everyone or only to the owner again. */
     var albumSettings by remember { mutableStateOf<VAlbum?>(null) }
 
@@ -525,6 +531,7 @@ private fun PhotosTab(
     // One message for the whole app — a light text in the middle (see Notice).
     // The old names are kept: there are many calls, and they all want the same thing.
     fun toast(text: String) = Notice.say(text)
+
     fun notice(text: String) = Notice.say(text)
 
     fun runHideMany(hide: Boolean) {
@@ -539,8 +546,11 @@ private fun PhotosTab(
             } else {
                 exitSelection()
                 toast(
-                    if (hide) t("Скрыто: ${ids.size}", "Hidden: ${ids.size}")
-                    else t("Возвращено: ${ids.size}", "Restored: ${ids.size}")
+                    if (hide) {
+                        t("Скрыто: ${ids.size}", "Hidden: ${ids.size}")
+                    } else {
+                        t("Возвращено: ${ids.size}", "Restored: ${ids.size}")
+                    },
                 )
             }
         }
@@ -589,7 +599,10 @@ private fun PhotosTab(
     }
 
     /** Create an album right in the dialog. The selected files go inside at once. */
-    fun runCreateAlbum(title: String, shared: Boolean) {
+    fun runCreateAlbum(
+        title: String,
+        shared: Boolean,
+    ) {
         if (albumBusy) return
         val ids = albumPick ?: emptyList()
         scope.launch {
@@ -611,8 +624,11 @@ private fun PhotosTab(
             albumBusy = false
             albumPick = null
             exitSelection()
-            if (addErr != null) toast(addErr)
-            else toast(t("В «${album.displayName}»: ${ids.size}", "To “${album.displayName}”: ${ids.size}"))
+            if (addErr != null) {
+                toast(addErr)
+            } else {
+                toast(t("В «${album.displayName}»: ${ids.size}", "To “${album.displayName}”: ${ids.size}"))
+            }
         }
     }
 
@@ -641,8 +657,11 @@ private fun PhotosTab(
             val err = viewModel.deleteAlbum(album.id)
             albumBusy = false
             albumToDelete = null
-            if (err != null) toast(err)
-            else toast(t("Альбом удалён", "Album deleted"))
+            if (err != null) {
+                toast(err)
+            } else {
+                toast(t("Альбом удалён", "Album deleted"))
+            }
         }
     }
 
@@ -655,18 +674,26 @@ private fun PhotosTab(
 
     // swipe down = refresh (the standard solution instead of a ↻ button)
     val refreshing = state.loading && state.photos.isNotEmpty()
-    val pullState = rememberPullRefreshState(
-        refreshing = refreshing,
-        onRefresh = { viewModel.refresh() }
-    )
+    val pullState =
+        rememberPullRefreshState(
+            refreshing = refreshing,
+            onRefresh = { viewModel.refresh() },
+        )
 
     // changed the filter/search/sorting — we return to the start of the feed
     // similarId in the keys: entering "similar" from the viewer does not change any
     // filter, and the feed stayed scrolled where the person left it — the new
     // neighbours started from the middle, as if nothing had opened.
     LaunchedEffect(
-        state.dir, state.year, state.month, state.day, state.query,
-        state.sort, state.kind, state.album, viewModel.similarId
+        state.dir,
+        state.year,
+        state.month,
+        state.day,
+        state.query,
+        state.sort,
+        state.kind,
+        state.album,
+        viewModel.similarId,
     ) {
         gridState.scrollToItem(0)
         // a different set of files — the previous selection does not apply to it
@@ -686,7 +713,7 @@ private fun PhotosTab(
             .fillMaxSize()
             .background(WebColors.Bg)
             .statusBarsPadding()
-            .navigationBarsPadding()
+            .navigationBarsPadding(),
     ) {
         // the system "back" in selection mode clears the selection instead of closing the screen
         BackHandler(enabled = selecting) { exitSelection() }
@@ -699,154 +726,170 @@ private fun PhotosTab(
                 allSelected = state.photos.isNotEmpty() && selected.size == state.photos.size,
                 onClose = { exitSelection() },
                 onAll = {
-                    selected = if (state.photos.isNotEmpty() && selected.size == state.photos.size)
-                        emptySet() else state.photos.map { it.id }.toSet()
-                }
+                    selected =
+                        if (state.photos.isNotEmpty() && selected.size == state.photos.size) {
+                            emptySet()
+                        } else {
+                            state.photos.map { it.id }.toSet()
+                        }
+                },
             )
-        } else Column(
-            Modifier
-                .fillMaxWidth()
-                .background(WebColors.Bg)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    Icons.Filled.Home,
-                    contentDescription = t("В начало", "Home"),
-                    // Blue only on the main screen: an open album is no longer the
-                    // beginning, and a highlighted home button there was misleading.
-                    tint = if (state.dir.isBlank() && state.album == null &&
-                        state.year == null && state.month == null &&
-                        state.query.isEmpty() && state.place.isBlank())
-                        WebColors.Accent else WebColors.Muted,
-                    modifier = Modifier.size(22.dp).clickable { onHome() }
-                )
-                Spacer(Modifier.width(14.dp))
-                // the order Vova asked for: home → funnel → strips → folders
-                KindMenu(
-                    current = state.kind,
-                    isAdmin = viewModel.isAdmin,
-                    allowed = viewModel.funnelKinds,
-                    counts = viewModel.kindCounts,
-                    onPick = { viewModel.setKind(it) }
-                )
-                Spacer(Modifier.width(14.dp))
-                SortMenu(
-                    current = state.sort,
-                    onPick = { viewModel.setSort(it) }
-                )
-                // "albums only": the person has no folders on disk, the panel would be
-                // empty — we do not show the button at all
-                if (viewModel.showFolders) {
-                    Spacer(Modifier.width(14.dp))
-                    FoldersToggle(
-                        open = foldersOpen,
-                        // blue both when the panel is expanded and when the folder filter
-                        // is on — otherwise one cannot see that not everything is shown
-                        active = state.dir.isNotBlank(),
-                        onClick = onToggleFolders
+        } else {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .background(WebColors.Bg)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Home,
+                        contentDescription = t("В начало", "Home"),
+                        // Blue only on the main screen: an open album is no longer the
+                        // beginning, and a highlighted home button there was misleading.
+                        tint =
+                            if (state.dir.isBlank() && state.album == null &&
+                                state.year == null && state.month == null &&
+                                state.query.isEmpty() && state.place.isBlank()
+                            ) {
+                                WebColors.Accent
+                            } else {
+                                WebColors.Muted
+                            },
+                        modifier = Modifier.size(22.dp).clickable { onHome() },
                     )
-                }
-                Spacer(Modifier.width(14.dp))
-                AlbumsToggle(
-                    open = albumsOpen,
-                    active = state.album != null,
-                    onClick = onToggleAlbums
-                )
-                Spacer(Modifier.weight(1f))
-                // the wrench — admin only: the list of accounts and accesses. The icon
-                // itself is smaller than the gear, but the target for a finger is bigger.
-                if (viewModel.isAdmin) {
-                    Box(
-                        Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable { onAdmin() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        WrenchIcon(
-                            tint = WebColors.Muted,
-                            modifier = Modifier.size(17.dp)
+                    Spacer(Modifier.width(14.dp))
+                    // the order Vova asked for: home → funnel → strips → folders
+                    KindMenu(
+                        current = state.kind,
+                        isAdmin = viewModel.isAdmin,
+                        allowed = viewModel.funnelKinds,
+                        counts = viewModel.kindCounts,
+                        onPick = { viewModel.setKind(it) },
+                    )
+                    Spacer(Modifier.width(14.dp))
+                    SortMenu(
+                        current = state.sort,
+                        onPick = { viewModel.setSort(it) },
+                    )
+                    // "albums only": the person has no folders on disk, the panel would be
+                    // empty — we do not show the button at all
+                    if (viewModel.showFolders) {
+                        Spacer(Modifier.width(14.dp))
+                        FoldersToggle(
+                            open = foldersOpen,
+                            // blue both when the panel is expanded and when the folder filter
+                            // is on — otherwise one cannot see that not everything is shown
+                            active = state.dir.isNotBlank(),
+                            onClick = onToggleFolders,
                         )
                     }
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(14.dp))
+                    AlbumsToggle(
+                        open = albumsOpen,
+                        active = state.album != null,
+                        onClick = onToggleAlbums,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    // the wrench — admin only: the list of accounts and accesses. The icon
+                    // itself is smaller than the gear, but the target for a finger is bigger.
+                    if (viewModel.isAdmin) {
+                        Box(
+                            Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onAdmin() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            WrenchIcon(
+                                tint = WebColors.Muted,
+                                modifier = Modifier.size(17.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Icon(
+                        Icons.Filled.Settings,
+                        contentDescription = t("Настройки", "Settings"),
+                        tint = WebColors.Muted,
+                        modifier = Modifier.size(22.dp).clickable { onSettings() },
+                    )
                 }
-                Icon(
-                    Icons.Filled.Settings,
-                    contentDescription = t("Настройки", "Settings"),
-                    tint = WebColors.Muted,
-                    modifier = Modifier.size(22.dp).clickable { onSettings() }
+                Spacer(Modifier.height(8.dp))
+                TextField(
+                    value = searchText,
+                    onValueChange = onSearchText,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(52.dp),
+                    placeholder = {
+                        Text(
+                            t("Имя человека или описание фото…", "Person name or photo description…"),
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = null,
+                    trailingIcon = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (searchText.isNotEmpty()) {
+                                Icon(
+                                    Icons.Filled.Clear,
+                                    contentDescription = t("Очистить", "Clear"),
+                                    tint = WebColors.Muted,
+                                    modifier =
+                                        Modifier
+                                            .size(20.dp)
+                                            .clickable {
+                                                onSearchText("")
+                                                viewModel.setQuery("")
+                                            },
+                                )
+                                Spacer(Modifier.width(10.dp))
+                            }
+                            Icon(
+                                painterResource(R.drawable.ic_mic),
+                                contentDescription = t("Голосовой поиск", "Voice search"),
+                                tint = if (searchText.isEmpty()) WebColors.Muted else WebColors.Accent,
+                                modifier =
+                                    Modifier
+                                        .size(20.dp)
+                                        .clickable { onVoice() },
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(9.dp),
+                    colors =
+                        TextFieldDefaults.colors(
+                            focusedContainerColor = WebColors.Panel2,
+                            unfocusedContainerColor = WebColors.Panel2,
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            disabledIndicatorColor = Color.Transparent,
+                            focusedTextColor = WebColors.Text,
+                            unfocusedTextColor = WebColors.Text,
+                            cursorColor = WebColors.Accent,
+                            focusedPlaceholderColor = WebColors.Muted,
+                            unfocusedPlaceholderColor = WebColors.Muted,
+                        ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions =
+                        KeyboardActions(onSearch = {
+                            viewModel.setQuery(searchText)
+                        }),
                 )
             }
-            Spacer(Modifier.height(8.dp))
-            TextField(
-                value = searchText,
-                onValueChange = onSearchText,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                placeholder = {
-                    Text(
-                        t("Имя человека или описание фото…", "Person name or photo description…"),
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                leadingIcon = null,
-                trailingIcon = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (searchText.isNotEmpty()) {
-                            Icon(
-                                Icons.Filled.Clear,
-                                contentDescription = t("Очистить", "Clear"),
-                                tint = WebColors.Muted,
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clickable {
-                                        onSearchText("")
-                                        viewModel.setQuery("")
-                                    }
-                            )
-                            Spacer(Modifier.width(10.dp))
-                        }
-                        Icon(
-                            painterResource(R.drawable.ic_mic),
-                            contentDescription = t("Голосовой поиск", "Voice search"),
-                            tint = if (searchText.isEmpty()) WebColors.Muted else WebColors.Accent,
-                            modifier = Modifier
-                                .size(20.dp)
-                                .clickable { onVoice() }
-                        )
-                        Spacer(Modifier.width(4.dp))
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(9.dp),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = WebColors.Panel2,
-                    unfocusedContainerColor = WebColors.Panel2,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                    focusedTextColor = WebColors.Text,
-                    unfocusedTextColor = WebColors.Text,
-                    cursorColor = WebColors.Accent,
-                    focusedPlaceholderColor = WebColors.Muted,
-                    unfocusedPlaceholderColor = WebColors.Muted
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    viewModel.setQuery(searchText)
-                })
-            )
         }
 
         // ---------------- the grid: the date filter is its first element, scrolls up
         Box(
             Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .weight(1f),
         ) {
             if (state.loading && state.photos.isEmpty()) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -859,9 +902,10 @@ private fun PhotosTab(
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalArrangement = Arrangement.spacedBy(7.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pullRefresh(pullState)
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .pullRefresh(pullState),
                 ) {
                     item(key = "filter", span = { GridItemSpan(maxLineSpan) }) {
                         FilterHeader(
@@ -871,7 +915,10 @@ private fun PhotosTab(
                             onToggleMonths = { monthsOpen = !monthsOpen },
                             foldersOpen = foldersOpen,
                             albumsOpen = albumsOpen,
-                            onNewAlbum = { albumPick = emptyList(); albumSuggest = null },
+                            onNewAlbum = {
+                                albumPick = emptyList()
+                                albumSuggest = null
+                            },
                             onDeleteAlbum = { albumToDelete = it },
                             onAlbumSettings = { albumSettings = it },
                             onAlbumFromView = {
@@ -888,7 +935,7 @@ private fun PhotosTab(
                                         albumPick = ids
                                     }
                                 }
-                            }
+                            },
                         )
                     }
 
@@ -907,8 +954,8 @@ private fun PhotosTab(
                                     notice(
                                         t(
                                             "Вернуть можно в настройках",
-                                            "You can turn it back on in settings"
-                                        )
+                                            "You can turn it back on in settings",
+                                        ),
                                     )
                                 },
                                 onAccept = { chip ->
@@ -921,7 +968,7 @@ private fun PhotosTab(
                                         }
                                     }
                                 },
-                                onSkip = { chip -> viewModel.skipEvent(chip.key) }
+                                onSkip = { chip -> viewModel.skipEvent(chip.key) },
                             )
                         }
                     }
@@ -942,10 +989,10 @@ private fun PhotosTab(
                                     notice(
                                         t(
                                             "Вернуть можно в настройках",
-                                            "You can turn it back on in settings"
-                                        )
+                                            "You can turn it back on in settings",
+                                        ),
                                     )
-                                }
+                                },
                             )
                         }
                     }
@@ -953,27 +1000,28 @@ private fun PhotosTab(
                     if (state.photos.isEmpty()) {
                         item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                             Text(
-                                text = state.error ?: if (state.album != null) {
-                                    t(
-                                        "В альбоме пока пусто — выделите файлы и нажмите «В альбом»",
-                                        "The album is empty — select files and tap “To album”"
-                                    )
-                                } else if (state.kind == "fav") {
-                                    t(
-                                        "В избранном пока пусто — откройте файл и нажмите ♥",
-                                        "No favorites yet — open a file and tap ♥"
-                                    )
-                                } else if (state.kind == "notes") {
-                                    t(
-                                        "Заметок пока нет — откройте файл и добавьте текст",
-                                        "No notes yet — open a file and add text"
-                                    )
-                                } else {
-                                    t("Ничего не найдено", "Nothing found")
-                                },
+                                text =
+                                    state.error ?: if (state.album != null) {
+                                        t(
+                                            "В альбоме пока пусто — выделите файлы и нажмите «В альбом»",
+                                            "The album is empty — select files and tap “To album”",
+                                        )
+                                    } else if (state.kind == "fav") {
+                                        t(
+                                            "В избранном пока пусто — откройте файл и нажмите ♥",
+                                            "No favorites yet — open a file and tap ♥",
+                                        )
+                                    } else if (state.kind == "notes") {
+                                        t(
+                                            "Заметок пока нет — откройте файл и добавьте текст",
+                                            "No notes yet — open a file and add text",
+                                        )
+                                    } else {
+                                        t("Ничего не найдено", "Nothing found")
+                                    },
                                 color = WebColors.Muted,
                                 fontSize = 13.sp,
-                                modifier = Modifier.padding(top = 24.dp)
+                                modifier = Modifier.padding(top = 24.dp),
                             )
                         }
                     }
@@ -986,8 +1034,12 @@ private fun PhotosTab(
                             onClick = {
                                 if (selecting) {
                                     // in selection mode a tap = tick or untick
-                                    selected = if (photo.id in selected) selected - photo.id
-                                    else selected + photo.id
+                                    selected =
+                                        if (photo.id in selected) {
+                                            selected - photo.id
+                                        } else {
+                                            selected + photo.id
+                                        }
                                 } else {
                                     onOpen(photo)
                                 }
@@ -997,7 +1049,7 @@ private fun PhotosTab(
                                 // are collected not only by the admin
                                 selecting = true
                                 selected = selected + photo.id
-                            }
+                            },
                         )
                     }
                 }
@@ -1023,10 +1075,13 @@ private fun PhotosTab(
                 canHide = viewModel.isAdmin || viewModel.canHide,
                 canDelete = viewModel.isAdmin || viewModel.canDelete,
                 inAlbum = state.album != null,
-                onAlbum = { albumPick = selected.toList(); albumSuggest = null },
+                onAlbum = {
+                    albumPick = selected.toList()
+                    albumSuggest = null
+                },
                 onRemoveFromAlbum = { runRemoveFromAlbum() },
                 onHide = { runHideMany(willHide) },
-                onDelete = { confirmBulkDelete = true }
+                onDelete = { confirmBulkDelete = true },
             )
         }
     }
@@ -1037,30 +1092,33 @@ private fun PhotosTab(
             onDismissRequest = { if (!bulkBusy) confirmBulkDelete = false },
             title = {
                 Text(
-                    if (n == 1) t("Удалить файл?", "Delete this file?")
-                    else t("Удалить файлы: $n?", "Delete $n files?")
+                    if (n == 1) {
+                        t("Удалить файл?", "Delete this file?")
+                    } else {
+                        t("Удалить файлы: $n?", "Delete $n files?")
+                    },
                 )
             },
             text = {
                 Text(
                     t(
                         "Файлы уедут в корзину на сервере — оттуда их ещё можно вернуть.",
-                        "The files go to the server trash — you can still restore them from there."
-                    )
+                        "The files go to the server trash — you can still restore them from there.",
+                    ),
                 )
             },
             confirmButton = {
                 TextButton(
                     onClick = { runDeleteMany() },
-                    enabled = !bulkBusy
+                    enabled = !bulkBusy,
                 ) { Text(t("Удалить", "Delete"), color = Color(0xFFFF6B6B)) }
             },
             dismissButton = {
                 TextButton(
                     onClick = { confirmBulkDelete = false },
-                    enabled = !bulkBusy
+                    enabled = !bulkBusy,
                 ) { Text(t("Отмена", "Cancel")) }
-            }
+            },
         )
     }
 
@@ -1074,7 +1132,12 @@ private fun PhotosTab(
             suggestedTitle = albumSuggest.orEmpty(),
             onCreate = { title, shared -> runCreateAlbum(title, shared) },
             onPick = { runAddToAlbum(it) },
-            onDismiss = { if (!albumBusy) { albumPick = null; albumSuggest = null } }
+            onDismiss = {
+                if (!albumBusy) {
+                    albumPick = null
+                    albumSuggest = null
+                }
+            },
         )
     }
 
@@ -1087,8 +1150,8 @@ private fun PhotosTab(
                 Text(
                     t(
                         "«${a.displayName}» исчезнет из подборок. Сами фото останутся в галерее.",
-                        "“${a.displayName}” will be removed. The photos themselves stay in the gallery."
-                    )
+                        "“${a.displayName}” will be removed. The photos themselves stay in the gallery.",
+                    ),
                 )
             },
             confirmButton = {
@@ -1100,7 +1163,7 @@ private fun PhotosTab(
                 TextButton(onClick = { albumToDelete = null }, enabled = !albumBusy) {
                     Text(t("Отмена", "Cancel"))
                 }
-            }
+            },
         )
     }
 
@@ -1115,11 +1178,14 @@ private fun PhotosTab(
                     val err = viewModel.hideAlbum(setAlbum, true)
                     albumSettings = null
                     toast(
-                        if (err != null) err
-                        else t(
-                            "Альбом скрыт — вернуть можно в настройках",
-                            "Album hidden — you can restore it in settings"
-                        )
+                        if (err != null) {
+                            err
+                        } else {
+                            t(
+                                "Альбом скрыт — вернуть можно в настройках",
+                                "Album hidden — you can restore it in settings",
+                            )
+                        },
                     )
                 }
             },
@@ -1131,8 +1197,11 @@ private fun PhotosTab(
                     } else {
                         albumSettings = setAlbum.copy(visibleAll = on)
                         toast(
-                            if (on) t("Альбом открыт всем", "Album is visible to everyone")
-                            else t("Альбом снова только ваш", "The album is private again")
+                            if (on) {
+                                t("Альбом открыт всем", "Album is visible to everyone")
+                            } else {
+                                t("Альбом снова только ваш", "The album is private again")
+                            },
                         )
                     }
                 }
@@ -1142,7 +1211,7 @@ private fun PhotosTab(
                 albumSettings = null
                 albumToDelete = setAlbum
             },
-            onDismiss = { albumSettings = null }
+            onDismiss = { albumSettings = null },
         )
     }
 }
@@ -1160,7 +1229,7 @@ private fun AlbumPickerDialog(
     suggestedTitle: String = "",
     onCreate: (title: String, shared: Boolean) -> Unit,
     onPick: (VAlbum) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     // The default name for "an album from the selection": the place or the query. The
     // person will correct it, but there is no need to invent from scratch.
@@ -1178,10 +1247,11 @@ private fun AlbumPickerDialog(
     }
     // The name must not coincide with an existing one (case-insensitive): two "Рыбки"
     // cannot be told apart on the shelf. The server checks too — in case of a race.
-    val dup = albums.firstOrNull {
-        title.isNotBlank() &&
-            (it.title ?: "").trim().equals(title.trim(), ignoreCase = true)
-    }
+    val dup =
+        albums.firstOrNull {
+            title.isNotBlank() &&
+                (it.title ?: "").trim().equals(title.trim(), ignoreCase = true)
+        }
     // The same folders as on the shelf and in the admin section: one long shelf as a
     // single sheet made one scroll at random. Collapsed by default.
     val groups = remember(albums) { albumFolders(albums.map { it.displayName }) }
@@ -1191,8 +1261,11 @@ private fun AlbumPickerDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                if (count > 0) t("В альбом: $count", "To album: $count")
-                else t("Новый альбом", "New album")
+                if (count > 0) {
+                    t("В альбом: $count", "To album: $count")
+                } else {
+                    t("Новый альбом", "New album")
+                },
             )
         },
         text = {
@@ -1207,17 +1280,20 @@ private fun AlbumPickerDialog(
                     singleLine = true,
                     enabled = !busy,
                     isError = dup != null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(titleFocus)
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .focusRequester(titleFocus),
                 )
                 if (dup != null) {
                     Text(
-                        t("Альбом «${dup.displayName}» уже есть — введите другое имя",
-                          "Album “${dup.displayName}” already exists — pick another name"),
+                        t(
+                            "Альбом «${dup.displayName}» уже есть — введите другое имя",
+                            "Album “${dup.displayName}” already exists — pick another name",
+                        ),
                         color = Color(0xFFFF6B6B),
                         fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 4.dp)
+                        modifier = Modifier.padding(top = 4.dp),
                     )
                 }
                 if (canShare) {
@@ -1226,23 +1302,26 @@ private fun AlbumPickerDialog(
                             .fillMaxWidth()
                             .clickable { shared = !shared }
                             .padding(top = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(
                             checked = shared,
                             onCheckedChange = { shared = it },
-                            enabled = !busy
+                            enabled = !busy,
                         )
                         Text(t("Общий для всех", "Shared with everyone"), fontSize = 13.sp)
                     }
                 }
                 TextButton(
                     onClick = { onCreate(title, shared) },
-                    enabled = title.isNotBlank() && dup == null && !busy
+                    enabled = title.isNotBlank() && dup == null && !busy,
                 ) {
                     Text(
-                        if (count > 0) t("Создать и добавить", "Create and add")
-                        else t("Создать", "Create")
+                        if (count > 0) {
+                            t("Создать и добавить", "Create and add")
+                        } else {
+                            t("Создать", "Create")
+                        },
                     )
                 }
 
@@ -1260,7 +1339,7 @@ private fun AlbumPickerDialog(
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(enabled = a.canEdit && count > 0 && !busy) { onPick(a) }
                                 .padding(vertical = 9.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(if (a.shared) "📚" else "🖼", fontSize = 13.sp)
                             Spacer(Modifier.width(8.dp))
@@ -1270,7 +1349,7 @@ private fun AlbumPickerDialog(
                                 fontSize = 14.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f),
                             )
                             if (a.count > 0) {
                                 Text(fmtNum(a.count), color = WebColors.Muted, fontSize = 12.sp)
@@ -1284,10 +1363,14 @@ private fun AlbumPickerDialog(
                                 title = g.key,
                                 count = g.indexes.size,
                                 open = open,
-                                hasActive = false
+                                hasActive = false,
                             ) {
-                                openFolders = if (open) openFolders - g.key
-                                else openFolders + g.key
+                                openFolders =
+                                    if (open) {
+                                        openFolders - g.key
+                                    } else {
+                                        openFolders + g.key
+                                    }
                             }
                             if (open) g.indexes.forEach { i -> one(albums[i], true) }
                         } else {
@@ -1299,7 +1382,7 @@ private fun AlbumPickerDialog(
                             t("Альбомов пока нет", "No albums yet"),
                             color = WebColors.Muted,
                             fontSize = 13.sp,
-                            modifier = Modifier.padding(vertical = 6.dp)
+                            modifier = Modifier.padding(vertical = 6.dp),
                         )
                     }
                 }
@@ -1308,7 +1391,7 @@ private fun AlbumPickerDialog(
         confirmButton = {},
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !busy) { Text(t("Закрыть", "Close")) }
-        }
+        },
     )
 }
 
@@ -1321,7 +1404,7 @@ private fun SelectionBar(
     count: Int,
     allSelected: Boolean,
     onClose: () -> Unit,
-    onAll: () -> Unit
+    onAll: () -> Unit,
 ) {
     Row(
         Modifier
@@ -1329,32 +1412,37 @@ private fun SelectionBar(
             .background(WebColors.Bg)
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .height(52.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             Icons.Filled.Clear,
             contentDescription = t("Отменить выбор", "Cancel selection"),
             tint = WebColors.Text,
-            modifier = Modifier
-                .size(22.dp)
-                .clickable { onClose() }
+            modifier =
+                Modifier
+                    .size(22.dp)
+                    .clickable { onClose() },
         )
         Spacer(Modifier.width(16.dp))
         Text(
-            if (count == 0) t("Выберите файлы", "Select files")
-            else t("Выбрано: $count", "Selected: $count"),
+            if (count == 0) {
+                t("Выберите файлы", "Select files")
+            } else {
+                t("Выбрано: $count", "Selected: $count")
+            },
             color = WebColors.Text,
             fontSize = 15.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.Medium,
         )
         Spacer(Modifier.weight(1f))
         Text(
             if (allSelected) t("Снять все", "Clear all") else t("Все", "All"),
             color = WebColors.Accent,
             fontSize = 14.sp,
-            modifier = Modifier
-                .clickable { onAll() }
-                .padding(horizontal = 6.dp, vertical = 4.dp)
+            modifier =
+                Modifier
+                    .clickable { onAll() }
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
         )
     }
 }
@@ -1372,14 +1460,14 @@ private fun BulkBar(
     onAlbum: () -> Unit,
     onRemoveFromAlbum: () -> Unit,
     onHide: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
             .background(WebColors.Panel)
             .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         // albums are a common feature, not an admin one: the folder — by a button
         BulkAction(
@@ -1387,13 +1475,13 @@ private fun BulkBar(
             tint = WebColors.Text,
             enabled = count > 0 && !busy,
             modifier = Modifier.weight(1f),
-            onClick = onAlbum
+            onClick = onAlbum,
         ) {
             Icon(
                 painterResource(R.drawable.ic_folder),
                 contentDescription = null,
                 tint = WebColors.Text,
-                modifier = Modifier.size(22.dp)
+                modifier = Modifier.size(22.dp),
             )
         }
         if (inAlbum) {
@@ -1402,13 +1490,13 @@ private fun BulkBar(
                 tint = WebColors.Text,
                 enabled = count > 0 && !busy,
                 modifier = Modifier.weight(1f),
-                onClick = onRemoveFromAlbum
+                onClick = onRemoveFromAlbum,
             ) {
                 Icon(
                     Icons.Filled.Clear,
                     contentDescription = null,
                     tint = WebColors.Text,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -1418,11 +1506,11 @@ private fun BulkBar(
                 tint = WebColors.Text,
                 enabled = count > 0 && !busy,
                 modifier = Modifier.weight(1f),
-                onClick = onHide
+                onClick = onHide,
             ) {
                 HiddenEyeIcon(
                     hidden = willHide,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -1432,13 +1520,13 @@ private fun BulkBar(
                 tint = Color(0xFFFF6B6B),
                 enabled = count > 0 && !busy,
                 modifier = Modifier.weight(1f),
-                onClick = onDelete
+                onClick = onDelete,
             ) {
                 Icon(
                     Icons.Filled.Delete,
                     contentDescription = null,
                     tint = Color(0xFFFF6B6B),
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(22.dp),
                 )
             }
         }
@@ -1452,13 +1540,13 @@ private fun BulkAction(
     enabled: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
-    icon: @Composable () -> Unit
+    icon: @Composable () -> Unit,
 ) {
     Column(
         modifier
             .clickable(enabled = enabled) { onClick() }
             .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.alpha(if (enabled) 1f else 0.45f)) { icon() }
         Spacer(Modifier.height(3.dp))
@@ -1466,30 +1554,33 @@ private fun BulkAction(
             label,
             color = tint,
             fontSize = 12.sp,
-            modifier = Modifier.alpha(if (enabled) 1f else 0.45f)
+            modifier = Modifier.alpha(if (enabled) 1f else 0.45f),
         )
     }
 }
 
 /** The selection circle on a tile: empty — not selected, filled with ✓ — selected. */
 @Composable
-internal fun SelectCircle(checked: Boolean, modifier: Modifier = Modifier) {
+internal fun SelectCircle(
+    checked: Boolean,
+    modifier: Modifier = Modifier,
+) {
     Box(
         modifier
             .size(22.dp)
             .background(
                 if (checked) WebColors.Accent else Color.Black.copy(alpha = 0.35f),
-                CircleShape
+                CircleShape,
             )
             .border(1.5.dp, if (checked) WebColors.Accent else Color.White, CircleShape),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         if (checked) {
             Text(
                 "✓",
                 color = Color.White,
                 fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
             )
         }
     }
@@ -1510,7 +1601,7 @@ private fun FilterHeader(
     onNewAlbum: () -> Unit,
     onDeleteAlbum: (VAlbum) -> Unit,
     onAlbumSettings: (VAlbum) -> Unit,
-    onAlbumFromView: () -> Unit
+    onAlbumFromView: () -> Unit,
 ) {
     val selectedYear = state.year
     // the folders window is three rows by default, can be expanded twofold — like the months
@@ -1532,7 +1623,7 @@ private fun FilterHeader(
                 onUp = { viewModel.goUp() },
                 onSelf = { viewModel.setDir(state.dir) },
                 onPick = { path -> viewModel.setDir(path) },
-                onFind = { text -> viewModel.findFolders(text) }
+                onFind = { text -> viewModel.findFolders(text) },
             )
             Spacer(Modifier.height(8.dp))
         } else if (albumsOpen) {
@@ -1544,7 +1635,7 @@ private fun FilterHeader(
                 onCollapse = { albumsListOpen = false },
                 onOpenAlbum = { viewModel.openAlbum(it) },
                 onNewAlbum = onNewAlbum,
-                onAlbumSettings = onAlbumSettings
+                onAlbumSettings = onAlbumSettings,
             )
             Spacer(Modifier.height(8.dp))
         }
@@ -1570,7 +1661,7 @@ private fun FilterHeader(
                 onClearDay = { viewModel.clearDay() },
                 onClearAlbum = { viewModel.closeAlbum() },
                 onClearSimilar = { viewModel.exitSimilar() },
-                onClearPlace = { viewModel.clearPlace() }
+                onClearPlace = { viewModel.clearPlace() },
             )
         }
 
@@ -1581,14 +1672,14 @@ private fun FilterHeader(
                     YearCard(
                         label = t("Все", "All"),
                         count = viewModel.timelineTotal,
-                        active = state.year == null
+                        active = state.year == null,
                     ) { viewModel.clearYear() }
                 }
                 items(viewModel.timeline) { y ->
                     YearCard(
                         label = y.year.toString(),
                         count = y.count,
-                        active = state.year == y.year
+                        active = state.year == y.year,
                     ) {
                         if (state.year == y.year) {
                             // a second tap on the active year — collapse/expand the months
@@ -1606,7 +1697,7 @@ private fun FilterHeader(
         if (selectedYear != null) {
             Row(
                 Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Spacer(Modifier.weight(1f))
                 Box(
@@ -1615,12 +1706,12 @@ private fun FilterHeader(
                         .background(WebColors.Panel2)
                         .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
                         .clickable { onToggleMonths() }
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
                         if (monthsOpen) "⌃" else "⌄",
                         color = if (monthsOpen) WebColors.Accent else WebColors.Muted,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
                     )
                 }
             }
@@ -1630,7 +1721,7 @@ private fun FilterHeader(
                 MonthGrid(
                     months = viewModel.currentMonths,
                     activeMonth = state.month,
-                    onPick = { viewModel.toggleMonth(it) }
+                    onPick = { viewModel.toggleMonth(it) },
                 )
                 Spacer(Modifier.height(7.dp))
             }
@@ -1650,7 +1741,7 @@ private fun FilterHeader(
         if (state.query.isNotBlank() || state.place.isNotBlank()) {
             Row(
                 Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier
@@ -1658,12 +1749,12 @@ private fun FilterHeader(
                         .background(WebColors.Panel2)
                         .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
                         .clickable { onAlbumFromView() }
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                 ) {
                     Text(
                         t("＋ Альбом", "＋ Album"),
                         color = WebColors.Text,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
                     )
                 }
             }
@@ -1673,21 +1764,24 @@ private fun FilterHeader(
     }
 }
 
-private fun gridStatusText(state: UiState): String? = when {
-    // the error text is already shown in the grid itself — we do not duplicate it
-    state.error != null -> null
-    // the server understood the query as a person (possibly plus a description)
-    state.person.isNotEmpty() -> personStatus(state)
-    state.query.isNotEmpty() -> t(
-        "найдено ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}",
-        "${fmtNum(state.total)} found · ${fmtNum(state.photos.size)} shown"
-    )
-    state.total > 0 -> t(
-        "найдено ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}",
-        "${fmtNum(state.total)} found · ${fmtNum(state.photos.size)} shown"
-    )
-    else -> null
-}
+private fun gridStatusText(state: UiState): String? =
+    when {
+        // the error text is already shown in the grid itself — we do not duplicate it
+        state.error != null -> null
+        // the server understood the query as a person (possibly plus a description)
+        state.person.isNotEmpty() -> personStatus(state)
+        state.query.isNotEmpty() ->
+            t(
+                "найдено ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}",
+                "${fmtNum(state.total)} found · ${fmtNum(state.photos.size)} shown",
+            )
+        state.total > 0 ->
+            t(
+                "найдено ${fmtNum(state.total)} · показано ${fmtNum(state.photos.size)}",
+                "${fmtNum(state.total)} found · ${fmtNum(state.photos.size)} shown",
+            )
+        else -> null
+    }
 
 /**
  * How the query was understood: "Person: тёща · «шашлыки» · 54". Separately from the
@@ -1708,10 +1802,14 @@ private fun personStatus(state: UiState): String {
     if (state.birthMissed || state.birthSem.isNotEmpty() ||
         state.birthLoose.isNotEmpty() || state.birthdays.isNotEmpty()
     ) {
-        return if (state.total > 0) t(
-            "Найдено: ${fmtNum(state.total)}",
-            "${fmtNum(state.total)} found"
-        ) else t("Ничего не найдено", "Nothing found")
+        return if (state.total > 0) {
+            t(
+                "Найдено: ${fmtNum(state.total)}",
+                "${fmtNum(state.total)} found",
+            )
+        } else {
+            t("Ничего не найдено", "Nothing found")
+        }
     }
     var label = t("Человек: ${state.person}", "Person: ${state.person}")
     if (state.personMany > 1) {
@@ -1719,10 +1817,11 @@ private fun personStatus(state: UiState): String {
     }
     if (state.personRest.isNotEmpty()) label += " · «${state.personRest}»"
     if (state.narrowMissed.isNotEmpty()) {
-        return label + t(
-            " · по «${state.narrowMissed}» не нашлось, показываю все",
-            " · nothing for “${state.narrowMissed}”, showing all"
-        )
+        return label +
+            t(
+                " · по «${state.narrowMissed}» не нашлось, показываю все",
+                " · nothing for “${state.narrowMissed}”, showing all",
+            )
     }
     return label + " · " + fmtNum(state.total)
 }
@@ -1749,7 +1848,7 @@ private fun Crumbs(
     onClearDay: () -> Unit,
     onClearAlbum: () -> Unit,
     onClearSimilar: () -> Unit,
-    onClearPlace: () -> Unit
+    onClearPlace: () -> Unit,
 ) {
     // The crumbs showed only the last folder: having gone two levels deep, the person
     // did not see where they came from. Now the whole chain from the disk root, every
@@ -1761,11 +1860,11 @@ private fun Crumbs(
         Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         CrumbLink(
             rootCrumbText(kind, isAdmin),
-            bold = dir.isBlank() && year == null && albumTitle.isEmpty()
+            bold = dir.isBlank() && year == null && albumTitle.isEmpty(),
         ) { onRoot() }
         // an album is not a folder: we show it as a separate crumb with 🖼
         if (albumTitle.isNotEmpty()) {
@@ -1800,7 +1899,7 @@ private fun Crumbs(
             CrumbSep("›")
             CrumbLink(
                 t("Похожие на «", "Similar to «") + similarName + "» ✕",
-                bold = true
+                bold = true,
             ) { onClearSimilar() }
         }
         // "On this day": its own crumb, because it is a number, not a month.
@@ -1835,21 +1934,29 @@ private fun dirChain(dir: String): List<Pair<String, String>> {
  * The first crumb names what is chosen in the funnel: with "Video" written as
  * "All photos" is wrong — the person sees only video.
  */
-private fun rootCrumbText(kind: String, isAdmin: Boolean): String = when (kind) {
-    "photo" -> t("Фото", "Photos")
-    "video" -> t("Видео", "Videos")
-    "hidden" -> t("Скрытые", "Hidden")
-    "fav" -> t("Избранное", "Favorites")
-    "notes" -> t("С заметками", "With notes")
-    // The root is named the same as the first item of the funnel: for the admin
-    // "Photos and video" (that is everything but the hidden), for an ordinary person —
-    // "All". "Photos and video" for everyone: the word "All" both confused and demanded
-    // the letter ё, while this item means "everything visible" anyway, without the hidden.
-    else -> t("Фото и видео", "Photos & videos")
-}
+private fun rootCrumbText(
+    kind: String,
+    isAdmin: Boolean,
+): String =
+    when (kind) {
+        "photo" -> t("Фото", "Photos")
+        "video" -> t("Видео", "Videos")
+        "hidden" -> t("Скрытые", "Hidden")
+        "fav" -> t("Избранное", "Favorites")
+        "notes" -> t("С заметками", "With notes")
+        // The root is named the same as the first item of the funnel: for the admin
+        // "Photos and video" (that is everything but the hidden), for an ordinary person —
+        // "All". "Photos and video" for everyone: the word "All" both confused and demanded
+        // the letter ё, while this item means "everything visible" anyway, without the hidden.
+        else -> t("Фото и видео", "Photos & videos")
+    }
 
 @Composable
-private fun CrumbLink(text: String, bold: Boolean, onClick: () -> Unit) {
+private fun CrumbLink(
+    text: String,
+    bold: Boolean,
+    onClick: () -> Unit,
+) {
     Text(
         text,
         color = if (bold) WebColors.AccentText else WebColors.Accent,
@@ -1857,10 +1964,11 @@ private fun CrumbLink(text: String, bold: Boolean, onClick: () -> Unit) {
         fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .clickable { onClick() }
-            .padding(horizontal = 2.dp, vertical = 2.dp)
+        modifier =
+            Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .clickable { onClick() }
+                .padding(horizontal = 2.dp, vertical = 2.dp),
     )
 }
 
@@ -1870,7 +1978,7 @@ private fun CrumbSep(s: String) {
         s,
         color = WebColors.Muted.copy(alpha = 0.5f),
         fontSize = 13.sp,
-        modifier = Modifier.padding(horizontal = 5.dp)
+        modifier = Modifier.padding(horizontal = 5.dp),
     )
 }
 
@@ -1885,7 +1993,7 @@ private fun KindMenu(
     allowed: List<String>,
     /** How many files the item will give under the current filters; empty — no digits. */
     counts: Map<String, Int> = emptyMap(),
-    onPick: (String) -> Unit
+    onPick: (String) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     // The triple "code — label — icon": the same symbols as in the web menu, so that
@@ -1897,37 +2005,46 @@ private fun KindMenu(
     // is what Vova asked for. These are different places, and there is no confusion.
     val defLabel = t("Все", "All")
     val defIcon = R.drawable.ic_kind_all
-    val all = listOf(
-        Triple("", defLabel, defIcon),
-        // "All" with the hidden shown — admin only
-        Triple("all", t("Все", "All"), R.drawable.ic_kind_all),
-        Triple("photo", t("Фото", "Photos"), R.drawable.ic_kind_photo),
-        Triple("video", t("Видео", "Videos"), R.drawable.ic_kind_video),
-        // by default only the admin sees the hidden; the item goes before the favourites
-        Triple("hidden", t("Скрытые", "Hidden"), R.drawable.ic_kind_hidden),
-        Triple("fav", t("Избранное", "Favorites"), R.drawable.ic_kind_fav)
-        // "With notes" was removed from the menu (30.12): the item duplicated the search,
-        // and a menu of seven rows read worse. The server still understands the
-        // kind=notes code itself.
-    )
+    val all =
+        listOf(
+            Triple("", defLabel, defIcon),
+            // "All" with the hidden shown — admin only
+            Triple("all", t("Все", "All"), R.drawable.ic_kind_all),
+            Triple("photo", t("Фото", "Photos"), R.drawable.ic_kind_photo),
+            Triple("video", t("Видео", "Videos"), R.drawable.ic_kind_video),
+            // by default only the admin sees the hidden; the item goes before the favourites
+            Triple("hidden", t("Скрытые", "Hidden"), R.drawable.ic_kind_hidden),
+            Triple("fav", t("Избранное", "Favorites"), R.drawable.ic_kind_fav),
+            // "With notes" was removed from the menu (30.12): the item duplicated the search,
+            // and a menu of seven rows read worse. The server still understands the
+            // kind=notes code itself.
+        )
+
     // The item code in the setting: for "All" it is an empty string, in the setting it is called "all".
     fun codeOf(kind: String) = if (kind.isBlank()) "all" else kind
     // "All" — the senior tick: on = everything is allowed (except the hidden), while the
     // individual ticks are grey and inactive.
     val allOn = allowed.contains("all")
-    fun enabled(code: String) = when (code) {
-        // "Hidden" — a separate opt-in tick, "all" does not turn it on
-        "hidden" -> allowed.contains("hidden")
-        "all" -> true
-        else -> allOn || allowed.contains(code)
-    }
+
+    fun enabled(code: String) =
+        when (code) {
+            // "Hidden" — a separate opt-in tick, "all" does not turn it on
+            "hidden" -> allowed.contains("hidden")
+            "all" -> true
+            else -> allOn || allowed.contains(code)
+        }
     // An ordinary user sees only the allowed items. If the server is old and sent
     // nothing, allowed = ["all"] → everything is allowed.
     // "All" with the hidden shown — admin only: the hidden is not available to an
     // ordinary user, and the item would be a copy of the first one
-    val options = if (isAdmin) all else all.filter {
-        it.first != "all" && enabled(codeOf(it.first))
-    }
+    val options =
+        if (isAdmin) {
+            all
+        } else {
+            all.filter {
+                it.first != "all" && enabled(codeOf(it.first))
+            }
+        }
     Box {
         Icon(
             painterResource(R.drawable.ic_filter),
@@ -1935,14 +2052,15 @@ private fun KindMenu(
             tint = if (current.isBlank()) WebColors.Muted else WebColors.Accent,
             // the funnel fills almost the whole canvas and looks bigger next to the
             // strips/folder — we shrink it a little so that the optics match
-            modifier = Modifier
-                .size(18.dp)
-                .clickable { open = true }
+            modifier =
+                Modifier
+                    .size(18.dp)
+                    .clickable { open = true },
         )
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
-            modifier = Modifier.background(WebColors.Panel2)
+            modifier = Modifier.background(WebColors.Panel2),
         ) {
             options.forEach { (code, name, icon) ->
                 val on = enabled(codeOf(code))
@@ -1951,40 +2069,42 @@ private fun KindMenu(
                         Icon(
                             painterResource(icon),
                             contentDescription = null,
-                            tint = when {
-                                code == current -> WebColors.Accent
-                                // "Hidden" is not a "disabled" item but a separate tick:
-                                // there is no need to show it grey
-                                isAdmin && !on && code != "hidden" ->
-                                    WebColors.Muted.copy(alpha = 0.55f)
-                                else -> WebColors.Muted
-                            },
-                            modifier = Modifier.size(16.dp)
+                            tint =
+                                when {
+                                    code == current -> WebColors.Accent
+                                    // "Hidden" is not a "disabled" item but a separate tick:
+                                    // there is no need to show it grey
+                                    isAdmin && !on && code != "hidden" ->
+                                        WebColors.Muted.copy(alpha = 0.55f)
+                                    else -> WebColors.Muted
+                                },
+                            modifier = Modifier.size(16.dp),
                         )
                     },
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            name,
-                            fontSize = 14.sp,
-                            color = when {
-                                code == current -> WebColors.Accent
-                                // for the admin "Hidden" is always of the normal colour: it
-                                // is not the same as an item forbidden by the setting
-                                isAdmin && !on && code != "hidden" -> WebColors.Muted
-                                else -> WebColors.Text
-                            }
-                        )
-                        // the digit on the right: one can see that "Photos and video" = "Photos" + "Video"
-                        val n = counts[if (code.isEmpty()) "visible" else code]
-                        if (n != null) {
-                            Spacer(Modifier.width(10.dp))
                             Text(
-                                fmtCount(n),
-                                fontSize = 12.sp,
-                                color = WebColors.Muted
+                                name,
+                                fontSize = 14.sp,
+                                color =
+                                    when {
+                                        code == current -> WebColors.Accent
+                                        // for the admin "Hidden" is always of the normal colour: it
+                                        // is not the same as an item forbidden by the setting
+                                        isAdmin && !on && code != "hidden" -> WebColors.Muted
+                                        else -> WebColors.Text
+                                    },
                             )
-                        }
+                            // the digit on the right: one can see that "Photos and video" = "Photos" + "Video"
+                            val n = counts[if (code.isEmpty()) "visible" else code]
+                            if (n != null) {
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    fmtCount(n),
+                                    fontSize = 12.sp,
+                                    color = WebColors.Muted,
+                                )
+                            }
                         }
                     },
                     // The "what others see" ticks are gone — the idea was dropped, the
@@ -1994,17 +2114,13 @@ private fun KindMenu(
                         open = false
                         // a disabled item is not available to an ordinary user
                         if (isAdmin || on) onPick(code)
-                    }
+                    },
                 )
             }
         }
     }
 }
 
-/**
- * Sorting — the standard pictogram (three strips).
- * Accented when the order differs from "newest first".
- */
 /** 26958 → "26 958": digits in groups with a narrow space, like in the web. */
 private fun fmtCount(n: Int): String {
     val s = n.toString()
@@ -2016,8 +2132,15 @@ private fun fmtCount(n: Int): String {
     return out.toString()
 }
 
+/**
+ * Sorting — the standard pictogram (three strips).
+ * Accented when the order differs from "newest first".
+ */
 @Composable
-private fun SortMenu(current: String, onPick: (String) -> Unit) {
+private fun SortMenu(
+    current: String,
+    onPick: (String) -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
 
     Box {
@@ -2025,14 +2148,15 @@ private fun SortMenu(current: String, onPick: (String) -> Unit) {
             painterResource(R.drawable.ic_sort),
             contentDescription = t("Порядок фото", "Photo order"),
             tint = if (current == "taken_desc") WebColors.Muted else WebColors.Accent,
-            modifier = Modifier
-                .size(22.dp)
-                .clickable { open = true }
+            modifier =
+                Modifier
+                    .size(22.dp)
+                    .clickable { open = true },
         )
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
-            modifier = Modifier.background(WebColors.Panel2)
+            modifier = Modifier.background(WebColors.Panel2),
         ) {
             SORTS.forEach { (code, name) ->
                 DropdownMenuItem(
@@ -2040,13 +2164,13 @@ private fun SortMenu(current: String, onPick: (String) -> Unit) {
                         Text(
                             name,
                             fontSize = 14.sp,
-                            color = if (code == current) WebColors.Accent else WebColors.Text
+                            color = if (code == current) WebColors.Accent else WebColors.Text,
                         )
                     },
                     onClick = {
                         open = false
                         onPick(code)
-                    }
+                    },
                 )
             }
         }
@@ -2055,27 +2179,37 @@ private fun SortMenu(current: String, onPick: (String) -> Unit) {
 
 /** The 📁 button in the toolbar — like `.foldersBtn`: expanded or the filter is on — accented. */
 @Composable
-private fun FoldersToggle(open: Boolean, active: Boolean, onClick: () -> Unit) {
+private fun FoldersToggle(
+    open: Boolean,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
     Icon(
         painterResource(R.drawable.ic_folder),
         contentDescription = t("Папки", "Folders"),
         tint = if (open || active) WebColors.Accent else WebColors.Muted,
-        modifier = Modifier
-            .size(22.dp)
-            .clickable { onClick() }
+        modifier =
+            Modifier
+                .size(22.dp)
+                .clickable { onClick() },
     )
 }
 
 /** The collections button: its own stack icon, so that it is not confused with folders. */
 @Composable
-private fun AlbumsToggle(open: Boolean, active: Boolean, onClick: () -> Unit) {
+private fun AlbumsToggle(
+    open: Boolean,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
     Icon(
         painterResource(R.drawable.ic_album),
         contentDescription = t("Альбомы", "Albums"),
         tint = if (open || active) WebColors.Accent else WebColors.Muted,
-        modifier = Modifier
-            .size(22.dp)
-            .clickable { onClick() }
+        modifier =
+            Modifier
+                .size(22.dp)
+                .clickable { onClick() },
     )
 }
 
@@ -2095,7 +2229,7 @@ private fun FolderPanel(
     onUp: () -> Unit,
     onSelf: () -> Unit,
     onPick: (String) -> Unit,
-    onFind: suspend (String) -> List<Folder>
+    onFind: suspend (String) -> List<Folder>,
 ) {
     // search by name at any depth: in a tree of hundreds of directories, leafing
     // deeper by hand is a matter of minutes, while a person usually remembers the name
@@ -2109,7 +2243,7 @@ private fun FolderPanel(
             searching = false
             return@LaunchedEffect
         }
-        delay(350)              // пауза после конца ввода, как у поиска фото
+        delay(350) // пауза после конца ввода, как у поиска фото
         searching = true
         found = onFind(text)
         searching = false
@@ -2119,7 +2253,7 @@ private fun FolderPanel(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(WebColors.Panel)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         // ---- folders on disk
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -2127,7 +2261,7 @@ private fun FolderPanel(
                 t("Папки", "Folders") + if (folders.isEmpty()) "" else " · ${folders.size}",
                 color = WebColors.Muted,
                 fontSize = 11.sp,
-                maxLines = 1
+                maxLines = 1,
             )
             // The search lives in the header — between "Folders · N" and the expand
             // arrow: a separate row ate the height of the list, and the right side was empty.
@@ -2138,13 +2272,14 @@ private fun FolderPanel(
                 singleLine = true,
                 textStyle = TextStyle(color = WebColors.Text, fontSize = 12.sp),
                 cursorBrush = SolidColor(WebColors.Accent),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(WebColors.Panel2)
-                    .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(WebColors.Panel2)
+                        .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp),
                 decorationBox = { inner ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -2154,7 +2289,7 @@ private fun FolderPanel(
                                     color = WebColors.Muted,
                                     fontSize = 11.5.sp,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             inner()
@@ -2164,13 +2299,14 @@ private fun FolderPanel(
                                 Icons.Filled.Clear,
                                 contentDescription = t("Очистить", "Clear"),
                                 tint = WebColors.Muted,
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clickable { q = "" }
+                                modifier =
+                                    Modifier
+                                        .size(14.dp)
+                                        .clickable { q = "" },
                             )
                         }
                     }
-                }
+                },
             )
             Spacer(Modifier.width(6.dp))
             // A 26 dp square — exactly like the "+" in the albums: two buttons in one
@@ -2182,12 +2318,12 @@ private fun FolderPanel(
                     .background(WebColors.Panel2)
                     .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
                     .clickable { onToggleExpand() },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     if (expanded) "\u2303" else "\u2304",
                     color = if (expanded) WebColors.Accent else WebColors.Muted,
-                    fontSize = 15.sp
+                    fontSize = 15.sp,
                 )
             }
         }
@@ -2197,27 +2333,30 @@ private fun FolderPanel(
                 .fillMaxWidth()
                 .heightIn(max = if (expanded) FOLDER_PANEL_MAX * 2 else FOLDER_PANEL_MAX)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            val items = if (q.isNotBlank()) {
-                // in the results the whole path from the root is visible, otherwise "2024" says nothing
-                found.map { f ->
-                    FolderRow("\ud83d\udcc1", f.rel ?: f.name, f.count, false) { onPick(f.path) }
+            val items =
+                if (q.isNotBlank()) {
+                    // in the results the whole path from the root is visible, otherwise "2024" says nothing
+                    found.map { f ->
+                        FolderRow("\ud83d\udcc1", f.rel ?: f.name, f.count, false) { onPick(f.path) }
+                    }
+                } else {
+                    buildList<FolderRow> {
+                        if (dir.isNotBlank()) {
+                            add(FolderRow("\u21b0", t("Наверх", "Up"), null, false) { onUp() })
+                            add(FolderRow("\ud83d\udcc1", t("Все альбомы", "All albums"), null, true) { onSelf() })
+                        }
+                        folders.forEach { f ->
+                            add(FolderRow("\ud83d\udcc1", f.name, f.count, false) { onPick(f.path) })
+                        }
+                    }
                 }
-            } else buildList<FolderRow> {
-                if (dir.isNotBlank()) {
-                    add(FolderRow("\u21b0", t("Наверх", "Up"), null, false) { onUp() })
-                    add(FolderRow("\ud83d\udcc1", t("Все альбомы", "All albums"), null, true) { onSelf() })
-                }
-                folders.forEach { f ->
-                    add(FolderRow("\ud83d\udcc1", f.name, f.count, false) { onPick(f.path) })
-                }
-            }
             // two columns, like in the web on a phone (flex-wrap)
             items.chunked(2).forEach { pair ->
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     pair.forEach { item ->
                         FolderItem(item, Modifier.weight(1f))
@@ -2228,14 +2367,17 @@ private fun FolderPanel(
             if (items.isEmpty()) {
                 Text(
                     if (q.isNotBlank()) {
-                        if (searching) t("Ищу…", "Searching…")
-                        else t("Папок с таким именем нет", "No folders with that name")
+                        if (searching) {
+                            t("Ищу…", "Searching…")
+                        } else {
+                            t("Папок с таким именем нет", "No folders with that name")
+                        }
                     } else {
                         t("Нет папок с фото", "No folders with photos")
                     },
                     color = WebColors.Muted,
                     fontSize = 13.sp,
-                    modifier = Modifier.padding(vertical = 6.dp)
+                    modifier = Modifier.padding(vertical = 6.dp),
                 )
             }
         }
@@ -2258,7 +2400,7 @@ private fun AutoScrollText(
     // false — the line travels by itself; true — it stays put until it is pulled by a
     // finger (that is how album names live: in a list of eight rows endless motion
     // irritates and makes it hard to hit the row with a finger).
-    manual: Boolean = false
+    manual: Boolean = false,
 ) {
     // We measure the width of the text separately and WITHOUT constraints: onTextLayout
     // gives layout.width, and that is already clipped by the parent, so the overflow
@@ -2266,15 +2408,16 @@ private fun AutoScrollText(
     var boxW by remember { mutableStateOf(0) }
     val measurer = rememberTextMeasurer()
     val baseStyle = LocalTextStyle.current
-    val textW = remember(text, fontSize) {
-        measurer.measure(
-            text = AnnotatedString(text),
-            style = baseStyle.merge(TextStyle(fontSize = fontSize)),
-            maxLines = 1,
-            softWrap = false,
-            constraints = Constraints()
-        ).size.width
-    }
+    val textW =
+        remember(text, fontSize) {
+            measurer.measure(
+                text = AnnotatedString(text),
+                style = baseStyle.merge(TextStyle(fontSize = fontSize)),
+                maxLines = 1,
+                softWrap = false,
+                constraints = Constraints(),
+            ).size.width
+        }
     val density = androidx.compose.ui.platform.LocalDensity.current
     // 8 dp of "air" after the last letter — like in a web marquee: without it the
     // text runs into the edge and breaks in the middle of a word.
@@ -2293,15 +2436,16 @@ private fun AutoScrollText(
                 .clipToBounds()
                 .onSizeChanged { boxW = it.width }
                 .draggable(
-                    state = rememberDraggableState { d ->
-                        offPx = (offPx + d).coerceIn(-overPx, 0f)
-                    },
+                    state =
+                        rememberDraggableState { d ->
+                            offPx = (offPx + d).coerceIn(-overPx, 0f)
+                        },
                     orientation = Orientation.Horizontal,
                     // the line does not "catch up" with the finger at once: a tap on
                     // the name still opens the album
-                    startDragImmediately = false
+                    startDragImmediately = false,
                 ),
-            contentAlignment = Alignment.CenterStart
+            contentAlignment = Alignment.CenterStart,
         ) {
             Text(
                 text,
@@ -2309,7 +2453,7 @@ private fun AutoScrollText(
                 fontSize = fontSize,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.offset { IntOffset(offPx.roundToInt(), 0) }
+                modifier = Modifier.offset { IntOffset(offPx.roundToInt(), 0) },
             )
         }
         return
@@ -2320,19 +2464,20 @@ private fun AutoScrollText(
     val phase by transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(cycle, easing = LinearEasing),
-            // Forward only: back and forth reads as twitching, not as "the line
-            // travels". The same logic as in the web.
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "albumNameShift"
+        animationSpec =
+            infiniteRepeatable(
+                animation = tween(cycle, easing = LinearEasing),
+                // Forward only: back and forth reads as twitching, not as "the line
+                // travels". The same logic as in the web.
+                repeatMode = RepeatMode.Restart,
+            ),
+        label = "albumNameShift",
     )
     Box(
         modifier
             .clipToBounds()
             .onSizeChanged { boxW = it.width },
-        contentAlignment = Alignment.CenterStart
+        contentAlignment = Alignment.CenterStart,
     ) {
         Text(
             text,
@@ -2342,9 +2487,10 @@ private fun AutoScrollText(
             softWrap = false,
             // the movement takes 82 % of the cycle: we stand for 9 % at the beginning
             // and 9 % at the end, so that the eye catches the first letter
-            modifier = Modifier.offset(
-                x = -(shift * ((phase - 0.09f) / 0.82f).coerceIn(0f, 1f))
-            )
+            modifier =
+                Modifier.offset(
+                    x = -(shift * ((phase - 0.09f) / 0.82f).coerceIn(0f, 1f)),
+                ),
         )
     }
 }
@@ -2367,14 +2513,19 @@ private fun AlbumsPanel(
     onCollapse: () -> Unit,
     onOpenAlbum: (VAlbum) -> Unit,
     onNewAlbum: () -> Unit,
-    onAlbumSettings: (VAlbum) -> Unit
+    onAlbumSettings: (VAlbum) -> Unit,
 ) {
     // Search by name: the albums are all loaded already, so we filter locally —
     // without a request for every letter.
     var q by rememberSaveable { mutableStateOf("") }
-    val shown = if (q.isBlank()) albums else albums.filter { a ->
-        a.displayName.lowercase().contains(q.trim().lowercase())
-    }
+    val shown =
+        if (q.isBlank()) {
+            albums
+        } else {
+            albums.filter { a ->
+                a.displayName.lowercase().contains(q.trim().lowercase())
+            }
+        }
     // We gather similar collections into folders by the same rule as in the admin
     // section ("Новый год · 2009" + "Новый год · 2012" → the folder "Новый год"). The
     // search filters the list before grouping — otherwise the not-found ones would hang in the folder.
@@ -2388,14 +2539,14 @@ private fun AlbumsPanel(
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(WebColors.Panel)
-            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 t("Альбомы", "Albums") + if (albums.isEmpty()) "" else " · ${albums.size}",
                 color = WebColors.Muted,
                 fontSize = 11.sp,
-                maxLines = 1
+                maxLines = 1,
             )
             // The search field — in the same place as for folders: between the title and the buttons.
             Spacer(Modifier.width(8.dp))
@@ -2405,13 +2556,14 @@ private fun AlbumsPanel(
                 singleLine = true,
                 textStyle = TextStyle(color = WebColors.Text, fontSize = 12.sp),
                 cursorBrush = SolidColor(WebColors.Accent),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(WebColors.Panel2)
-                    .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(WebColors.Panel2)
+                        .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp),
                 decorationBox = { inner ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -2421,7 +2573,7 @@ private fun AlbumsPanel(
                                     color = WebColors.Muted,
                                     fontSize = 11.5.sp,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                             inner()
@@ -2431,13 +2583,14 @@ private fun AlbumsPanel(
                                 Icons.Filled.Clear,
                                 contentDescription = t("Очистить", "Clear"),
                                 tint = WebColors.Muted,
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .clickable { q = "" }
+                                modifier =
+                                    Modifier
+                                        .size(14.dp)
+                                        .clickable { q = "" },
                             )
                         }
                     }
-                }
+                },
             )
             Spacer(Modifier.width(6.dp))
             // "+" instead of "+ New": the word took half of the header away from the search
@@ -2448,13 +2601,13 @@ private fun AlbumsPanel(
                     .background(WebColors.Panel2)
                     .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
                     .clickable { onNewAlbum() },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     "+",
                     color = WebColors.Accent,
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
                 )
             }
             Spacer(Modifier.width(6.dp))
@@ -2469,12 +2622,12 @@ private fun AlbumsPanel(
                     .background(WebColors.Panel2)
                     .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
                     .clickable { onToggleOpen() },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     if (open) "\u2303" else "\u2304",
                     color = if (open) WebColors.Accent else WebColors.Muted,
-                    fontSize = 15.sp
+                    fontSize = 15.sp,
                 )
             }
         }
@@ -2492,18 +2645,18 @@ private fun AlbumsPanel(
             Text(
                 t(
                     "Подборок пока нет — выделите фото и нажмите «В альбом»",
-                    "No albums yet — select photos and tap “To album”"
+                    "No albums yet — select photos and tap “To album”",
                 ),
                 color = WebColors.Muted,
                 fontSize = 12.sp,
-                modifier = Modifier.padding(vertical = 4.dp)
+                modifier = Modifier.padding(vertical = 4.dp),
             )
         } else if (shown.isEmpty()) {
             Text(
                 t("Альбомов с таким именем нет", "No albums with that name"),
                 color = WebColors.Muted,
                 fontSize = 12.sp,
-                modifier = Modifier.padding(vertical = 4.dp)
+                modifier = Modifier.padding(vertical = 4.dp),
             )
         } else {
             // There is no scroll inside the window: the list shows all collections, while
@@ -2514,11 +2667,11 @@ private fun AlbumsPanel(
                     .fillMaxWidth()
                     .then(
                         Modifier.heightIn(
-                            max = (rowH * rowLimit + 4 * (rowLimit - 1)).dp
-                        )
+                            max = (rowH * rowLimit + 4 * (rowLimit - 1)).dp,
+                        ),
                     )
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 // One album per row: people have long names, and in two columns they did
                 // not fit even with scrolling. A whole row — both the text is readable and
@@ -2542,10 +2695,14 @@ private fun AlbumsPanel(
                             title = g.key,
                             count = g.indexes.size,
                             open = open,
-                            hasActive = hasActive
+                            hasActive = hasActive,
                         ) {
-                            openFolders = if (open) openFolders - g.key
-                            else openFolders + g.key
+                            openFolders =
+                                if (open) {
+                                    openFolders - g.key
+                                } else {
+                                    openFolders + g.key
+                                }
                         }
                         if (open) {
                             g.indexes.forEach { i ->
@@ -2555,9 +2712,10 @@ private fun AlbumsPanel(
                                     active = a.id == activeAlbum,
                                     onOpen = { pick(a) },
                                     onSettings = { onAlbumSettings(a) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 14.dp)
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 14.dp),
                                 )
                             }
                         }
@@ -2568,22 +2726,26 @@ private fun AlbumsPanel(
                             active = a.id == activeAlbum,
                             onOpen = { pick(a) },
                             onSettings = { onAlbumSettings(a) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (!firstRowSeen && !rowMeasured)
-                                        Modifier.onGloballyPositioned {
-                                            val h = with(density) {
-                                                it.size.height.toDp().value.roundToInt()
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (!firstRowSeen && !rowMeasured) {
+                                            Modifier.onGloballyPositioned {
+                                                val h =
+                                                    with(density) {
+                                                        it.size.height.toDp().value.roundToInt()
+                                                    }
+                                                if (h > 0) {
+                                                    rowH = h
+                                                    rowMeasured = true
+                                                    firstRowSeen = true
+                                                }
                                             }
-                                            if (h > 0) {
-                                                rowH = h
-                                                rowMeasured = true
-                                                firstRowSeen = true
-                                            }
-                                        }
-                                    else Modifier
-                                )
+                                        } else {
+                                            Modifier
+                                        },
+                                    ),
                         )
                     }
                 }
@@ -2605,7 +2767,7 @@ private fun AlbumFolderHeader(
     count: Int,
     open: Boolean,
     hasActive: Boolean,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
 ) {
     Row(
         Modifier
@@ -2622,11 +2784,11 @@ private fun AlbumFolderHeader(
                     open -> WebColors.Accent.copy(alpha = 0.25f)
                     else -> WebColors.Line
                 },
-                RoundedCornerShape(9.dp)
+                RoundedCornerShape(9.dp),
             )
             .clickable { onToggle() }
             .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         // There is no triangle on the left — Vova asked to remove it entirely. Expanding
         // and collapsing is still a tap on the whole row, while openness is visible by
@@ -2640,7 +2802,7 @@ private fun AlbumFolderHeader(
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
         Text(count.toString(), color = WebColors.Muted, fontSize = 11.5.sp)
     }
@@ -2653,7 +2815,7 @@ private fun AlbumItem(
     active: Boolean,
     onOpen: () -> Unit,
     onSettings: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Row(
         modifier
@@ -2662,11 +2824,11 @@ private fun AlbumItem(
             .border(
                 1.dp,
                 if (active) WebColors.Accent.copy(alpha = 0.45f) else WebColors.Line,
-                RoundedCornerShape(9.dp)
+                RoundedCornerShape(9.dp),
             )
             .clickable { onOpen() }
             .padding(start = 10.dp, end = 0.dp, top = 3.dp, bottom = 3.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text("🖼", fontSize = 12.sp, color = WebColors.Muted)
         Spacer(Modifier.width(7.dp))
@@ -2678,7 +2840,7 @@ private fun AlbumItem(
             color = if (active) WebColors.AccentText else WebColors.Text,
             fontSize = 12.5.sp,
             modifier = Modifier.weight(1f),
-            manual = true
+            manual = true,
         )
         Spacer(Modifier.width(6.dp))
         // The number — at the right edge, before the icons: "how many photos" is read
@@ -2688,7 +2850,7 @@ private fun AlbumItem(
                 fmtNum(album.count),
                 color = WebColors.Muted,
                 fontSize = 11.sp,
-                maxLines = 1
+                maxLines = 1,
             )
             Spacer(Modifier.width(4.dp))
         }
@@ -2714,7 +2876,7 @@ private fun AlbumItem(
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { onSettings() }
                     .padding(end = 3.dp),
-                contentAlignment = Alignment.CenterEnd
+                contentAlignment = Alignment.CenterEnd,
             ) {
                 Text("⚙", fontSize = 16.sp, color = WebColors.Muted)
             }
@@ -2736,7 +2898,7 @@ private fun AlbumSettingsDialog(
     onToggle: (Boolean) -> Unit,
     onRename: suspend (String) -> String?,
     onDelete: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     // The name saves itself, like the other settings: 900 ms after the end of typing.
     // There is no "Save" button — it is needed by actions, not by properties.
@@ -2795,182 +2957,185 @@ private fun AlbumSettingsDialog(
             // The "Saving…" plate lives in the common layer over the screen, but a dialog
             // is a separate window, so we draw the pill here as well, in the centre.
             Box {
-            if (Saving.visible) {
-                Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
-                    SavingPill()
-                }
-            }
-            Column {
-                // A stranger's album cannot be renamed or shared — in its settings exactly
-                // one action remains: hide it at home.
-                if (album.canEdit) {
-                Text(t("Название", "Name"), color = WebColors.Muted, fontSize = 11.sp)
-                Spacer(Modifier.height(4.dp))
-                BasicTextField(
-                    value = name,
-                    onValueChange = { name = it.take(60) },
-                    singleLine = true,
-                    textStyle = TextStyle(color = WebColors.Text, fontSize = 14.sp),
-                    cursorBrush = SolidColor(WebColors.Accent),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(38.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(WebColors.Panel2)
-                        .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp)
-                        // Left the field — we save at once, without waiting for the pause: the
-                        // dialog is closed faster than 900 ms pass.
-                        .onFocusChanged { if (!it.hasFocus) scope.launch { pushName() } },
-                    decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.CenterStart) { inner() }
+                if (Saving.visible) {
+                    Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+                        SavingPill()
                     }
-                )
-                if (hint.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        hint,
-                        color = if (hintBad) WebColors.Bad else WebColors.Muted,
-                        fontSize = 11.5.sp
-                    )
                 }
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onToggle(!album.visibleAll) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Checkbox(
-                        checked = album.visibleAll,
-                        onCheckedChange = { onToggle(it) },
-                        // a little smaller than the standard: the tick is not the main
-                        // element here, and the row is tall without it
-                        modifier = Modifier.size(18.dp)
-                    )
-                    // a little square right against the text read as one stuck-together
-                    // row — we keep a gap
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        t("Доступен всем", "Visible to all"),
-                        color = WebColors.Text,
-                        fontSize = 14.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    // A grey fill on a dark panel merged with the background. Now the
-                    // circle is accented: a blue outline, a bluish backing and a light
-                    // letter — one can see that it is a button.
-                    Box(
-                        Modifier
-                            .size(20.dp)
-                            .clip(CircleShape)
-                            .background(
-                                WebColors.Accent.copy(alpha = if (showNote) 0.34f else 0.16f)
+                Column {
+                    // A stranger's album cannot be renamed or shared — in its settings exactly
+                    // one action remains: hide it at home.
+                    if (album.canEdit) {
+                        Text(t("Название", "Name"), color = WebColors.Muted, fontSize = 11.sp)
+                        Spacer(Modifier.height(4.dp))
+                        BasicTextField(
+                            value = name,
+                            onValueChange = { name = it.take(60) },
+                            singleLine = true,
+                            textStyle = TextStyle(color = WebColors.Text, fontSize = 14.sp),
+                            cursorBrush = SolidColor(WebColors.Accent),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(WebColors.Panel2)
+                                    .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp)
+                                    // Left the field — we save at once, without waiting for the pause: the
+                                    // dialog is closed faster than 900 ms pass.
+                                    .onFocusChanged { if (!it.hasFocus) scope.launch { pushName() } },
+                            decorationBox = { inner ->
+                                Box(contentAlignment = Alignment.CenterStart) { inner() }
+                            },
+                        )
+                        if (hint.isNotEmpty()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                hint,
+                                color = if (hintBad) WebColors.Bad else WebColors.Muted,
+                                fontSize = 11.5.sp,
                             )
-                            .border(1.dp, WebColors.Accent.copy(alpha = 0.65f), CircleShape)
-                            .clickable { showNote = !showNote },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "i",
-                            color = WebColors.Text,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-                if (showNote) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        t(
-                            "Пока галочки нет, альбом видите только вы. С галочкой он " +
-                                "появится в полке альбомов у остальных, и они смогут " +
-                                "смотреть файлы. Менять состав по-прежнему сможете только вы.",
-                            "Without the check the album is yours only. With it, everyone " +
-                                "sees the album in their list and can view the files. " +
-                                "Only you can change what is inside."
-                        ),
-                        color = WebColors.Muted,
-                        fontSize = 12.sp
-                    )
-                }
-                }
-                if (album.canHide) {
-                    Spacer(Modifier.height(10.dp))
-                    // The "›" arrow promised a transition to another screen, while the
-                    // row simply hides the album. The explanation moved under "i": a
-                    // paragraph under the row pushed "Done" and "Delete" away.
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            t("Скрыть из моих подборок", "Hide from my albums"),
-                            color = WebColors.Accent,
-                            fontSize = 14.sp,
-                            modifier = Modifier
-                                .weight(1f)
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
                                 .clip(RoundedCornerShape(8.dp))
-                                .clickable { onHide() }
-                                .padding(vertical = 6.dp)
-                        )
-                        InfoDot(on = showHideNote) { showHideNote = !showHideNote }
+                                .clickable { onToggle(!album.visibleAll) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = album.visibleAll,
+                                onCheckedChange = { onToggle(it) },
+                                // a little smaller than the standard: the tick is not the main
+                                // element here, and the row is tall without it
+                                modifier = Modifier.size(18.dp),
+                            )
+                            // a little square right against the text read as one stuck-together
+                            // row — we keep a gap
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                t("Доступен всем", "Visible to all"),
+                                color = WebColors.Text,
+                                fontSize = 14.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            // A grey fill on a dark panel merged with the background. Now the
+                            // circle is accented: a blue outline, a bluish backing and a light
+                            // letter — one can see that it is a button.
+                            Box(
+                                Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        WebColors.Accent.copy(alpha = if (showNote) 0.34f else 0.16f),
+                                    )
+                                    .border(1.dp, WebColors.Accent.copy(alpha = 0.65f), CircleShape)
+                                    .clickable { showNote = !showNote },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "i",
+                                    color = WebColors.Text,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                        if (showNote) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                t(
+                                    "Пока галочки нет, альбом видите только вы. С галочкой он " +
+                                        "появится в полке альбомов у остальных, и они смогут " +
+                                        "смотреть файлы. Менять состав по-прежнему сможете только вы.",
+                                    "Without the check the album is yours only. With it, everyone " +
+                                        "sees the album in their list and can view the files. " +
+                                        "Only you can change what is inside.",
+                                ),
+                                color = WebColors.Muted,
+                                fontSize = 12.sp,
+                            )
+                        }
                     }
-                    if (showHideNote) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            t(
-                                "Альбом исчезнет из списка у вас, у владельца " +
-                                    "останется. Вернуть его можно в настройках → " +
-                                    "«Просмотр».",
-                                "The album disappears from your list but stays " +
-                                    "with its owner. You can bring it back in " +
-                                    "settings → “View”."
-                            ),
-                            color = WebColors.Muted,
-                            fontSize = 11.5.sp
-                        )
+                    if (album.canHide) {
+                        Spacer(Modifier.height(10.dp))
+                        // The "›" arrow promised a transition to another screen, while the
+                        // row simply hides the album. The explanation moved under "i": a
+                        // paragraph under the row pushed "Done" and "Delete" away.
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                t("Скрыть из моих подборок", "Hide from my albums"),
+                                color = WebColors.Accent,
+                                fontSize = 14.sp,
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onHide() }
+                                        .padding(vertical = 6.dp),
+                            )
+                            InfoDot(on = showHideNote) { showHideNote = !showHideNote }
+                        }
+                        if (showHideNote) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                t(
+                                    "Альбом исчезнет из списка у вас, у владельца " +
+                                        "останется. Вернуть его можно в настройках → " +
+                                        "«Просмотр».",
+                                    "The album disappears from your list but stays " +
+                                        "with its owner. You can bring it back in " +
+                                        "settings → “View”.",
+                                ),
+                                color = WebColors.Muted,
+                                fontSize = 11.5.sp,
+                            )
+                        }
+                    }
+                    // The link is needed for a private album too: that is exactly what is
+                    // sent to a guest. So the row stands apart from the "Available to everyone" tick.
+                    if (album.canEdit) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                t("Ссылка для гостей", "Guest link"),
+                                color = WebColors.Accent,
+                                fontSize = 14.sp,
+                                modifier =
+                                    Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { showGuest = true }
+                                        .padding(vertical = 6.dp),
+                            )
+                            InfoDot(on = showGuestNote) { showGuestNote = !showGuestNote }
+                        }
+                        if (showGuestNote) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                t(
+                                    "Открывается без входа и пароля от галереи. Гость " +
+                                        "увидит только этот альбом. Ссылку можно закрыть " +
+                                        "паролем, ограничить сроком и разрешить загрузку.",
+                                    "Opens without signing in. The guest sees only this " +
+                                        "album. You can add a password, set an expiry " +
+                                        "and allow uploads.",
+                                ),
+                                color = WebColors.Muted,
+                                fontSize = 11.5.sp,
+                            )
+                        }
                     }
                 }
-                // The link is needed for a private album too: that is exactly what is
-                // sent to a guest. So the row stands apart from the "Available to everyone" tick.
-                if (album.canEdit) {
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            t("Ссылка для гостей", "Guest link"),
-                            color = WebColors.Accent,
-                            fontSize = 14.sp,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { showGuest = true }
-                                .padding(vertical = 6.dp)
-                        )
-                        InfoDot(on = showGuestNote) { showGuestNote = !showGuestNote }
-                    }
-                    if (showGuestNote) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            t(
-                                "Открывается без входа и пароля от галереи. Гость " +
-                                    "увидит только этот альбом. Ссылку можно закрыть " +
-                                    "паролем, ограничить сроком и разрешить загрузку.",
-                                "Opens without signing in. The guest sees only this " +
-                                    "album. You can add a password, set an expiry " +
-                                    "and allow uploads."
-                            ),
-                            color = WebColors.Muted,
-                            fontSize = 11.5.sp
-                        )
-                    }
-                }
-            }
             }
         },
         confirmButton = {
@@ -2984,7 +3149,7 @@ private fun AlbumSettingsDialog(
                     Text(t("Удалить", "Delete"), color = WebColors.Bad)
                 }
             }
-        }
+        },
     )
 }
 
@@ -2995,7 +3160,10 @@ private fun AlbumSettingsDialog(
  * dead at once.
  */
 @Composable
-private fun AlbumLinkDialog(album: VAlbum, onClose: () -> Unit) {
+private fun AlbumLinkDialog(
+    album: VAlbum,
+    onClose: () -> Unit,
+) {
     val context = LocalContext.current
     val repo = remember { GalleryRepository(context) }
     val scope = rememberCoroutineScope()
@@ -3034,8 +3202,9 @@ private fun AlbumLinkDialog(album: VAlbum, onClose: () -> Unit) {
     }
 
     fun copy(text: String) {
-        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-            as android.content.ClipboardManager
+        val cm =
+            context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                as android.content.ClipboardManager
         cm.setPrimaryClip(android.content.ClipData.newPlainText(t("Ссылка", "Link"), text))
         hint = t("Ссылка скопирована", "Link copied")
         hintBad = false
@@ -3051,10 +3220,10 @@ private fun AlbumLinkDialog(album: VAlbum, onClose: () -> Unit) {
                         "Гость откроет ссылку в браузере и увидит только этот альбом. " +
                             "Вход в галерею не нужен.",
                         "The guest opens the link in a browser and sees only this album. " +
-                            "No sign-in needed."
+                            "No sign-in needed.",
                     ),
                     color = WebColors.Muted,
-                    fontSize = 11.5.sp
+                    fontSize = 11.5.sp,
                 )
 
                 Spacer(Modifier.height(10.dp))
@@ -3068,21 +3237,24 @@ private fun AlbumLinkDialog(album: VAlbum, onClose: () -> Unit) {
                             Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .background(
-                                    if (on) WebColors.Accent.copy(alpha = 0.26f) else WebColors.Panel2
+                                    if (on) WebColors.Accent.copy(alpha = 0.26f) else WebColors.Panel2,
                                 )
                                 .border(
                                     1.dp,
                                     if (on) WebColors.Accent.copy(alpha = 0.7f) else WebColors.Line,
-                                    RoundedCornerShape(8.dp)
+                                    RoundedCornerShape(8.dp),
                                 )
                                 .clickable { days = d }
-                                .padding(horizontal = 9.dp, vertical = 6.dp)
+                                .padding(horizontal = 9.dp, vertical = 6.dp),
                         ) {
                             Text(
-                                if (d == 0) t("Бессрочно", "Never")
-                                else t("$d дн.", "$d d."),
+                                if (d == 0) {
+                                    t("Бессрочно", "Never")
+                                } else {
+                                    t("$d дн.", "$d d.")
+                                },
                                 color = if (on) WebColors.Text else WebColors.Muted,
-                                fontSize = 12.sp
+                                fontSize = 12.sp,
                             )
                         }
                     }
@@ -3097,14 +3269,15 @@ private fun AlbumLinkDialog(album: VAlbum, onClose: () -> Unit) {
                     singleLine = true,
                     textStyle = TextStyle(color = WebColors.Text, fontSize = 14.sp),
                     cursorBrush = SolidColor(WebColors.Accent),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(WebColors.Panel2)
-                        .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp),
-                    decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { inner() } }
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(WebColors.Panel2)
+                            .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp),
+                    decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { inner() } },
                 )
 
                 Spacer(Modifier.height(8.dp))
@@ -3114,19 +3287,19 @@ private fun AlbumLinkDialog(album: VAlbum, onClose: () -> Unit) {
                         .clip(RoundedCornerShape(8.dp))
                         .clickable { allowUp = !allowUp }
                         .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(
                         checked = allowUp,
                         onCheckedChange = { allowUp = it },
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(18.dp),
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
                         t("Разрешить загрузку", "Allow uploads"),
                         color = WebColors.Text,
                         fontSize = 14.sp,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
                     )
                 }
 
@@ -3138,9 +3311,13 @@ private fun AlbumLinkDialog(album: VAlbum, onClose: () -> Unit) {
                         hint = t("Создаю…", "Creating…")
                         hintBad = false
                         scope.launch {
-                            val (link, err) = repo.createAlbumLink(
-                                album.id, days, pwd.trim().ifBlank { null }, allowUp
-                            )
+                            val (link, err) =
+                                repo.createAlbumLink(
+                                    album.id,
+                                    days,
+                                    pwd.trim().ifBlank { null },
+                                    allowUp,
+                                )
                             busy = false
                             if (link == null) {
                                 hint = err ?: t("Не получилось", "Failed")
@@ -3153,7 +3330,7 @@ private fun AlbumLinkDialog(album: VAlbum, onClose: () -> Unit) {
                             }
                         }
                     },
-                    enabled = !busy
+                    enabled = !busy,
                 ) {
                     Text(t("Создать ссылку", "Create link"), color = WebColors.Accent, fontSize = 14.sp)
                 }
@@ -3162,7 +3339,7 @@ private fun AlbumLinkDialog(album: VAlbum, onClose: () -> Unit) {
                     Text(
                         hint,
                         color = if (hintBad) WebColors.Bad else WebColors.Muted,
-                        fontSize = 11.5.sp
+                        fontSize = 11.5.sp,
                     )
                 }
 
@@ -3182,18 +3359,23 @@ private fun AlbumLinkDialog(album: VAlbum, onClose: () -> Unit) {
                                 color = WebColors.Accent,
                                 fontSize = 12.sp,
                                 maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
                             )
                             val bits = mutableListOf(daysText(link.expires))
                             if (link.password) bits.add(t("с паролем", "password"))
-                            bits.add(if (link.upload) t("можно загружать", "upload on")
-                            else t("только просмотр", "view only"))
+                            bits.add(
+                                if (link.upload) {
+                                    t("можно загружать", "upload on")
+                                } else {
+                                    t("только просмотр", "view only")
+                                },
+                            )
                             if (link.views > 0) bits.add(t("открыли ${link.views}", "${link.views} views"))
                             if (link.uploads > 0) bits.add(t("загружено ${link.uploads}", "${link.uploads} files"))
                             Text(
                                 bits.joinToString(" · "),
                                 color = WebColors.Muted,
-                                fontSize = 11.sp
+                                fontSize = 11.sp,
                             )
                             Row {
                                 TextButton(onClick = { copy(link.url) }) {
@@ -3216,7 +3398,7 @@ private fun AlbumLinkDialog(album: VAlbum, onClose: () -> Unit) {
                                             }
                                         }
                                     },
-                                    enabled = killing != link.token
+                                    enabled = killing != link.token,
                                 ) {
                                     Text(t("Отозвать", "Revoke"), color = WebColors.Bad, fontSize = 12.5.sp)
                                 }
@@ -3228,7 +3410,7 @@ private fun AlbumLinkDialog(album: VAlbum, onClose: () -> Unit) {
         },
         confirmButton = {
             TextButton(onClick = onClose) { Text(t("Закрыть", "Close")) }
-        }
+        },
     )
 }
 
@@ -3237,12 +3419,15 @@ private class FolderRow(
     val name: String,
     val count: Int?,
     val self: Boolean,
-    val onClick: () -> Unit
+    val onClick: () -> Unit,
 )
 
 /** A folder row — like `.folder`: an icon, the name with an ellipsis, the counter on the right. */
 @Composable
-private fun FolderItem(item: FolderRow, modifier: Modifier = Modifier) {
+private fun FolderItem(
+    item: FolderRow,
+    modifier: Modifier = Modifier,
+) {
     Row(
         modifier
             .clip(RoundedCornerShape(9.dp))
@@ -3250,25 +3435,26 @@ private fun FolderItem(item: FolderRow, modifier: Modifier = Modifier) {
             .border(
                 1.dp,
                 if (item.self) WebColors.Accent.copy(alpha = 0.45f) else WebColors.Line,
-                RoundedCornerShape(9.dp)
+                RoundedCornerShape(9.dp),
             )
             .clickable { item.onClick() }
             .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(item.icon, fontSize = 12.sp, color = WebColors.Muted)
         Spacer(Modifier.width(7.dp))
         Text(
             item.name,
-            color = when {
-                item.self -> WebColors.AccentText
-                item.icon == "↰" -> WebColors.Muted
-                else -> WebColors.Text
-            },
+            color =
+                when {
+                    item.self -> WebColors.AccentText
+                    item.icon == "↰" -> WebColors.Muted
+                    else -> WebColors.Text
+                },
             fontSize = 12.5.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
         item.count?.let {
             Spacer(Modifier.width(6.dp))
@@ -3279,7 +3465,12 @@ private fun FolderItem(item: FolderRow, modifier: Modifier = Modifier) {
 
 /** A year card — like `.year`: a 14 px semibold label, an 11 px muted counter. */
 @Composable
-private fun YearCard(label: String, count: Int, active: Boolean, onClick: () -> Unit) {
+private fun YearCard(
+    label: String,
+    count: Int,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
     val bg = if (active) WebColors.AccentSoft else WebColors.Panel
     val line = if (active) WebColors.Accent else WebColors.Line
     Column(
@@ -3289,18 +3480,18 @@ private fun YearCard(label: String, count: Int, active: Boolean, onClick: () -> 
             .border(1.dp, line, RoundedCornerShape(9.dp))
             .clickable { onClick() }
             .padding(horizontal = 11.dp, vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             label,
             color = if (active) WebColors.AccentText else WebColors.Text,
             fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
         )
         Text(
             fmtNum(count),
             color = if (active) WebColors.AccentMuted else WebColors.Muted,
-            fontSize = 11.sp
+            fontSize = 11.sp,
         )
     }
 }
@@ -3314,7 +3505,7 @@ private fun YearCard(label: String, count: Int, active: Boolean, onClick: () -> 
 private fun MonthGrid(
     months: List<MonthEntry>,
     activeMonth: Int?,
-    onPick: (Int) -> Unit
+    onPick: (Int) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // like in the web on a narrow screen: minmax(104px), gap 6
@@ -3325,7 +3516,7 @@ private fun MonthGrid(
             months.chunked(cols).forEach { row ->
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(gap)
+                    horizontalArrangement = Arrangement.spacedBy(gap),
                 ) {
                     row.forEach { m ->
                         MonthCard(
@@ -3334,7 +3525,7 @@ private fun MonthGrid(
                             // a second tap on the chosen month clears the choice = the whole year
                             active = activeMonth == m.month,
                             enabled = m.count > 0,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1f),
                         ) { onPick(m.month) }
                     }
                     repeat(cols - row.size) { Spacer(Modifier.weight(1f)) }
@@ -3351,15 +3542,16 @@ private fun MonthCard(
     active: Boolean,
     enabled: Boolean,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     val bg = if (active) WebColors.AccentSoft else WebColors.Panel
     val line = if (active) WebColors.Accent else WebColors.Line
-    val fg = when {
-        !enabled -> WebColors.Text.copy(alpha = 0.3f)
-        active -> WebColors.AccentText
-        else -> WebColors.Text
-    }
+    val fg =
+        when {
+            !enabled -> WebColors.Text.copy(alpha = 0.3f)
+            active -> WebColors.AccentText
+            else -> WebColors.Text
+        }
     Row(
         modifier
             .clip(RoundedCornerShape(9.dp))
@@ -3367,7 +3559,7 @@ private fun MonthCard(
             .border(1.dp, line, RoundedCornerShape(9.dp))
             .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             name,
@@ -3375,16 +3567,17 @@ private fun MonthCard(
             fontSize = 12.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
         Text(
             if (count > 0) fmtNum(count) else "—",
-            color = when {
-                active -> WebColors.AccentMuted
-                enabled -> WebColors.Muted
-                else -> WebColors.Muted.copy(alpha = 0.3f)
-            },
-            fontSize = 11.sp
+            color =
+                when {
+                    active -> WebColors.AccentMuted
+                    enabled -> WebColors.Muted
+                    else -> WebColors.Muted.copy(alpha = 0.3f)
+                },
+            fontSize = 11.sp,
         )
     }
 }
@@ -3399,7 +3592,10 @@ private fun MonthCard(
  * plate with a live filter is the worst of the options.
  */
 @Composable
-private fun AskRow(ask: AskInfo, onClear: () -> Unit) {
+private fun AskRow(
+    ask: AskInfo,
+    onClear: () -> Unit,
+) {
     val chips = ArrayList<Pair<String, Color>>()
     if (ask.person.isNotBlank()) {
         chips.add(t("👤 ${ask.person}", "👤 ${ask.person}") to Color(0xFF9FC0FF))
@@ -3421,12 +3617,12 @@ private fun AskRow(ask: AskInfo, onClear: () -> Unit) {
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             .padding(vertical = 3.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             t("Понял так:", "Understood as:"),
             color = WebColors.Muted,
-            fontSize = 12.5.sp
+            fontSize = 12.5.sp,
         )
         chips.forEach { (label, color) ->
             Spacer(Modifier.width(6.dp))
@@ -3435,9 +3631,10 @@ private fun AskRow(ask: AskInfo, onClear: () -> Unit) {
                 color = color,
                 fontSize = 12.5.sp,
                 maxLines = 1,
-                modifier = Modifier
-                    .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 9.dp, vertical = 3.dp)
+                modifier =
+                    Modifier
+                        .border(1.dp, color.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 9.dp, vertical = 3.dp),
             )
         }
         Spacer(Modifier.width(8.dp))
@@ -3445,9 +3642,10 @@ private fun AskRow(ask: AskInfo, onClear: () -> Unit) {
             "✕",
             color = WebColors.Muted,
             fontSize = 14.sp,
-            modifier = Modifier
-                .clickable { onClear() }
-                .padding(horizontal = 6.dp, vertical = 2.dp)
+            modifier =
+                Modifier
+                    .clickable { onClear() }
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
         )
     }
 }
@@ -3456,22 +3654,34 @@ private fun AskRow(ask: AskInfo, onClear: () -> Unit) {
 @Composable
 private fun askTimeRu(ask: AskInfo): String {
     val mons = ask.months.sorted()
-    val season = when (mons) {
-        listOf(1, 2, 12) -> t("зима", "winter")
-        listOf(3, 4, 5) -> t("весна", "spring")
-        listOf(6, 7, 8) -> t("лето", "summer")
-        listOf(9, 10, 11) -> t("осень", "autumn")
-        else -> ""
-    }
+    val season =
+        when (mons) {
+            listOf(1, 2, 12) -> t("зима", "winter")
+            listOf(3, 4, 5) -> t("весна", "spring")
+            listOf(6, 7, 8) -> t("лето", "summer")
+            listOf(9, 10, 11) -> t("осень", "autumn")
+            else -> ""
+        }
     val parts = ArrayList<String>()
     if (season.isNotEmpty()) {
         parts.add(season)
     } else if (mons.size == 1) {
         // its own list: MONTH_NAMES lives in the private companion of the ViewModel
-        val names = arrayOf(
-            "январь", "февраль", "март", "апрель", "май", "июнь",
-            "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"
-        )
+        val names =
+            arrayOf(
+                "январь",
+                "февраль",
+                "март",
+                "апрель",
+                "май",
+                "июнь",
+                "июль",
+                "август",
+                "сентябрь",
+                "октябрь",
+                "ноябрь",
+                "декабрь",
+            )
         parts.add(t(names[mons[0] - 1], Lang.month(mons[0])))
     } else if (mons.isNotEmpty()) {
         parts.add(mons.joinToString(", "))
@@ -3483,12 +3693,15 @@ private fun askTimeRu(ask: AskInfo): String {
 }
 
 @Composable
-private fun StatusBar(state: UiState, onClearDir: () -> Unit) {
+private fun StatusBar(
+    state: UiState,
+    onClearDir: () -> Unit,
+) {
     val text = gridStatusText(state) ?: return
 
     Row(
         Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text,
@@ -3496,14 +3709,14 @@ private fun StatusBar(state: UiState, onClearDir: () -> Unit) {
             fontSize = 13.sp,
             modifier = Modifier.weight(1f),
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
         )
         if (state.dir.isNotBlank()) {
             Text(
                 t("✕ альбом", "✕ album"),
                 color = WebColors.Accent,
                 fontSize = 13.sp,
-                modifier = Modifier.clickable { onClearDir() }
+                modifier = Modifier.clickable { onClearDir() },
             )
         }
     }
@@ -3515,19 +3728,21 @@ internal fun Chip(
     label: String,
     active: Boolean,
     enabled: Boolean = true,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
-    val bg = when {
-        active -> WebColors.AccentSoft
-        !enabled -> WebColors.Panel2.copy(alpha = 0.5f)
-        else -> WebColors.Panel2
-    }
+    val bg =
+        when {
+            active -> WebColors.AccentSoft
+            !enabled -> WebColors.Panel2.copy(alpha = 0.5f)
+            else -> WebColors.Panel2
+        }
     val line = if (active) WebColors.Accent.copy(alpha = 0.45f) else WebColors.Line
-    val fg = when {
-        active -> WebColors.AccentText
-        !enabled -> WebColors.Muted.copy(alpha = 0.45f)
-        else -> WebColors.Text
-    }
+    val fg =
+        when {
+            active -> WebColors.AccentText
+            !enabled -> WebColors.Muted.copy(alpha = 0.45f)
+            else -> WebColors.Text
+        }
     Row(
         Modifier
             .clip(RoundedCornerShape(9.dp))
@@ -3535,7 +3750,7 @@ internal fun Chip(
             .border(1.dp, line, RoundedCornerShape(9.dp))
             .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 11.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = fg, fontSize = 13.sp, maxLines = 1)
     }
@@ -3554,7 +3769,7 @@ private fun EventBand(
     onCollapse: (Boolean) -> Unit,
     onClose: () -> Unit,
     onAccept: (EventChip) -> Unit,
-    onSkip: (EventChip) -> Unit
+    onSkip: (EventChip) -> Unit,
 ) {
     val context = LocalContext.current
     Column(
@@ -3563,7 +3778,7 @@ private fun EventBand(
             .clip(RoundedCornerShape(12.dp))
             .background(WebColors.Panel)
             .border(1.dp, WebColors.Line, RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = if (collapsed) 8.dp else 10.dp)
+            .padding(horizontal = 10.dp, vertical = if (collapsed) 8.dp else 10.dp),
     ) {
         Row(
             // A tap on the header — collapse and expand. There is no separate minus
@@ -3572,7 +3787,7 @@ private fun EventBand(
             Modifier
                 .fillMaxWidth()
                 .clickable { onCollapse(!collapsed) },
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             // The width is taken by the title, not by an intermediate Spacer: otherwise
             // in the collapsed state the counter pulled the cross along, and it slid
@@ -3583,14 +3798,14 @@ private fun EventBand(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             )
             if (collapsed) {
                 Text(
                     "▸ " + fmtNum(chips.size),
                     color = WebColors.Muted,
                     fontSize = 12.sp,
-                    modifier = Modifier.padding(start = 6.dp, end = 2.dp)
+                    modifier = Modifier.padding(start = 6.dp, end = 2.dp),
                 )
             }
             // The cross — exactly like on the "On this day" shelf: the same BandBtn
@@ -3608,26 +3823,27 @@ private fun EventBand(
                         .clip(RoundedCornerShape(10.dp))
                         .background(WebColors.Panel2)
                         .padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         Modifier
                             .size(56.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(WebColors.Panel2)
+                            .background(WebColors.Panel2),
                     ) {
                         if (src != null) {
                             AsyncImage(
                                 // we do not build the ImageRequest in the composition
                                 // body: without remember it was recreated on every frame
                                 // of scrolling and the picture flickered
-                                model = remember(chip.cover) {
-                                    ImageRequest.Builder(context)
-                                        .data(src).crossfade(true).build()
-                                },
+                                model =
+                                    remember(chip.cover) {
+                                        ImageRequest.Builder(context)
+                                            .data(src).crossfade(true).build()
+                                    },
                                 contentDescription = chip.title,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier.fillMaxSize(),
                             )
                         }
                     }
@@ -3639,7 +3855,7 @@ private fun EventBand(
                             chip.title,
                             color = WebColors.Text,
                             fontSize = 13.sp,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
                             fmtNum(chip.photos) + t(" фото", " photos") +
@@ -3647,7 +3863,7 @@ private fun EventBand(
                             color = WebColors.Muted,
                             fontSize = 11.sp,
                             maxLines = 1,
-                            modifier = Modifier.padding(top = 1.dp, bottom = 5.dp)
+                            modifier = Modifier.padding(top = 1.dp, bottom = 5.dp),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             // "Make" and "No thanks" are twins: the first used to be
@@ -3659,13 +3875,13 @@ private fun EventBand(
                                     .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
                                     // 34 dp — a finger, not a cursor
                                     .clickable { onAccept(chip) }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
                             ) {
                                 Text(
                                     t("Собрать", "Build"),
                                     color = WebColors.Text,
                                     fontSize = 12.sp,
-                                    maxLines = 1
+                                    maxLines = 1,
                                 )
                             }
                             Box(
@@ -3673,13 +3889,13 @@ private fun EventBand(
                                     .clip(RoundedCornerShape(7.dp))
                                     .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
                                     .clickable { onSkip(chip) }
-                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
                             ) {
                                 Text(
                                     t("Не надо", "Skip"),
                                     color = WebColors.Text,
                                     fontSize = 12.sp,
-                                    maxLines = 1
+                                    maxLines = 1,
                                 )
                             }
                         }
@@ -3695,19 +3911,25 @@ private fun EventBand(
  * used to be drawn by hand inside its place in the album settings.
  */
 @Composable
-private fun InfoDot(on: Boolean, onClick: () -> Unit) {
+private fun InfoDot(
+    on: Boolean,
+    onClick: () -> Unit,
+) {
     Box(
         Modifier
             .padding(start = 8.dp)
             .size(19.dp)
             .clip(CircleShape)
             .background(
-                if (on) WebColors.Accent.copy(alpha = 0.38f)
-                else WebColors.Accent.copy(alpha = 0.18f)
+                if (on) {
+                    WebColors.Accent.copy(alpha = 0.38f)
+                } else {
+                    WebColors.Accent.copy(alpha = 0.18f)
+                },
             )
             .border(1.dp, WebColors.Accent.copy(alpha = 0.65f), CircleShape)
             .clickable { onClick() },
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Text("i", color = WebColors.Text, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
@@ -3725,7 +3947,7 @@ private fun BandBtn(
     hint: String,
     atEdge: Boolean = false,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     Box(
         modifier
@@ -3733,7 +3955,7 @@ private fun BandBtn(
             .clip(RoundedCornerShape(7.dp))
             .clickable { onClick() }
             .padding(start = 8.dp, end = if (atEdge) 3.dp else 8.dp, top = 5.dp, bottom = 5.dp),
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Text(glyph, color = WebColors.Muted, fontSize = 14.sp, maxLines = 1)
     }
@@ -3754,7 +3976,7 @@ private fun MemoryBand(
     open: Boolean,
     onOpen: (String, Int?) -> Unit,
     onOpenChange: (Boolean) -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     Column(
@@ -3763,7 +3985,7 @@ private fun MemoryBand(
             .clip(RoundedCornerShape(12.dp))
             .background(WebColors.Panel)
             .border(1.dp, WebColors.Line, RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = if (open) 10.dp else 8.dp)
+            .padding(horizontal = 10.dp, vertical = if (open) 10.dp else 8.dp),
     ) {
         Row(
             Modifier
@@ -3771,7 +3993,7 @@ private fun MemoryBand(
                 // the header is one gesture: an open shelf collapses, a collapsed one
                 // expands. The separate minus is gone.
                 .clickable { onOpenChange(!open) },
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 t("В этот день · ", "On this day · ") + Lang.dayLabel(day),
@@ -3780,14 +4002,14 @@ private fun MemoryBand(
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             )
             if (!open) {
                 Text(
                     "▸ " + fmtNum(total),
                     color = WebColors.Muted,
                     fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
                 )
                 BandBtn("✕", t("Скрыть блок", "Hide"), atEdge = true) { onClose() }
             } else {
@@ -3795,11 +4017,12 @@ private fun MemoryBand(
                     t("Все ", "All ") + fmtNum(total),
                     color = WebColors.Muted,
                     fontSize = 12.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
-                        .clickable { onOpen(day, null) }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                    modifier =
+                        Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(1.dp, WebColors.Line, RoundedCornerShape(8.dp))
+                            .clickable { onOpen(day, null) }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                 )
                 BandBtn("✕", t("Скрыть блок", "Hide"), atEdge = true) { onClose() }
             }
@@ -3813,7 +4036,7 @@ private fun MemoryBand(
                     Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .background(WebColors.Panel2)
-                        .clickable { onOpen(day, g.year) }
+                        .clickable { onOpen(day, g.year) },
                 ) {
                     Row {
                         g.photos.forEach { p ->
@@ -3821,11 +4044,12 @@ private fun MemoryBand(
                             Box(Modifier.size(58.dp).background(WebColors.Panel2)) {
                                 if (src != null) {
                                     AsyncImage(
-                                        model = ImageRequest.Builder(context)
-                                            .data(src).crossfade(true).build(),
+                                        model =
+                                            ImageRequest.Builder(context)
+                                                .data(src).crossfade(true).build(),
                                         contentDescription = p.displayTitle,
                                         contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
+                                        modifier = Modifier.fillMaxSize(),
                                     )
                                 }
                             }
@@ -3836,7 +4060,7 @@ private fun MemoryBand(
                         color = WebColors.Muted,
                         fontSize = 11.sp,
                         maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                     )
                 }
             }
@@ -3864,7 +4088,7 @@ private fun PhotoTile(
     selecting: Boolean = false,
     checked: Boolean = false,
     onClick: () -> Unit,
-    onLongClick: () -> Unit = {}
+    onLongClick: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val src = ApiFactory.absolute(context, photo.thumb ?: photo.full)
@@ -3876,14 +4100,14 @@ private fun PhotoTile(
             .background(WebColors.Panel2)
             // what is hidden from everyone is seen only by the admin — we dim it to tell at a glance
             .alpha(if (photo.hidden) 0.45f else 1f)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         if (src != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context).data(src).crossfade(true).build(),
                 contentDescription = photo.displayTitle,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
             )
         }
         // in a semantic search we show the relative similarity — like `.tile__score`
@@ -3892,11 +4116,12 @@ private fun PhotoTile(
                 "${Math.round(it)}%",
                 color = Color(0xFFB8F5CF),
                 fontSize = 11.sp,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(6.dp)
-                    .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
         // the chosen tile is highlighted with an accent — one can see what will be acted on
@@ -3904,7 +4129,7 @@ private fun PhotoTile(
             Box(
                 Modifier
                     .matchParentSize()
-                    .background(WebColors.Accent.copy(alpha = 0.28f))
+                    .background(WebColors.Accent.copy(alpha = 0.28f)),
             )
         }
         // a hidden file is marked with a crossed-out eye — the tile is already dimmed,
@@ -3914,7 +4139,7 @@ private fun PhotoTile(
                 Modifier
                     .align(Alignment.TopStart)
                     .padding(5.dp)
-                    .size(14.dp)
+                    .size(14.dp),
             ) {
                 HiddenEyeIcon(hidden = true, outline = true, modifier = Modifier.fillMaxSize())
             }
@@ -3923,9 +4148,10 @@ private fun PhotoTile(
         if (selecting) {
             SelectCircle(
                 checked = checked,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(6.dp)
+                modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp),
             )
         }
         // favourite: only a heart without a plate — the shadow gives contrast on light
@@ -3935,16 +4161,19 @@ private fun PhotoTile(
                 "♥",
                 color = Color(0xFFFF4D6D),
                 fontSize = 10.sp,
-                style = TextStyle(
-                    shadow = Shadow(
-                        color = Color.Black.copy(alpha = 0.55f),
-                        offset = Offset(0f, 1f),
-                        blurRadius = 5f
-                    )
-                ),
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(7.dp)
+                style =
+                    TextStyle(
+                        shadow =
+                            Shadow(
+                                color = Color.Black.copy(alpha = 0.55f),
+                                offset = Offset(0f, 1f),
+                                blurRadius = 5f,
+                            ),
+                    ),
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(7.dp),
             )
         }
         // video: a triangle in the centre and the duration in the corner, like in the web
@@ -3954,7 +4183,7 @@ private fun PhotoTile(
                     .align(Alignment.Center)
                     .size(34.dp)
                     .background(Color.Black.copy(alpha = 0.45f), CircleShape),
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.Center,
             ) {
                 Text("▶", color = Color.White, fontSize = 13.sp)
             }
@@ -3963,11 +4192,12 @@ private fun PhotoTile(
                     it,
                     color = Color.White,
                     fontSize = 10.sp,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(6.dp)
+                            .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(6.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
             }
         }

@@ -8,7 +8,6 @@ import ru.vovten.gallery.logic.normalizeBaseUrl
  * Kept in SharedPreferences — they change without a rebuild.
  */
 object Settings {
-
     private const val PREFS = "gallery_mobile_prefs"
     private const val KEY_BASE_URL = "base_url"
     private const val KEY_USER = "username"
@@ -35,8 +34,7 @@ object Settings {
     private const val DEFAULT_USER = ""
     private const val DEFAULT_PASS = ""
 
-    private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun baseUrl(context: Context): String {
         val p = prefs(context)
@@ -62,55 +60,68 @@ object Settings {
     }
 
     /** Whether the connection is configured: the gallery needs an address and a login. */
-    fun isConfigured(context: Context): Boolean =
-        baseUrl(context).isNotBlank() && username(context).isNotBlank()
+    fun isConfigured(context: Context): Boolean = baseUrl(context).isNotBlank() && username(context).isNotBlank()
 
     /** Whether there is an address at all — this decides if the setup screen is shown. */
     fun hasAddress(context: Context): Boolean = baseUrl(context).isNotBlank()
 
     /** The pause after typing ends before a request; the web used 1200 ms. */
-    fun searchDelayMs(context: Context): Long =
-        prefs(context).getLong(KEY_SEARCH_DELAY, 1500L).coerceIn(300L, 4000L)
+    fun searchDelayMs(context: Context): Long = prefs(context).getLong(KEY_SEARCH_DELAY, 1500L).coerceIn(300L, 4000L)
 
-    fun setSearchDelayMs(context: Context, value: Long) {
+    fun setSearchDelayMs(
+        context: Context,
+        value: Long,
+    ) {
         prefs(context).edit().putLong(KEY_SEARCH_DELAY, value.coerceIn(300L, 4000L)).apply()
     }
 
     /** "dark" | "light" | "system" */
-    fun themeMode(context: Context): String =
-        prefs(context).getString(KEY_THEME, "dark") ?: "dark"
+    fun themeMode(context: Context): String = prefs(context).getString(KEY_THEME, "dark") ?: "dark"
 
-    fun setThemeMode(context: Context, value: String) {
+    fun setThemeMode(
+        context: Context,
+        value: String,
+    ) {
         prefs(context).edit().putString(KEY_THEME, value).apply()
     }
 
-    /** Is the "On this day" shelf expanded? Yes by default: it is a gift, not a nag. */
     /** The "On this day" shelf is enabled in the settings. */
     fun memsOn(context: Context): Boolean = prefs(context).getBoolean(KEY_MEMS_ON, true)
 
-    fun setMemsOn(context: Context, value: Boolean) {
+    fun setMemsOn(
+        context: Context,
+        value: Boolean,
+    ) {
         prefs(context).edit().putBoolean(KEY_MEMS_ON, value).apply()
     }
 
     /** The "Make an album?" shelf is enabled in the settings. */
     fun eventsOn(context: Context): Boolean = prefs(context).getBoolean(KEY_EVENTS_ON, true)
 
-    fun setEventsOn(context: Context, value: Boolean) {
+    fun setEventsOn(
+        context: Context,
+        value: Boolean,
+    ) {
         prefs(context).edit().putBoolean(KEY_EVENTS_ON, value).apply()
     }
 
-    fun memsOpen(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_MEMS_OPEN, true)
+    /** Is the "On this day" shelf expanded? Yes by default: it is a gift, not a nag. */
+    fun memsOpen(context: Context): Boolean = prefs(context).getBoolean(KEY_MEMS_OPEN, true)
 
-    fun setMemsOpen(context: Context, value: Boolean) {
+    fun setMemsOpen(
+        context: Context,
+        value: Boolean,
+    ) {
         prefs(context).edit().putBoolean(KEY_MEMS_OPEN, value).apply()
     }
 
     /** "ru" | "en" */
-    fun lang(context: Context): String =
-        prefs(context).getString(KEY_LANG, "ru")?.takeIf { it == "en" } ?: "ru"
+    fun lang(context: Context): String = prefs(context).getString(KEY_LANG, "ru")?.takeIf { it == "en" } ?: "ru"
 
-    fun setLang(context: Context, value: String) {
+    fun setLang(
+        context: Context,
+        value: String,
+    ) {
         prefs(context).edit().putString(KEY_LANG, if (value == "en") "en" else "ru").apply()
     }
 
@@ -119,7 +130,12 @@ object Settings {
      * have erased the field. So we store them as is instead of putting the
      * defaults back.
      */
-    fun save(context: Context, baseUrl: String, user: String, pass: String) {
+    fun save(
+        context: Context,
+        baseUrl: String,
+        user: String,
+        pass: String,
+    ) {
         val base = baseUrl.trim()
         prefs(context).edit()
             .putString(KEY_BASE_URL, if (base.isEmpty()) "" else normalize(base))
@@ -135,9 +151,14 @@ object Settings {
     }
 
     /** The token lives for 30 days — there is no point in signing in on every launch. */
-    fun saveToken(context: Context, token: String, expiresInSeconds: Long?) {
-        val exp = System.currentTimeMillis() +
-            ((expiresInSeconds ?: 2_592_000L) * 1000L) - 60_000L
+    fun saveToken(
+        context: Context,
+        token: String,
+        expiresInSeconds: Long?,
+    ) {
+        val exp =
+            System.currentTimeMillis() +
+                ((expiresInSeconds ?: 2_592_000L) * 1000L) - 60_000L
         prefs(context).edit()
             .putString(KEY_TOKEN, token)
             .putLong(KEY_TOKEN_EXP, exp)
@@ -187,10 +208,12 @@ object Settings {
      * their mind. A nagging dialog on every launch is the worst thing to do with
      * personal photos.
      */
-    fun phonePrompted(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_PHONE_PROMPT, false)
+    fun phonePrompted(context: Context): Boolean = prefs(context).getBoolean(KEY_PHONE_PROMPT, false)
 
-    fun setPhonePrompted(context: Context, value: Boolean) {
+    fun setPhonePrompted(
+        context: Context,
+        value: Boolean,
+    ) {
         prefs(context).edit().putBoolean(KEY_PHONE_PROMPT, value).apply()
     }
 
@@ -198,10 +221,12 @@ object Settings {
      * Upload from the phone is switched on by the person. Off by default: other
      * people's photos must not travel to the server without explicit consent.
      */
-    fun phoneSyncOn(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_PHONE_SYNC, false)
+    fun phoneSyncOn(context: Context): Boolean = prefs(context).getBoolean(KEY_PHONE_SYNC, false)
 
-    fun setPhoneSyncOn(context: Context, value: Boolean) {
+    fun setPhoneSyncOn(
+        context: Context,
+        value: Boolean,
+    ) {
         prefs(context).edit().putBoolean(KEY_PHONE_SYNC, value).apply()
     }
 
@@ -239,14 +264,19 @@ object Settings {
      * without this mark, switching the account carried the files into a foreign
      * folder.
      */
-    fun phoneOwner(context: Context): String =
-        prefs(context).getString(KEY_PHONE_OWNER, "") ?: ""
+    fun phoneOwner(context: Context): String = prefs(context).getString(KEY_PHONE_OWNER, "") ?: ""
 
-    fun setPhoneOwner(context: Context, value: String) {
+    fun setPhoneOwner(
+        context: Context,
+        value: String,
+    ) {
         prefs(context).edit().putString(KEY_PHONE_OWNER, value.trim()).apply()
     }
 
-    fun setPhoneDirs(context: Context, dirs: Set<String>) {
+    fun setPhoneDirs(
+        context: Context,
+        dirs: Set<String>,
+    ) {
         val key = "$KEY_PHONE_DIRS:${dirsLogin(context)}"
         prefs(context).edit().putStringSet(key, dirs).apply()
     }
@@ -262,15 +292,20 @@ object Settings {
         (prefs(context).getStringSet(KEY_PHONE_BAD, emptySet()) ?: emptySet())
             .toMutableSet()
 
-    fun setPhoneBad(context: Context, bad: Set<String>) {
+    fun setPhoneBad(
+        context: Context,
+        bad: Set<String>,
+    ) {
         prefs(context).edit().putStringSet(KEY_PHONE_BAD, bad.take(500).toSet()).apply()
     }
 
     /** The version that built the "bad" file list. */
-    fun phoneBadVer(context: Context): String =
-        prefs(context).getString(KEY_PHONE_BAD_VER, "") ?: ""
+    fun phoneBadVer(context: Context): String = prefs(context).getString(KEY_PHONE_BAD_VER, "") ?: ""
 
-    fun setPhoneBadVer(context: Context, ver: String) {
+    fun setPhoneBadVer(
+        context: Context,
+        ver: String,
+    ) {
         prefs(context).edit().putString(KEY_PHONE_BAD_VER, ver).apply()
     }
 }

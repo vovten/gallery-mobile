@@ -17,7 +17,6 @@ import java.util.Locale
  * to /api/client-log on start and remove the file.
  */
 object CrashLog {
-
     private const val FILE = "last_crash.txt"
 
     /** Install the handler: save the text and hand the exception to the system as usual. */
@@ -34,30 +33,38 @@ object CrashLog {
         }
     }
 
-    fun save(context: Context, thread: Thread, err: Throwable) {
+    fun save(
+        context: Context,
+        thread: Thread,
+        err: Throwable,
+    ) {
         val sw = StringWriter()
         err.printStackTrace(PrintWriter(sw))
-        val when_ = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-        val text = buildString {
-            append("когда: ").append(when_).append('\n')
-            append("поток: ").append(thread.name).append('\n')
-            append("android: ").append(Build.VERSION.SDK_INT).append('\n')
-            append("устройство: ").append(Build.MANUFACTURER).append(' ')
-            append(Build.MODEL).append('\n')
-            append(sw)
-        }
+        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+        val text =
+            buildString {
+                append("когда: ").append(stamp).append('\n')
+                append("поток: ").append(thread.name).append('\n')
+                append("android: ").append(Build.VERSION.SDK_INT).append('\n')
+                append("устройство: ").append(Build.MANUFACTURER).append(' ')
+                append(Build.MODEL).append('\n')
+                append(sw)
+            }
         File(context.filesDir, FILE).writeText(text.take(19000))
     }
 
     /** Send what has piled up and remove the file. Silently: the network may be down. */
     suspend fun flush(context: Context) {
         val f = File(context.filesDir, FILE)
-        if (!f.exists()) { return }
-        val text = try {
-            f.readText()
-        } catch (e: Exception) {
+        if (!f.exists()) {
             return
         }
+        val text =
+            try {
+                f.readText()
+            } catch (e: Exception) {
+                return
+            }
         try {
             ApiFactory.api(context).clientLog(ClientLogRequest(text))
             f.delete()
@@ -87,8 +94,9 @@ object CrashLog {
         } catch (e: Exception) {
             return
         }
-        val text = "запуск: версия $ver ($code), android ${Build.VERSION.SDK_INT}, " +
-            "${Build.MANUFACTURER} ${Build.MODEL}"
+        val text =
+            "запуск: версия $ver ($code), android ${Build.VERSION.SDK_INT}, " +
+                "${Build.MANUFACTURER} ${Build.MODEL}"
         try {
             ApiFactory.api(context).clientLog(ClientLogRequest(text))
         } catch (e: Exception) {
@@ -104,7 +112,10 @@ object CrashLog {
      * "the tap never reached the screen" look identical. One line per action
      * settles the argument.
      */
-    suspend fun note(context: Context, text: String) {
+    suspend fun note(
+        context: Context,
+        text: String,
+    ) {
         try {
             ApiFactory.api(context).clientLog(ClientLogRequest(text.take(500)))
         } catch (e: Exception) {
@@ -115,7 +126,9 @@ object CrashLog {
     /** What to show the person in the settings: the first line of the exception. */
     fun lastLine(context: Context): String {
         val f = File(context.filesDir, FILE)
-        if (!f.exists()) { return "" }
+        if (!f.exists()) {
+            return ""
+        }
         return try {
             f.readLines().firstOrNull { it.contains("Exception") || it.contains("Error") }
                 ?.trim()?.take(120) ?: ""

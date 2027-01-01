@@ -1,9 +1,9 @@
 package ru.vovten.gallery.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -45,8 +44,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
@@ -58,22 +57,21 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ru.vovten.gallery.data.AdminScanConfig
-import ru.vovten.gallery.data.AdminSettings
-import ru.vovten.gallery.data.AdminTrashConfig
 import ru.vovten.gallery.data.AdminSettingsRequest
+import ru.vovten.gallery.data.AdminTrashConfig
+import ru.vovten.gallery.data.ApiFactory
 import ru.vovten.gallery.data.FaceCluster
 import ru.vovten.gallery.data.GalleryRepository
 import ru.vovten.gallery.data.TrashCounts
 import ru.vovten.gallery.data.TrashPhoto
-import ru.vovten.gallery.data.ApiFactory
 
-/**
+/*
  * Three admin panels that live as separate buttons in the web: "Settings",
  * "Junk and documents" and "People in photos". The meaning is the same, but made
  * for a finger: the same handles, only the grid and the fields are more compact.
  */
 
-/* ------------------------------------------------------------------ settings */
+// ------------------------------------------------------------------ settings
 
 /**
  * Global settings: search, the full scan, documents, trash cleanup.
@@ -84,10 +82,14 @@ import ru.vovten.gallery.data.ApiFactory
  * middle is drawn by the request interceptor (ui/Saving.kt).
  */
 @Composable
-fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
+fun AdminSettingsPane(
+    repo: GalleryRepository,
+    onMsg: (String) -> Unit,
+) {
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
+
     /** While false, the screen still holds server data and autosave stays quiet. */
     var ready by remember { mutableStateOf(false) }
 
@@ -154,13 +156,18 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     LaunchedEffect(Unit) { load() }
 
     /** Save the scan schedule: whatever is not passed is taken from the current one. */
-    suspend fun pushScan(mode: String? = null, every: Int? = null, at: String? = null) {
+    suspend fun pushScan(
+        mode: String? = null,
+        every: Int? = null,
+        at: String? = null,
+    ) {
         val cfg = scanCfg ?: return
-        val next = cfg.copy(
-            mode = mode ?: cfg.mode,
-            everySec = every ?: cfg.everySec,
-            at = at ?: scanAt
-        )
+        val next =
+            cfg.copy(
+                mode = mode ?: cfg.mode,
+                everySec = every ?: cfg.everySec,
+                at = at ?: scanAt,
+            )
         val (res, err) = repo.saveScanConfig(next, null)
         if (res == null) {
             onMsg(err ?: t("Ошибка", "Error"))
@@ -177,16 +184,17 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
         mode: String? = null,
         every: Int? = null,
         at: String? = null,
-        days: Int? = null
+        days: Int? = null,
     ) {
         val tc = trashCfg ?: return
         val cfg = scanCfg ?: return
-        val next = tc.copy(
-            mode = mode ?: tc.mode,
-            everySec = every ?: tc.everySec,
-            at = at ?: trashAt,
-            days = days ?: trashDays.toIntOrNull() ?: tc.days
-        )
+        val next =
+            tc.copy(
+                mode = mode ?: tc.mode,
+                everySec = every ?: tc.everySec,
+                at = at ?: trashAt,
+                days = days ?: trashDays.toIntOrNull() ?: tc.days,
+            )
         val (res, err) = repo.saveScanConfig(cfg.copy(at = scanAt), next)
         if (res == null) {
             onMsg(err ?: t("Ошибка", "Error"))
@@ -268,7 +276,7 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
     ) {
         error?.let {
             Text(it, color = WebColors.Bad, fontSize = 13.sp)
@@ -283,8 +291,8 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 "Сколько ждать после последней буквы, прежде чем искать. " +
                     "Допустимо $min–$max мс. Действует на всех.",
                 "How long to wait after the last letter before searching. " +
-                    "Allowed $min–$max ms. Applies to everyone."
-            )
+                    "Allowed $min–$max ms. Applies to everyone.",
+            ),
         )
         OutlinedTextField(
             value = delayMs,
@@ -292,9 +300,10 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             singleLine = true,
             label = { Text(t("Задержка, мс", "Delay, ms"), fontSize = 11.sp) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier
-                .width(150.dp)
-                .padding(top = 4.dp)
+            modifier =
+                Modifier
+                    .width(150.dp)
+                    .padding(top = 4.dp),
         )
 
         Spacer(Modifier.height(18.dp))
@@ -306,15 +315,15 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 "Скан обходит все фото-корни: подхватывает новые файлы и убирает записи " +
                     "удалённых. Идёт фоном, галереей можно пользоваться.",
                 "The scan walks every photo root: it picks up new files and drops records " +
-                    "of deleted ones. It runs in the background, the gallery stays usable."
-            )
+                    "of deleted ones. It runs in the background, the gallery stays usable.",
+            ),
         )
         val scanMode = scanCfg?.mode ?: "off"
         Row(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             AdminChip(t("Выключено", "Off"), scanMode == "off") {
                 scope.launch { pushScan(mode = "off") }
@@ -323,7 +332,7 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 scope.launch {
                     pushScan(
                         mode = "interval",
-                        every = scanCfg?.everySec?.takeIf { it > 0 } ?: 21600
+                        every = scanCfg?.everySec?.takeIf { it > 0 } ?: 21600,
                     )
                 }
             }
@@ -336,7 +345,7 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 SCAN_EVERY_CHOICES.forEach { sec ->
                     AdminChip(everyChipText(sec), scanCfg?.everySec == sec) {
@@ -352,9 +361,10 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 singleLine = true,
                 label = { Text(t("Время", "Time"), fontSize = 11.sp) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier
-                    .width(120.dp)
-                    .padding(top = 6.dp)
+                modifier =
+                    Modifier
+                        .width(120.dp)
+                        .padding(top = 6.dp),
             )
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -365,7 +375,7 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     scanBusy -> t("Запускаю…", "Starting…")
                     else -> t("🔍 Сканировать сейчас", "🔍 Scan now")
                 },
-                !scanBusy
+                !scanBusy,
             ) {
                 scanBusy = true
                 scanPct = 0
@@ -400,7 +410,7 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 it,
                 color = WebColors.Muted,
                 fontSize = 11.sp,
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
 
@@ -414,10 +424,10 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 "Сканы и фото бумаг: квитанции, бланки, схемы, распечатки. " +
                     "Порог — насколько уверенно модель должна их узнать.",
                 "Scans and photos of papers: receipts, forms, schemes, printouts. " +
-                    "The threshold is how sure the model must be."
+                    "The threshold is how sure the model must be.",
             ),
             color = WebColors.Muted,
-            fontSize = 11.sp
+            fontSize = 11.sp,
         )
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(
@@ -432,12 +442,15 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                         } else {
                             hideDocs = d.hideDocuments
                             onMsg(
-                                if (d.hideDocuments) t("Документы скрыты", "Documents are hidden")
-                                else t("Документы показываются", "Documents are shown")
+                                if (d.hideDocuments) {
+                                    t("Документы скрыты", "Documents are hidden")
+                                } else {
+                                    t("Документы показываются", "Documents are shown")
+                                },
                             )
                         }
                     }
-                }
+                },
             )
             Text(t("Скрыть документы", "Hide documents"), fontSize = 13.sp, color = WebColors.Text)
         }
@@ -450,13 +463,13 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 singleLine = true,
                 label = { Text(t("Порог", "Threshold"), fontSize = 11.sp) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.width(110.dp)
+                modifier = Modifier.width(110.dp),
             )
             Spacer(Modifier.width(10.dp))
             Text(
                 t("распознано $docsFlagged", "recognised $docsFlagged"),
                 color = WebColors.Muted,
-                fontSize = 11.sp
+                fontSize = 11.sp,
             )
         }
 
@@ -471,15 +484,15 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     "старые удаляются безвозвратно, свежие остаются.",
                 "Photos deleted in the gallery sit in the server trash and take space. " +
                     "Here you set when to clean it and how many days to keep files: " +
-                    "older ones are deleted for good, recent ones stay."
-            )
+                    "older ones are deleted for good, recent ones stay.",
+            ),
         )
         val trashMode = trashCfg?.mode ?: "off"
         Row(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             AdminChip(t("Выключена", "Off"), trashMode == "off") {
                 scope.launch { pushTrash(mode = "off") }
@@ -488,7 +501,7 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 scope.launch {
                     pushTrash(
                         mode = "interval",
-                        every = trashCfg?.everySec?.takeIf { it > 0 } ?: 604800
+                        every = trashCfg?.everySec?.takeIf { it > 0 } ?: 604800,
                     )
                 }
             }
@@ -501,7 +514,7 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 TRASH_EVERY_CHOICES.forEach { sec ->
                     AdminChip(everyChipText(sec), trashCfg?.everySec == sec) {
@@ -517,9 +530,10 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 singleLine = true,
                 label = { Text(t("Время", "Time"), fontSize = 11.sp) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier
-                    .width(120.dp)
-                    .padding(top = 6.dp)
+                modifier =
+                    Modifier
+                        .width(120.dp)
+                        .padding(top = 6.dp),
             )
         }
         OutlinedTextField(
@@ -528,16 +542,17 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             singleLine = true,
             label = { Text(t("Хранить, дней", "Keep, days"), fontSize = 11.sp) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            modifier = Modifier
-                .width(130.dp)
-                .padding(top = 8.dp)
+            modifier =
+                Modifier
+                    .width(130.dp)
+                    .padding(top = 8.dp),
         )
         trashWhenText(trashCfg)?.let {
             Text(
                 it,
                 color = WebColors.Muted,
                 fontSize = 11.sp,
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier.padding(top = 8.dp),
             )
         }
         val lastPurge = trashCfg?.last ?: 0.0
@@ -545,14 +560,14 @@ fun AdminSettingsPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             if (lastPurge > 0) {
                 t(
                     "Прошлая очистка: ${dateShort(lastPurge)} · убрано ${trashCfg?.lastFiles ?: 0} файлов.",
-                    "Last cleanup: ${dateShort(lastPurge)} · ${trashCfg?.lastFiles ?: 0} files removed."
+                    "Last cleanup: ${dateShort(lastPurge)} · ${trashCfg?.lastFiles ?: 0} files removed.",
                 )
             } else {
                 t("Ещё ни разу не запускалась.", "Has not run yet.")
             },
             color = WebColors.Muted,
             fontSize = 11.sp,
-            modifier = Modifier.padding(top = 4.dp)
+            modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
@@ -579,7 +594,10 @@ internal fun timeFilter(v: String): String {
 
 /** The "i" icon: an explanation on tap instead of a paragraph of text on screen. */
 @Composable
-internal fun InfoDot(text: String, modifier: Modifier = Modifier) {
+internal fun InfoDot(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
     var open by remember { mutableStateOf(false) }
     Box(
         modifier
@@ -587,7 +605,7 @@ internal fun InfoDot(text: String, modifier: Modifier = Modifier) {
             .clip(CircleShape)
             .background(WebColors.AccentSoft)
             .clickable { open = true },
-        contentAlignment = Alignment.Center
+        contentAlignment = Alignment.Center,
     ) {
         Text("i", color = WebColors.AccentText, fontSize = 11.sp)
     }
@@ -597,20 +615,23 @@ internal fun InfoDot(text: String, modifier: Modifier = Modifier) {
             confirmButton = {
                 TextButton(onClick = { open = false }) { Text(t("Понятно", "Got it")) }
             },
-            text = { Text(text, fontSize = 13.sp) }
+            text = { Text(text, fontSize = 13.sp) },
         )
     }
 }
 
 /** A section heading with the "i" on the right. */
 @Composable
-internal fun AdminSectionTitle(text: String, hint: String) {
+internal fun AdminSectionTitle(
+    text: String,
+    hint: String,
+) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             text,
             color = WebColors.Text,
             fontSize = 14.sp,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f),
         )
         InfoDot(hint)
     }
@@ -632,15 +653,16 @@ internal fun trashWhenText(cfg: AdminTrashConfig?): String? {
     }
 }
 
-/* --------------------------------------------------------------------- junk */
+// --------------------------------------------------------------------- junk
 
-private val TRASH_VIEWS = listOf(
-    "all" to t("Все", "All"),
-    "marked" to t("Мусор", "Junk"),
-    "unmarked" to t("Без метки", "Unmarked"),
-    "hidden" to t("Скрытые", "Hidden"),
-    "visible" to t("Видимые", "Visible")
-)
+private val TRASH_VIEWS =
+    listOf(
+        "all" to t("Все", "All"),
+        "marked" to t("Мусор", "Junk"),
+        "unmarked" to t("Без метки", "Unmarked"),
+        "hidden" to t("Скрытые", "Hidden"),
+        "visible" to t("Видимые", "Visible"),
+    )
 
 /**
  * The junk layout: a photo grid with two buttons on each card, the auto-hide
@@ -648,7 +670,10 @@ private val TRASH_VIEWS = listOf(
  * phone only passes the labels.
  */
 @Composable
-fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
+fun AdminTrashPane(
+    repo: GalleryRepository,
+    onMsg: (String) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var view by remember { mutableStateOf("all") }
@@ -664,6 +689,7 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     var junkOn by remember { mutableStateOf(true) }
     var junkBusy by remember { mutableStateOf(false) }
     var threshold by remember { mutableStateOf("") }
+
     /** What is on the server right now: from it we can tell whether there is anything to save. */
     var thrSaved by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
@@ -721,11 +747,11 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             Text(
                 t(
                     "$total фото · мусор: ${c.trash} · не мусор: ${c.keep} · спрячется: ${c.auto}",
-                    "$total photos · junk: ${c.trash} · kept: ${c.keep} · will hide: ${c.auto}"
+                    "$total photos · junk: ${c.trash} · kept: ${c.keep} · will hide: ${c.auto}",
                 ) + if (hideOn) "" else t(" · автоскрытие выключено", " · auto-hide is off"),
                 color = WebColors.Muted,
                 fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
             )
         }
 
@@ -734,7 +760,7 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             TRASH_VIEWS.forEach { (id, label) ->
                 AdminChip(label, view == id) { view = id }
@@ -746,14 +772,14 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
                 label = { Text(t("Имя файла", "File name"), fontSize = 11.sp) },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             )
             Spacer(Modifier.width(8.dp))
             AdminButton(t("Найти", "Find"), true) { applied = query.trim() }
@@ -764,7 +790,7 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             OutlinedTextField(
                 value = threshold,
@@ -774,7 +800,7 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 singleLine = true,
                 label = { Text(t("Порог", "Threshold"), fontSize = 11.sp) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.width(100.dp)
+                modifier = Modifier.width(100.dp),
             )
             Spacer(Modifier.width(8.dp))
             InfoDot(
@@ -784,8 +810,8 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                         "идёт по вашим меткам — отметьте несколько фото как мусор.",
                     "The threshold saves itself after a pause: the higher it is, the more " +
                         "sure the model must be to hide a photo. Training uses your labels — " +
-                        "mark a few photos as junk."
-                )
+                        "mark a few photos as junk.",
+                ),
             )
             Spacer(Modifier.weight(1f))
         }
@@ -793,7 +819,7 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
         // papers and plain junk — two different things under one flag.
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Checkbox(
                 checked = junkOn,
@@ -811,17 +837,20 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                             junkOn = d.hideJunk
                             key++
                             onMsg(
-                                if (d.hideJunk) t("Мусор прячется", "Junk is hidden")
-                                else t("Мусор показывается", "Junk is shown")
+                                if (d.hideJunk) {
+                                    t("Мусор прячется", "Junk is hidden")
+                                } else {
+                                    t("Мусор показывается", "Junk is shown")
+                                },
                             )
                         }
                     }
-                }
+                },
             )
             Text(
                 t("Прятать похожий мусор", "Hide similar junk"),
                 fontSize = 13.sp,
-                color = WebColors.Text
+                color = WebColors.Text,
             )
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -836,12 +865,13 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                         onMsg(err ?: t("Ошибка", "Error"))
                     } else {
                         val s = d.stats
-                        trainHint = t(
-                            "Готово: оценено ${s?.total ?: 0} · спрячется ${s?.hiddenNow ?: 0} · " +
-                                "попало ${s?.wouldHit ?: 0} из ${s?.pos ?: 0} · ${s?.ms ?: 0} мс",
-                            "Done: scored ${s?.total ?: 0} · will hide ${s?.hiddenNow ?: 0} · " +
-                                "hit ${s?.wouldHit ?: 0} of ${s?.pos ?: 0} · ${s?.ms ?: 0} ms"
-                        )
+                        trainHint =
+                            t(
+                                "Готово: оценено ${s?.total ?: 0} · спрячется ${s?.hiddenNow ?: 0} · " +
+                                    "попало ${s?.wouldHit ?: 0} из ${s?.pos ?: 0} · ${s?.ms ?: 0} мс",
+                                "Done: scored ${s?.total ?: 0} · will hide ${s?.hiddenNow ?: 0} · " +
+                                    "hit ${s?.wouldHit ?: 0} of ${s?.pos ?: 0} · ${s?.ms ?: 0} ms",
+                            )
                         key++
                     }
                 }
@@ -852,7 +882,7 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 it,
                 color = WebColors.Muted,
                 fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 12.dp)
+                modifier = Modifier.padding(horizontal = 12.dp),
             )
         }
 
@@ -861,7 +891,7 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 it,
                 color = WebColors.Bad,
                 fontSize = 12.sp,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
 
@@ -872,7 +902,7 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
             contentPadding = PaddingValues(8.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
         ) {
             items(photos, key = { it.id }) { p ->
                 TrashCard(
@@ -886,21 +916,22 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                             if (r == null) {
                                 onMsg(err ?: t("Ошибка", "Error"))
                             } else {
-                                photos = photos.map { item ->
-                                    if (item.id == p.id) {
-                                        item.copy(
-                                            label = r.label,
-                                            score = r.score,
-                                            hidden = r.hidden
-                                        )
-                                    } else {
-                                        item
+                                photos =
+                                    photos.map { item ->
+                                        if (item.id == p.id) {
+                                            item.copy(
+                                                label = r.label,
+                                                score = r.score,
+                                                hidden = r.hidden,
+                                            )
+                                        } else {
+                                            item
+                                        }
                                     }
-                                }
                                 r.counts?.let { c -> counts = c }
                             }
                         }
-                    }
+                    },
                 )
             }
 
@@ -910,12 +941,12 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                         Modifier
                             .fillMaxWidth()
                             .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.Center,
                     ) {
                         if (loading) {
                             CircularProgressIndicator(
                                 color = WebColors.Accent,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(22.dp),
                             )
                         } else {
                             AdminButton(t("Показать ещё", "Show more"), true) {
@@ -930,7 +961,7 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                         t("Ничего не нашлось", "Nothing found"),
                         color = WebColors.Muted,
                         fontSize = 13.sp,
-                        modifier = Modifier.padding(12.dp)
+                        modifier = Modifier.padding(12.dp),
                     )
                 }
             }
@@ -945,13 +976,13 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(WebColors.Panel)
-                    .clickable { preview = null }
+                    .clickable { preview = null },
             ) {
                 AsyncImage(
                     model = url,
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 )
             }
         }
@@ -963,77 +994,85 @@ fun AdminTrashPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
 private fun TrashCard(
     photo: TrashPhoto,
     onClickImage: () -> Unit,
-    onLabel: (Int?) -> Unit
+    onLabel: (Int?) -> Unit,
 ) {
     val context = LocalContext.current
     val src = ApiFactory.absolute(context, "/img/thumb/?p=" + photo.path)
-    val border = when (photo.label) {
-        1 -> WebColors.Bad
-        0 -> WebColors.Ok
-        else -> WebColors.Line
-    }
+    val border =
+        when (photo.label) {
+            1 -> WebColors.Bad
+            0 -> WebColors.Ok
+            else -> WebColors.Line
+        }
     Column(
         Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(WebColors.Panel)
-            .border(1.dp, border, RoundedCornerShape(8.dp))
+            .border(1.dp, border, RoundedCornerShape(8.dp)),
     ) {
         Box {
             AsyncImage(
                 model = src,
                 contentDescription = photo.name,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .clickable { onClickImage() }
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .clickable { onClickImage() },
             )
             if (photo.hidden) {
                 Text(
                     t("скрыто", "hidden"),
                     color = WebColors.Bg,
                     fontSize = 9.sp,
-                    modifier = Modifier
-                        .padding(4.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(WebColors.Bad)
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                    modifier =
+                        Modifier
+                            .padding(4.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(WebColors.Bad)
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
                 )
             }
         }
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 if (photo.label == 1) "🚫✓" else "🚫",
                 fontSize = 13.sp,
                 color = if (photo.label == 1) WebColors.Bad else WebColors.Muted,
-                modifier = Modifier
-                    .clickable { onLabel(if (photo.label == 1) null else 1) }
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                modifier =
+                    Modifier
+                        .clickable { onLabel(if (photo.label == 1) null else 1) }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
             )
             Text(
                 if (photo.label == 0) "✅✓" else "✅",
                 fontSize = 13.sp,
                 color = if (photo.label == 0) WebColors.Ok else WebColors.Muted,
-                modifier = Modifier
-                    .clickable { onLabel(if (photo.label == 0) null else 0) }
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
+                modifier =
+                    Modifier
+                        .clickable { onLabel(if (photo.label == 0) null else 0) }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
     }
 }
 
-/* --------------------------------------------------------------------- people */
+// --------------------------------------------------------------------- people
 
 /**
  * Face clusters: a name (several are possible, comma-separated — those are
  * aliases), the "no name only" filter and the minimum cluster size.
  */
 @Composable
-fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
+fun AdminFacesPane(
+    repo: GalleryRepository,
+    onMsg: (String) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var clusters by remember { mutableStateOf<List<FaceCluster>>(emptyList()) }
@@ -1065,12 +1104,13 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
     suspend fun load(reset: Boolean) {
         loading = true
         val offset = if (reset) 0 else clusters.size
-        val (d, err) = repo.adminFaces(
-            minSize = minSize.toIntOrNull() ?: 3,
-            unnamedOnly = unnamedOnly,
-            offset = offset,
-            q = queryApplied
-        )
+        val (d, err) =
+            repo.adminFaces(
+                minSize = minSize.toIntOrNull() ?: 3,
+                unnamedOnly = unnamedOnly,
+                offset = offset,
+                q = queryApplied,
+            )
         loading = false
         if (d == null) {
             error = err
@@ -1115,12 +1155,11 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-
             Text(
                 t("$total кластеров · без имени: $unnamed", "$total clusters · unnamed: $unnamed"),
                 color = WebColors.Muted,
                 fontSize = 11.sp,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
             )
 
             // The search gets its own full-width line: in the shared row with "Min.
@@ -1130,16 +1169,17 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 onValueChange = { nameQuery = it },
                 singleLine = true,
                 label = { Text(t("Имя или псевдоним", "Name or alias"), fontSize = 11.sp) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp)
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 2.dp),
             )
 
             Row(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
                     value = minSize,
@@ -1147,7 +1187,7 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     singleLine = true,
                     label = { Text(t("Мин. фото", "Min photos"), fontSize = 11.sp) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.width(96.dp)
+                    modifier = Modifier.width(96.dp),
                 )
                 Spacer(Modifier.width(10.dp))
                 Checkbox(checked = unnamedOnly, onCheckedChange = { unnamedOnly = it })
@@ -1155,7 +1195,7 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     t("Без имени", "Unnamed"),
                     fontSize = 12.sp,
                     color = WebColors.Text,
-                    modifier = Modifier.clickable { unnamedOnly = !unnamedOnly }
+                    modifier = Modifier.clickable { unnamedOnly = !unnamedOnly },
                 )
                 // The "Merge" button is no longer needed here: it lives in the
                 // selection bar at the bottom, and in the header it only confused —
@@ -1167,7 +1207,7 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     it,
                     color = WebColors.Bad,
                     fontSize = 12.sp,
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp),
                 )
             }
 
@@ -1176,9 +1216,10 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                 contentPadding = PaddingValues(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
             ) {
                 items(clusters, key = { it.id }) { c ->
                     if (selecting) {
@@ -1187,9 +1228,13 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                             cover = ApiFactory.absolute(context, "/api/face/cover/" + c.id)!!,
                             checked = c.id in selected,
                             onClick = {
-                                selected = if (c.id in selected) selected - c.id
-                                else selected + c.id
-                            }
+                                selected =
+                                    if (c.id in selected) {
+                                        selected - c.id
+                                    } else {
+                                        selected + c.id
+                                    }
+                            },
                         )
                         return@items
                     }
@@ -1201,9 +1246,10 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                             selected = setOf(c.id)
                         },
                         onSaved = { name, aliases ->
-                            clusters = clusters.map {
-                                if (it.id == c.id) it.copy(name = name, aliases = aliases) else it
-                            }
+                            clusters =
+                                clusters.map {
+                                    if (it.id == c.id) it.copy(name = name, aliases = aliases) else it
+                                }
                             // The "no name" filter removes a card only if nothing is
                             // being typed in it. Otherwise it vanished between letters:
                             // the name saves itself 900 ms later.
@@ -1217,11 +1263,13 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                             } else if (editingId == c.id) {
                                 editingId = null
                                 val nm = clusters.firstOrNull { it.id == c.id }?.name.orEmpty()
-                                if (unnamedOnly && nm.isNotBlank()) { dropCluster(c.id) }
+                                if (unnamedOnly && nm.isNotBlank()) {
+                                    dropCluster(c.id)
+                                }
                             }
                         },
                         repo = repo,
-                        onMsg = onMsg
+                        onMsg = onMsg,
                     )
                 }
 
@@ -1231,12 +1279,12 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                             Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 10.dp),
-                            contentAlignment = Alignment.Center
+                            contentAlignment = Alignment.Center,
                         ) {
                             if (loading) {
                                 CircularProgressIndicator(
                                     color = WebColors.Accent,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(22.dp),
                                 )
                             } else {
                                 AdminButton(t("Показать ещё", "Show more"), true) {
@@ -1251,12 +1299,11 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                             t("Кластеров нет", "No clusters"),
                             color = WebColors.Muted,
                             fontSize = 13.sp,
-                            modifier = Modifier.padding(12.dp)
+                            modifier = Modifier.padding(12.dp),
                         )
                     }
                 }
             }
-    
         }
 
         // ---------- the "merge" panel at the bottom, like the selection panel on the main screen
@@ -1271,53 +1318,53 @@ fun AdminFacesPane(repo: GalleryRepository, onMsg: (String) -> Unit) {
                     // simply invisible.
                     .navigationBarsPadding()
                     .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                    Text(
-                        t("выбрано: ${selected.size}", "selected: ${selected.size}"),
-                        color = WebColors.Text,
-                        fontSize = 12.sp
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    AdminButton(t("Все", "All"), !merging) {
-                        selected = if (clusters.isNotEmpty() && selected.size == clusters.size) {
+                Text(
+                    t("выбрано: ${selected.size}", "selected: ${selected.size}"),
+                    color = WebColors.Text,
+                    fontSize = 12.sp,
+                )
+                Spacer(Modifier.width(6.dp))
+                AdminButton(t("Все", "All"), !merging) {
+                    selected =
+                        if (clusters.isNotEmpty() && selected.size == clusters.size) {
                             emptySet()
                         } else {
                             clusters.map { it.id }.toSet()
                         }
-                    }
-                    Spacer(Modifier.weight(1f))
-                    AdminButton(
-                        t("Объединить", "Merge"),
-                        selected.size >= 2 && !merging
-                    ) {
-                        merging = true
-                        scope.launch {
-                            val (d, err) = repo.facesMerge(selected.toList())
-                            merging = false
-                            if (d == null) {
-                                onMsg(err ?: t("Ошибка", "Error"))
-                            } else {
-                                onMsg(
-                                    t(
-                                        "Объединено: ${d.merged}, теперь фото: ${d.size}",
-                                        "Merged: ${d.merged}, photos now: ${d.size}"
-                                    )
-                                )
-                                selecting = false
-                                selected = emptySet()
-                                key++
-                            }
+                }
+                Spacer(Modifier.weight(1f))
+                AdminButton(
+                    t("Объединить", "Merge"),
+                    selected.size >= 2 && !merging,
+                ) {
+                    merging = true
+                    scope.launch {
+                        val (d, err) = repo.facesMerge(selected.toList())
+                        merging = false
+                        if (d == null) {
+                            onMsg(err ?: t("Ошибка", "Error"))
+                        } else {
+                            onMsg(
+                                t(
+                                    "Объединено: ${d.merged}, теперь фото: ${d.size}",
+                                    "Merged: ${d.merged}, photos now: ${d.size}",
+                                ),
+                            )
+                            selecting = false
+                            selected = emptySet()
+                            key++
                         }
                     }
-                    Spacer(Modifier.width(6.dp))
-                    AdminButton(t("Отмена", "Cancel"), !merging) {
-                        selecting = false
-                        selected = emptySet()
-                    }
+                }
+                Spacer(Modifier.width(6.dp))
+                AdminButton(t("Отмена", "Cancel"), !merging) {
+                    selecting = false
+                    selected = emptySet()
+                }
             }
         }
-
     }
 }
 
@@ -1327,7 +1374,7 @@ private fun FacePickCard(
     cluster: FaceCluster,
     cover: String,
     checked: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     Box(
         Modifier
@@ -1336,10 +1383,10 @@ private fun FacePickCard(
             .border(
                 1.dp,
                 if (checked) WebColors.Accent else WebColors.Line,
-                RoundedCornerShape(8.dp)
+                RoundedCornerShape(8.dp),
             )
             .clickable(onClick = onClick)
-            .padding(5.dp)
+            .padding(5.dp),
     ) {
         Column {
             Box {
@@ -1347,33 +1394,36 @@ private fun FacePickCard(
                     model = cover,
                     contentDescription = cluster.name,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(6.dp))
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(RoundedCornerShape(6.dp)),
                 )
                 SelectCircle(
                     checked = checked,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(5.dp)
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(5.dp),
                 )
             }
             Text(
                 t("${cluster.count} фото", "${cluster.count} photos"),
                 color = WebColors.Muted,
                 fontSize = 10.sp,
-                modifier = Modifier.padding(top = 3.dp)
+                modifier = Modifier.padding(top = 3.dp),
             )
             Text(
                 cluster.name?.takeIf { it.isNotBlank() } ?: t("без имени", "unnamed"),
                 color = if (cluster.name.isNullOrBlank()) WebColors.Muted else WebColors.Text,
                 fontSize = 11.sp,
-                maxLines = 1
+                maxLines = 1,
             )
         }
     }
 }
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FaceCard(
@@ -1386,14 +1436,15 @@ private fun FaceCard(
     // The card announces that something is being typed in it. With the "no name"
     // filter this matters: the name saves on a 900 ms pause, and the card used to
     // disappear from under the finger in the middle of a word.
-    onEditing: (Boolean) -> Unit = {}
+    onEditing: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
-    val initial = if (cluster.aliases.isNotEmpty()) {
-        cluster.aliases.joinToString(", ")
-    } else {
-        cluster.name ?: ""
-    }
+    val initial =
+        if (cluster.aliases.isNotEmpty()) {
+            cluster.aliases.joinToString(", ")
+        } else {
+            cluster.name ?: ""
+        }
     var text by remember(cluster.id) { mutableStateOf(initial) }
     // The last value confirmed by the server: both the status and "dirtiness" come from it.
     var saved by remember(cluster.id) { mutableStateOf(initial) }
@@ -1414,8 +1465,7 @@ private fun FaceCard(
 
     // "Петя," and "Петя" are the same name: a comma without a second word is not a
     // change yet, but an unfinished alias.
-    fun norm(v: String): String =
-        v.split(',').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+    fun norm(v: String): String = v.split(',').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
 
     suspend fun pushName(raw: String) {
         if (busyName) return
@@ -1446,8 +1496,11 @@ private fun FaceCard(
             birthSaved = birthFmt(d.birth)
             if (!birthFocused) birthText = birthSaved
             onMsg(
-                if (d.birth.isBlank()) t("Дата рождения стёрта", "Birthday cleared")
-                else t("Дата рождения сохранена", "Birthday saved")
+                if (d.birth.isBlank()) {
+                    t("Дата рождения стёрта", "Birthday cleared")
+                } else {
+                    t("Дата рождения сохранена", "Birthday saved")
+                },
             )
         } else if (err != null) {
             onMsg(err)
@@ -1472,33 +1525,35 @@ private fun FaceCard(
                     }
                 }
             }
-            .padding(6.dp)
+            .padding(6.dp),
     ) {
         AsyncImage(
             model = cover,
             contentDescription = cluster.name,
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .clip(RoundedCornerShape(6.dp))
-                // a long press on the cover — start selecting (like photos)
-                .combinedClickable(onClick = {}, onLongClick = onStartSelect)
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .clip(RoundedCornerShape(6.dp))
+                    // a long press on the cover — start selecting (like photos)
+                    .combinedClickable(onClick = {}, onLongClick = onStartSelect),
         )
         Text(
             t("${cluster.count} фото", "${cluster.count} photos"),
             color = WebColors.Muted,
             fontSize = 11.sp,
-            modifier = Modifier.padding(top = 4.dp)
+            modifier = Modifier.padding(top = 4.dp),
         )
         OutlinedTextField(
             value = text,
             onValueChange = { text = it.take(200) },
             singleLine = true,
             label = { Text(t("Имя", "Name"), fontSize = 11.sp) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { nameFocused = it.isFocused }
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { nameFocused = it.isFocused },
         )
         OutlinedTextField(
             value = birthText,
@@ -1506,13 +1561,15 @@ private fun FaceCard(
             singleLine = true,
             label = { Text(t("День рождения", "Birthday"), fontSize = 10.sp) },
             placeholder = { Text(t("дд.мм.гггг", "dd.mm.yyyy"), fontSize = 12.sp) },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Number,
-                imeAction = ImeAction.Done
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { birthFocused = it.isFocused }
+            keyboardOptions =
+                KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = ImeAction.Done,
+                ),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { birthFocused = it.isFocused },
         )
         // A pause after typing — and then to the server: a date takes long to type, no point on every character.
         LaunchedEffect(birthText) {
@@ -1529,7 +1586,7 @@ private fun FaceCard(
                 t("сохраняю…", "saving…"),
                 color = WebColors.Muted,
                 fontSize = 10.sp,
-                modifier = Modifier.padding(top = 3.dp)
+                modifier = Modifier.padding(top = 3.dp),
             )
         }
         // Autosave of the name: the same pause as for the date and the settings.
@@ -1541,7 +1598,7 @@ private fun FaceCard(
     }
 }
 
-/* ----------------------------------------------------------------- tools */
+// ----------------------------------------------------------------- tools
 
 @Composable
 private fun AdminPanelTitle(text: String) {
@@ -1549,24 +1606,28 @@ private fun AdminPanelTitle(text: String) {
         text,
         color = WebColors.Text,
         fontSize = 14.sp,
-        modifier = Modifier.padding(bottom = 2.dp)
+        modifier = Modifier.padding(bottom = 2.dp),
     )
 }
 
 /** A compact chip button: there are many of them in the panels, full-size buttons do not fit. */
 @Composable
-internal fun AdminChip(text: String, active: Boolean, onClick: () -> Unit) {
+internal fun AdminChip(
+    text: String,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
     Box(
         Modifier
             .clip(RoundedCornerShape(7.dp))
             .background(if (active) WebColors.AccentSoft else WebColors.Panel2)
             .clickable { onClick() }
-            .padding(horizontal = 9.dp, vertical = 4.dp)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
     ) {
         Text(
             text,
             color = if (active) WebColors.AccentText else WebColors.Muted,
-            fontSize = 11.sp
+            fontSize = 11.sp,
         )
     }
 }
@@ -1595,42 +1656,60 @@ internal fun dateShort(epoch: Double): String {
 
 /** An action button of the panels; inactive — grey and not clickable. */
 @Composable
-internal fun AdminButton(text: String, enabled: Boolean, onClick: () -> Unit) {
+internal fun AdminButton(
+    text: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
     Box(
         Modifier
             .clip(RoundedCornerShape(8.dp))
             .background(if (enabled) WebColors.AccentSoft else WebColors.Panel2)
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Text(
             text,
             color = if (enabled) WebColors.AccentText else WebColors.Muted,
-            fontSize = 12.sp
+            fontSize = 12.sp,
         )
     }
 }
 
-/**
- * "1985-05-14" → "14.05.1985", "--05-14" → "14.05": the year is optional.
- *
- * We cut the leading dashes by hand: "--05-14".split("-") gives four pieces, not
- * three — which is why a date without a year used to be shown as a raw "--11-11".
- */
 /** Month name by "MM" from the server answer ("01" → January). */
 internal fun monthNameRu(mm: String?): String {
     val n = (mm ?: "").toIntOrNull() ?: return ""
     return listOf(
-        "январь", "февраль", "март", "апрель", "май", "июнь",
-        "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"
+        "январь",
+        "февраль",
+        "март",
+        "апрель",
+        "май",
+        "июнь",
+        "июль",
+        "август",
+        "сентябрь",
+        "октябрь",
+        "ноябрь",
+        "декабрь",
     ).getOrNull(n - 1).orEmpty()
 }
 
 internal fun monthNameEn(mm: String?): String {
     val n = (mm ?: "").toIntOrNull() ?: return ""
     return listOf(
-        "January", "February", "March", "April", "May", "June",
-        "July", "August", "September", "October", "November", "December"
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
     ).getOrNull(n - 1).orEmpty()
 }
 
@@ -1643,7 +1722,10 @@ internal fun birthFmt(iso: String?): String {
     return if (Lang.isRu) birthRu(iso) else (iso ?: "").trim()
 }
 
-/** The Russian look of a date: day.month[.year]. */
+/** The Russian look of a date: day.month[.year], "1985-05-14" → "14.05.1985", "--05-14" →
+ * "14.05": the year is optional. We cut the leading dashes by hand: "--05-14".split("-")
+ * gives four pieces, not three — which is why a date without a year used to be shown as
+ * a raw "--11-11". */
 internal fun birthRu(iso: String?): String {
     if (iso.isNullOrBlank()) return ""
     var s = iso.trim()
