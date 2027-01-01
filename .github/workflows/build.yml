@@ -49,6 +49,18 @@ jobs:
       - name: Tests (unit + integration)
         run: ./gradlew testDebugUnitTest --no-daemon --console=plain
 
+      # Стиль и статический анализ — отдельными шагами, чтобы в логе было
+      # видно, что именно упало: ktlint (формат), detekt (запахи кода),
+      # Android Lint (манифест, API, ресурсы). Падение любого — красный CI.
+      - name: Style (ktlint)
+        run: ./gradlew ktlintCheck --no-daemon --console=plain
+
+      - name: Static analysis (detekt)
+        run: ./gradlew detekt --no-daemon --console=plain
+
+      - name: Android Lint
+        run: ./gradlew lintDebug --no-daemon --console=plain
+
       - name: Assemble debug
         run: ./gradlew assembleDebug --no-daemon --console=plain
 
@@ -65,4 +77,15 @@ jobs:
         with:
           name: test-report
           path: app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/detekt
+            app/build/reports/ktlint
           if-no-files-found: ignore
