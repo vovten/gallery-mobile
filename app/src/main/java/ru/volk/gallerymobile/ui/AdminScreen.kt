@@ -551,6 +551,12 @@ private fun UserEditor(
         )
     }
 
+    // Какие папки альбомов админ раскрыл или свернул руками. По умолчанию
+    // папка раскрыта, если в ней уже стоит галочка, иначе свёрнута: список
+    // «Новый год · 2009/2012/…» из восьми строк читать невозможно.
+    val albumOpen = remember { mutableStateOf(setOf<String>()) }
+    val albumShut = remember { mutableStateOf(setOf<String>()) }
+
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -1039,14 +1045,38 @@ private fun UserEditor(
                 fontSize = 12.sp
             )
         } else {
-            albums.forEach { a ->
-                CheckRow(
-                    a.displayName + if (a.count > 0) " · ${a.count}" else "",
-                    a.id in chosenAlbums,
-                    !busy && !isAdmin
-                ) { on ->
-                    chosenAlbums = if (on) chosenAlbums + a.id else chosenAlbums - a.id
-                    dirty = true
+            val one: @Composable (VAlbum, Int) -> Unit = { a, indent ->
+                Row(Modifier.fillMaxWidth().padding(start = indent.dp)) {
+                    CheckRow(
+                        a.displayName + if (a.count > 0) " · ${a.count}" else "",
+                        a.id in chosenAlbums,
+                        !busy && !isAdmin
+                    ) { on ->
+                        chosenAlbums = if (on) chosenAlbums + a.id else chosenAlbums - a.id
+                        dirty = true
+                    }
+                }
+            }
+            albumFolders(albums).forEach { folder ->
+                val chosen = folder.albums.count { it.id in chosenAlbums }
+                if (folder.albums.size > 1) {
+                    val open = when {
+                        folder.key in albumOpen.value -> true
+                        folder.key in albumShut.value -> false
+                        else -> chosen > 0 || isAdmin
+                    }
+                    FolderRow(
+                        title = folder.key,
+                        chosen = chosen,
+                        total = folder.albums.size,
+                        open = open
+                    ) {
+                        if (open) albumShut.value = albumShut.value + folder.key
+                        else albumOpen.value = albumOpen.value + folder.key
+                    }
+                    if (open) folder.albums.forEach { a -> one(a, 26) }
+                } else {
+                    one(folder.albums[0], 0)
                 }
             }
         }
@@ -1344,30 +1374,12 @@ private fun RootsTree(
     val scope = rememberCoroutineScope()
     var checked by remember { mutableStateOf(initial) }
     var deny by remember { mutableStateOf(initialDeny) }
-    // Раскрываем ветки, в которых уже есть отметки. Иначе при повторном входе
-    // дерево выглядит пустым: галочка лежит внутри свёрнутого родителя,
-    // и кажется, что «всё слетело со всех каталогов».
-    val openAtStart: Set<String> = remember {
-        val out = mutableSetOf<String>()
-        (initial + initialDeny).forEach { p ->
-            var cut = p.lastIndexOf('/')
-            while (cut > 0) {
-                val up = p.substring(0, cut)
-                if (allRoots.any { up == it }) out += up
-                else if (!allRoots.any { up.startsWith("$it/") }) break
-                cut = up.lastIndexOf('/')
-            }
-        }
-        out
-    }
-    var expanded by remember { mutableStateOf(openAtStart) }
+    // По умолчанию дерево свёрнуто: каталогов много, и раскрытое дерево
+    // уводило список альбомов на два-три экрана вниз. Чтобы не казалось, что
+    // «всё слетело со всех каталогов», у свёрнутой ветки показываем, сколько
+    // отметок внутри (счётчик рисует RootNode).
+    var expanded by remember { mutableStateOf(emptySet<String>()) }
     var children by remember { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
-    // Дети раскрытых веток нужны сразу: без них строки с галочками не отрисовать.
-    LaunchedEffect(openAtStart) {
-        openAtStart.sortedBy { p -> p.count { it == '/' } }.forEach { p ->
-            if (children[p] == null) children = children + (p to repo.adminTree(p))
-        }
-    }
 
     fun toggleExpand(path: String) {
         if (path in expanded) {
@@ -1497,9 +1509,14 @@ private fun RootNode(
             onCheckedChange = { onToggleCheck(path, it) },
             enabled = enabled
         )
+        // Свёрнутая ветка с отметками внутри: показываем их число, иначе
+        // непонятно, где именно выдан доступ.
+        val insideMarks = if (isOpen) 0 else
+            (checked.count { it.startsWith("$path/") } +
+                deny.count { it.startsWith("$path/") })
         Column(Modifier.weight(1f)) {
             Text(
-                rootTitle(path),
+                if (insideMarks > 0) "${rootTitle(path)} · $insideMarks" else rootTitle(path),
                 fontSize = 13.sp,
                 textDecoration = if (den != null) TextDecoration.LineThrough else null,
                 color = when {
@@ -1665,5 +1682,92 @@ private fun humanSize(bytes: Long): String {
         bytes >= 1024 * 1024 -> "%d МБ".format(bytes / (1024 * 1024))
         bytes >= 1024 -> "%d КБ".format(bytes / 1024)
         else -> "$bytes Б"
+    }
+}
+
+/** Папка альбомов в списке доступа: общая шапка названия и её альбомы. */
+private data class AlbumFolder(val key: String, val albums: List<VAlbum>)
+
+/** Шапка названия: «Новый год · 2009» → «Новый год», «Санкт-Петербург, 5–11
+ *  августа 2022» → «Санкт-Петербург». Пусто — в папку не собирать: короткие
+ *  шапки, шапки с цифрами и названия без букв остаются отдельными строками. */
+private fun albumFolderKey(title: String): String {
+    val t = title.trim()
+    if (t.isEmpty()) return ""
+    val cut = t.substringBefore('·').substringBefore(',').trim()
+    if (cut.length < 3 || cut == t) return ""
+    if (cut.any { it.isDigit() }) return ""
+    if (cut.none { it.isLetter() }) return ""
+    return cut
+}
+
+/** Раскладываем альбомы по папкам, сохраняя порядок сервера. Альбом, чьё имя
+ *  совпало с шапкой («Рыбалка» и «Рыбалка · 2»), уезжает в ту же папку. */
+private fun albumFolders(albums: List<VAlbum>): List<AlbumFolder> {
+    val byKey = linkedMapOf<String, MutableList<VAlbum>>()
+    val lone = mutableListOf<VAlbum>()
+    albums.forEach { a ->
+        val k = albumFolderKey(a.displayName)
+        if (k.isEmpty()) lone += a else byKey.getOrPut(k) { mutableListOf() }.add(a)
+    }
+    val rest = mutableListOf<VAlbum>()
+    lone.forEach { a ->
+        val target = byKey[a.displayName]
+        if (target != null) target.add(0, a) else rest += a
+    }
+    val out = mutableListOf<AlbumFolder>()
+    val done = mutableSetOf<String>()
+    val restDone = mutableSetOf<Long>()
+    albums.forEach { a ->
+        val k = albumFolderKey(a.displayName)
+        val key = when {
+            a.displayName in byKey -> a.displayName
+            k.isNotEmpty() && k in byKey -> k
+            else -> ""
+        }
+        if (key.isEmpty()) {
+            if (restDone.add(a.id)) {
+                val one = rest.firstOrNull { it.id == a.id } ?: a
+                out += AlbumFolder("", listOf(one))
+            }
+        } else if (done.add(key)) {
+            out += AlbumFolder(key, byKey[key].orEmpty())
+        }
+    }
+    return out
+}
+
+/** Строка-папка: треугольник, название и сколько галочек внутри. */
+@Composable
+private fun FolderRow(
+    title: String,
+    chosen: Int,
+    total: Int,
+    open: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(7.dp))
+            .clickable { onToggle() }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+            Text(
+                if (open) "\u25BE" else "\u25B8",
+                color = if (open) WebColors.Accent else WebColors.Muted,
+                fontSize = 17.sp
+            )
+        }
+        Text(title, fontSize = 13.sp, color = WebColors.Text)
+        Spacer(Modifier.weight(1f))
+        Text(
+            if (chosen > 0) "$chosen / $total" else "$total",
+            color = WebColors.Muted,
+            fontSize = 11.sp,
+            modifier = Modifier.padding(end = 6.dp)
+        )
     }
 }
