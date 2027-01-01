@@ -1,6 +1,7 @@
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.ktlint)
     jacoco
 }
 
@@ -18,12 +19,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
         debug {
             isMinifyEnabled = false
-            // Замер покрытия именно на debug-варианте: тесты гоняют его.
+            // Coverage is measured on the debug variant: the unit tests run against it.
             enableUnitTestCoverage = true
         }
     }
@@ -39,54 +40,78 @@ android {
         compose = true
     }
     composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
+        kotlinCompilerExtensionVersion = libs.versions.composeCompiler.get()
     }
     testOptions {
-        // Логика в тестах не должна зависеть от заглушек android.jar:
-        // возвращаем нули вместо "not mocked" исключений.
+        // Keep unit tests independent of the stubbed android.jar: return zero
+        // values instead of throwing "not mocked".
         unitTests.isReturnDefaultValues = true
     }
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
     }
+    lint {
+        // Warnings are reported but do not block the build; errors always do.
+        abortOnError = true
+        warningsAsErrors = false
+        checkDependencies = true
+        // Results are consumed by CI from this path.
+        xmlReport = true
+        htmlReport = true
+        textReport = false
+    }
 }
 
 dependencies {
-    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.activity:activity-compose:1.9.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.0")
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    implementation("androidx.compose.foundation:foundation")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material")
-    implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.media3:media3-exoplayer:1.3.1")
-    implementation("androidx.media3:media3-ui:1.3.1")
-    implementation("io.coil-kt:coil-compose:2.6.0")
-    implementation("com.squareup.retrofit2:retrofit:2.11.0")
-    implementation("com.squareup.retrofit2:converter-gson:2.11.0")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")
-    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
-    // фоновая заливка переживает закрытие приложения и блокировку экрана
-    implementation("androidx.work:work-runtime-ktx:2.9.0")
-    debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.work.runtime.ktx)
 
-    // Тесты: только JUnit, без Robolectric — вся проверяемая логика вынесена
-    // в чистые функции пакета logic. Интеграционные тесты поднимают настоящий
-    // HTTP-сервер на голых сокетах JDK, поэтому MockWebServer не нужен.
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.tooling.preview)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.material)
+    implementation(libs.compose.material.icons.core)
+
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.ui)
+
+    implementation(libs.coil.compose)
+
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.gson)
+    implementation(libs.okhttp)
+    implementation(libs.okhttp.logging.interceptor)
+
+    implementation(libs.kotlinx.coroutines.android)
+
+    debugImplementation(libs.compose.ui.tooling)
+
+    // Tests are plain JUnit, no Robolectric: everything worth testing lives in
+    // pure functions under `logic`. Integration tests start a real HTTP server
+    // on bare JDK sockets, so MockWebServer is not needed either.
+    testImplementation(libs.junit)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
-// --- покрытие ---
+ktlint {
+    version.set("1.2.1")
+    android.set(true)
+    ignoreFailures.set(false)
+    filter {
+        exclude { it.file.path.contains("/build/") }
+    }
+}
+
+// --- coverage ---
 //
-// Порог висит только на пакете logic: он и есть «мозги» без Android, его
-// реально покрыть. Экранный код (Compose) в цифры не входит — врать графиком
-// покрытия хуже, чем честно ограничить область.
+// The threshold covers the `logic` package only: it is the "brains" without
+// Android, so it can honestly reach a high number. Screen code (Compose) stays
+// out of the metric — faking a coverage figure is worse than scoping it.
 val logicClasses = fileTree("$buildDir/tmp/kotlin-classes/debug") {
     include("ru/vovten/gallery/logic/**")
     exclude("**/R.class", "**/R$*.class", "**/BuildConfig.*")
@@ -98,7 +123,7 @@ val coverageExec = fileTree(buildDir) {
 
 val jacocoTestReport by tasks.registering(JacocoReport::class) {
     group = "verification"
-    description = "Покрытие пакета logic юнит-тестами"
+    description = "Coverage of the `logic` package by unit tests"
     dependsOn("testDebugUnitTest")
 
     reports {
@@ -112,7 +137,7 @@ val jacocoTestReport by tasks.registering(JacocoReport::class) {
     doFirst {
         if (coverageExec.isEmpty) {
             throw GradleException(
-                "Нет данных покрытия: сначала прогоните ./gradlew testDebugUnitTest"
+                "No coverage data: run ./gradlew testDebugUnitTest first"
             )
         }
     }
@@ -120,7 +145,7 @@ val jacocoTestReport by tasks.registering(JacocoReport::class) {
 
 val jacocoTestCoverageVerification by tasks.registering(JacocoCoverageVerification::class) {
     group = "verification"
-    description = "Порог покрытия пакета logic"
+    description = "Coverage gate for the `logic` package"
     dependsOn("testDebugUnitTest")
 
     classDirectories.setFrom(logicClasses)
@@ -130,8 +155,8 @@ val jacocoTestCoverageVerification by tasks.registering(JacocoCoverageVerificati
     violationRules {
         rule {
             element = "PACKAGE"
-            // 85% инструкций — нижняя граница, ниже которой появляется
-            // неисполненная ветка, о которой никто не знает.
+            // 85% of instructions is the floor below which an untouched branch
+            // shows up that nobody knows about.
             limit {
                 counter = "INSTRUCTION"
                 value = "COVEREDRATIO"
