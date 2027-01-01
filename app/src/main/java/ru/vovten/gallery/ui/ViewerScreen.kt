@@ -544,7 +544,7 @@ fun ViewerScreen(
                         Icon(
                             Icons.Filled.Delete,
                             contentDescription = t("Удалить", "Delete"),
-                            tint = Color(0xFFFF6B6B),
+                            tint = WebColors.Danger,
                             modifier =
                                 Modifier
                                     .size(24.dp)
@@ -570,7 +570,7 @@ fun ViewerScreen(
                         dateError = null
                     }
                 },
-                containerColor = Color(0xFF1C1C1E),
+                containerColor = WebColors.Sheet,
                 title = {
                     Text(
                         t("Дата съёмки", "Capture date"),
@@ -613,7 +613,7 @@ fun ViewerScreen(
                         Spacer(Modifier.height(10.dp))
                         Text(
                             t("Вернуть дату из файла", "Restore the file's date"),
-                            color = Color(0xFF6FA8FF),
+                            color = WebColors.Link,
                             fontSize = 13.sp,
                             modifier =
                                 Modifier.clickable(enabled = !dateBusy) {
@@ -635,7 +635,7 @@ fun ViewerScreen(
                         )
                         dateError?.let {
                             Spacer(Modifier.height(8.dp))
-                            Text(it, color = Color(0xFFFF7B72), fontSize = 13.sp)
+                            Text(it, color = WebColors.Danger, fontSize = 13.sp)
                         }
                     }
                 },
@@ -697,7 +697,7 @@ fun ViewerScreen(
                         deleteError = null
                     }
                 },
-                containerColor = Color(0xFF1C1C1E),
+                containerColor = WebColors.Sheet,
                 title = {
                     Text(
                         if (target.isVideo) {
@@ -735,13 +735,13 @@ fun ViewerScreen(
                                     "Файл лежит в папке синхронизации — с телефона он тоже исчезнет",
                                     "The file is in a sync folder — it will disappear from the phone too",
                                 ),
-                                color = Color(0xFFFFB74D),
+                                color = WebColors.Warn,
                                 fontSize = 13.sp,
                             )
                         }
                         deleteError?.let {
                             Spacer(Modifier.height(8.dp))
-                            Text(it, color = Color(0xFFFF6B6B), fontSize = 13.sp)
+                            Text(it, color = WebColors.Danger, fontSize = 13.sp)
                         }
                         if (deleteBusy) {
                             Spacer(Modifier.height(12.dp))
@@ -773,7 +773,7 @@ fun ViewerScreen(
                     ) {
                         Text(
                             t("Удалить", "Delete"),
-                            color = if (deleteBusy) Color.White.copy(alpha = 0.4f) else Color(0xFFFF6B6B),
+                            color = if (deleteBusy) Color.White.copy(alpha = 0.4f) else WebColors.Danger,
                         )
                     }
                 },
@@ -801,7 +801,7 @@ fun ViewerScreen(
                         noteError = null
                     }
                 },
-                containerColor = Color(0xFF1C1C1E),
+                containerColor = WebColors.Sheet,
                 title = {
                     Text(t("Заметки", "Notes"), color = Color.White, fontSize = 18.sp)
                 },
@@ -885,7 +885,7 @@ fun ViewerScreen(
                         )
                         if (noteError != null) {
                             Spacer(Modifier.height(6.dp))
-                            Text(noteError!!, color = Color(0xFFFF6B6B), fontSize = 12.sp)
+                            Text(noteError!!, color = WebColors.Danger, fontSize = 12.sp)
                         }
                     }
                 },
@@ -907,7 +907,7 @@ fun ViewerScreen(
                                 }
                             }
                         },
-                    ) { Text(t("Добавить", "Add"), color = Color(0xFF8FB6FF)) }
+                    ) { Text(t("Добавить", "Add"), color = WebColors.Link) }
                 },
                 dismissButton = {
                     TextButton(onClick = {
@@ -1626,7 +1626,7 @@ private fun HeartIcon(
     filled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val color = if (filled) Color(0xFFFF4D6D) else Color.White
+    val color = if (filled) WebColors.Heart else Color.White
     Canvas(modifier) {
         val w = size.width
         val h = size.height
@@ -1794,7 +1794,7 @@ private fun NoteIcon(
                         .height(14.dp)
                         .widthIn(min = 14.dp)
                         .background(
-                            Color(0xFF8FB6FF),
+                            WebColors.Link,
                             shape = RoundedCornerShape(percent = 50),
                         )
                         .padding(horizontal = 3.dp),
@@ -1802,7 +1802,7 @@ private fun NoteIcon(
             ) {
                 Text(
                     if (count > 99) "99+" else count.toString(),
-                    color = Color(0xFF0B0D12),
+                    color = WebColors.Bg,
                     fontSize = 8.sp,
                     lineHeight = 8.sp,
                     fontWeight = FontWeight.Bold,

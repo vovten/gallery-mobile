@@ -368,7 +368,7 @@ private fun UserList(
                         .size(9.dp)
                         .clip(CircleShape)
                         .background(
-                            if (u.online) Color(0xFF4CC46A) else WebColors.Line,
+                            if (u.online) WebColors.Ok else WebColors.Line,
                         ),
                 )
             }

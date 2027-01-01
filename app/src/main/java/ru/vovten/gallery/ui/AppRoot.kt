@@ -1110,7 +1110,7 @@ private fun PhotosTab(
                 TextButton(
                     onClick = { runDeleteMany() },
                     enabled = !bulkBusy,
-                ) { Text(t("Удалить", "Delete"), color = Color(0xFFFF6B6B)) }
+                ) { Text(t("Удалить", "Delete"), color = WebColors.Danger) }
             },
             dismissButton = {
                 TextButton(
@@ -1155,7 +1155,7 @@ private fun PhotosTab(
             },
             confirmButton = {
                 TextButton(onClick = { runDeleteAlbum(a) }, enabled = !albumBusy) {
-                    Text(t("Удалить", "Delete"), color = Color(0xFFFF6B6B))
+                    Text(t("Удалить", "Delete"), color = WebColors.Danger)
                 }
             },
             dismissButton = {
@@ -1290,7 +1290,7 @@ private fun AlbumPickerDialog(
                             "Альбом «${dup.displayName}» уже есть — введите другое имя",
                             "Album “${dup.displayName}” already exists — pick another name",
                         ),
-                        color = Color(0xFFFF6B6B),
+                        color = WebColors.Danger,
                         fontSize = 12.sp,
                         modifier = Modifier.padding(top = 4.dp),
                     )
@@ -1516,7 +1516,7 @@ private fun BulkBar(
         if (canDelete) {
             BulkAction(
                 label = t("Удалить", "Delete"),
-                tint = Color(0xFFFF6B6B),
+                tint = WebColors.Danger,
                 enabled = count > 0 && !busy,
                 modifier = Modifier.weight(1f),
                 onClick = onDelete,
@@ -1524,7 +1524,7 @@ private fun BulkBar(
                 Icon(
                     Icons.Filled.Delete,
                     contentDescription = null,
-                    tint = Color(0xFFFF6B6B),
+                    tint = WebColors.Danger,
                     modifier = Modifier.size(22.dp),
                 )
             }
@@ -3596,14 +3596,14 @@ private fun AskRow(
 ) {
     val chips = ArrayList<Pair<String, Color>>()
     if (ask.person.isNotBlank()) {
-        chips.add(t("👤 ${ask.person}", "👤 ${ask.person}") to Color(0xFF9FC0FF))
+        chips.add(t("👤 ${ask.person}", "👤 ${ask.person}") to WebColors.ChipWho)
     }
     val whenText = askTimeRu(ask)
     if (whenText.isNotBlank()) {
-        chips.add("🗓 $whenText" to Color(0xFFFFD479))
+        chips.add("🗓 $whenText" to WebColors.ChipWhen)
     }
     if (ask.place.isNotBlank()) {
-        chips.add("📍 ${ask.place}" to Color(0xFF8FD7B0))
+        chips.add("📍 ${ask.place}" to WebColors.ChipWhere)
     }
     if (ask.rest.isNotBlank()) {
         chips.add("🔎 ${ask.rest}" to WebColors.Text)
@@ -4111,7 +4111,7 @@ private fun PhotoTile(
         photo.score?.takeIf { it > 0 }?.let {
             Text(
                 "${Math.round(it)}%",
-                color = Color(0xFFB8F5CF),
+                color = WebColors.Ok,
                 fontSize = 11.sp,
                 modifier =
                     Modifier
@@ -4156,7 +4156,7 @@ private fun PhotoTile(
         if (photo.fav) {
             Text(
                 "♥",
-                color = Color(0xFFFF4D6D),
+                color = WebColors.Heart,
                 fontSize = 10.sp,
                 style =
                     TextStyle(

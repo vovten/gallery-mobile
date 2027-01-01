@@ -62,6 +62,50 @@ private val LIGHT =
         Bad = Color(0xFFCF4545),
     )
 
+/**
+ * Colours the web palette does not have: the red "delete", the heart, the chips in
+ * the viewer, the sheet under the notes.
+ *
+ * Kept apart from [Palette] on purpose: the palette stays a one-to-one copy of
+ * `webstyle.css`, and a one-off colour must not quietly join it. Both are theme
+ * aware — a literal at the call site was the light theme's bug (a near-black sheet
+ * on a white screen).
+ */
+class Accents(
+    val danger: Color,
+    val warn: Color,
+    val heart: Color,
+    val sheet: Color,
+    val link: Color,
+    val chipWho: Color,
+    val chipWhen: Color,
+    val chipWhere: Color,
+)
+
+private val DARK_ACCENTS =
+    Accents(
+        danger = Color(0xFFFF6B6B),
+        warn = Color(0xFFFFB74D),
+        heart = Color(0xFFFF4D6D),
+        sheet = Color(0xFF1C1C1E),
+        link = Color(0xFF8FB6FF),
+        chipWho = Color(0xFF9FC0FF),
+        chipWhen = Color(0xFFFFD479),
+        chipWhere = Color(0xFF8FD7B0),
+    )
+
+private val LIGHT_ACCENTS =
+    Accents(
+        danger = Color(0xFFC62828),
+        warn = Color(0xFFB26500),
+        heart = Color(0xFFD81B45),
+        sheet = Color(0xFFFFFFFF),
+        link = Color(0xFF2F6BFF),
+        chipWho = Color(0xFF2F5BC4),
+        chipWhen = Color(0xFF8A6100),
+        chipWhere = Color(0xFF1F7A4D),
+    )
+
 object WebColors {
     /** the system theme — reported by MainActivity via isSystemInDarkTheme() */
     var systemDark by mutableStateOf(true)
@@ -92,6 +136,33 @@ object WebColors {
     val AccentMuted: Color get() = p.AccentMuted
     val Ok: Color get() = p.Ok
     val Bad: Color get() = p.Bad
+
+    private val a: Accents
+        get() = if (dark) DARK_ACCENTS else LIGHT_ACCENTS
+
+    /** Red that shouts: delete, error text. */
+    val Danger: Color get() = a.danger
+
+    /** Amber warning: "careful, but not a failure". */
+    val Warn: Color get() = a.warn
+
+    /** The filled heart. */
+    val Heart: Color get() = a.heart
+
+    /** The sheet under the notes and menus in the viewer. */
+    val Sheet: Color get() = a.sheet
+
+    /** A blue link inside text. */
+    val Link: Color get() = a.link
+
+    /** The "who" chip in the viewer. */
+    val ChipWho: Color get() = a.chipWho
+
+    /** The "when" chip in the viewer. */
+    val ChipWhen: Color get() = a.chipWhen
+
+    /** The "where" chip in the viewer. */
+    val ChipWhere: Color get() = a.chipWhere
 }
 
 private fun darkScheme() =
