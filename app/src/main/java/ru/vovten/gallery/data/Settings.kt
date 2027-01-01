@@ -11,14 +11,6 @@ import ru.vovten.gallery.logic.normalizeBaseUrl
 object Settings {
     private const val PREFS = "gallery_mobile_prefs"
 
-    /**
-     * The password and the session token live in a separate file, so that the
-     * Android backup can skip it: Google's cloud has no business knowing the
-     * password to someone's home gallery. Everything else is backed up as before.
-     */
-    private const val SECRETS = "gallery_mobile_secrets"
-    private const val KEY_SECRETS_MOVED = "secrets_moved"
-
     private const val KEY_BASE_URL = "base_url"
     private const val KEY_USER = "username"
     private const val KEY_PASS = "password"
@@ -47,28 +39,28 @@ object Settings {
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /**
-     * The secret file: password and session token.
+     * The secret file: password and session token. [SecretStore] keeps it encrypted
+     * where the platform allows it and out of the cloud backup in any case.
      *
      * The old build kept them next to the settings, so the first read moves them
      * over and wipes the old keys — otherwise a phone that upgraded would still
      * have the password in the backed-up file.
      */
     private fun secrets(context: Context): SharedPreferences {
-        val app = context.applicationContext
-        val sec = app.getSharedPreferences(SECRETS, Context.MODE_PRIVATE)
-        if (sec.getBoolean(KEY_SECRETS_MOVED, false)) return sec
+        val file = SecretStore.open(context)
         val old = prefs(context)
-        val edit = sec.edit().putBoolean(KEY_SECRETS_MOVED, true)
-        if (!sec.contains(KEY_PASS) && old.contains(KEY_PASS)) {
+        if (!old.contains(KEY_PASS) && !old.contains(KEY_TOKEN)) return file
+        val edit = file.edit()
+        if (!file.contains(KEY_PASS) && old.contains(KEY_PASS)) {
             edit.putString(KEY_PASS, old.getString(KEY_PASS, "") ?: "")
         }
-        if (!sec.contains(KEY_TOKEN) && old.contains(KEY_TOKEN)) {
+        if (!file.contains(KEY_TOKEN) && old.contains(KEY_TOKEN)) {
             edit.putString(KEY_TOKEN, old.getString(KEY_TOKEN, ""))
             edit.putLong(KEY_TOKEN_EXP, old.getLong(KEY_TOKEN_EXP, 0L))
         }
         edit.apply()
         old.edit().remove(KEY_PASS).remove(KEY_TOKEN).remove(KEY_TOKEN_EXP).apply()
-        return sec
+        return file
     }
 
     fun baseUrl(context: Context): String {
