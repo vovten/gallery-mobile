@@ -1,5 +1,6 @@
 package ru.volk.gallerymobile.ui
 
+import ru.volk.gallerymobile.logic.albumFolders
 import ru.volk.gallerymobile.logic.fmtNum
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -1179,6 +1180,10 @@ private fun AlbumPickerDialog(
         title.isNotBlank() &&
             (it.title ?: "").trim().equals(title.trim(), ignoreCase = true)
     }
+    // Те же папки, что в полке и в админке: длинная полка одним полотном
+    // заставляла листать наугад. Свёрнуто по умолчанию.
+    val groups = remember(albums) { albumFolders(albums.map { it.displayName }) }
+    var openFolders by rememberSaveable { mutableStateOf(listOf<String>()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1245,16 +1250,17 @@ private fun AlbumPickerDialog(
                     Spacer(Modifier.height(6.dp))
                     HorizontalDivider(color = WebColors.Line)
                     Spacer(Modifier.height(8.dp))
-                    albums.forEach { a ->
+                    val one: @Composable (VAlbum, Boolean) -> Unit = { a, nested ->
                         Row(
                             Modifier
                                 .fillMaxWidth()
+                                .padding(start = if (nested) 14.dp else 0.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable(enabled = a.canEdit && count > 0 && !busy) { onPick(a) }
                                 .padding(vertical = 9.dp, horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("🖼", fontSize = 13.sp)
+                            Text(if (a.shared) "📚" else "🖼", fontSize = 13.sp)
                             Spacer(Modifier.width(8.dp))
                             Text(
                                 a.displayName,
@@ -1267,6 +1273,23 @@ private fun AlbumPickerDialog(
                             if (a.count > 0) {
                                 Text(fmtNum(a.count), color = WebColors.Muted, fontSize = 12.sp)
                             }
+                        }
+                    }
+                    groups.forEach { g ->
+                        if (g.key.isNotEmpty() && g.indexes.size > 1) {
+                            val open = g.key in openFolders
+                            AlbumFolderHeader(
+                                title = g.key,
+                                count = g.indexes.size,
+                                open = open,
+                                hasActive = false
+                            ) {
+                                openFolders = if (open) openFolders - g.key
+                                else openFolders + g.key
+                            }
+                            if (open) g.indexes.forEach { i -> one(albums[i], true) }
+                        } else {
+                            one(albums[g.indexes[0]], false)
                         }
                     }
                     if (albums.isEmpty()) {
@@ -2344,6 +2367,14 @@ private fun AlbumsPanel(
     val shown = if (q.isBlank()) albums else albums.filter { a ->
         a.displayName.lowercase().contains(q.trim().lowercase())
     }
+    // Однотипные подборки собираем в папки тем же правилом, что и в админке
+    // («Новый год · 2009» + «Новый год · 2012» → папка «Новый год»). Поиск
+    // фильтрует список до группировки — иначе в папке висели бы не найденные.
+    val groups = remember(shown) { albumFolders(shown.map { it.displayName }) }
+    // Открытые папки — один список ключей и обычный переключатель. Два набора
+    // («открытые» и «закрытые») когда-то уже разъехались: состояние врало.
+    // По умолчанию всё свёрнуто — просил Вова 01.01.
+    var openFolders by rememberSaveable { mutableStateOf(listOf<String>()) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -2485,31 +2516,118 @@ private fun AlbumsPanel(
                 // остальные такие же, а мерить каждую значит перерисовывать
                 // список на каждое измерение.
                 val density = androidx.compose.ui.platform.LocalDensity.current
-                shown.forEachIndexed { idx, a ->
-                    AlbumItem(
-                        album = a,
-                        active = a.id == activeAlbum,
-                        onOpen = {
-                            // выбрали подборку — список сворачиваем: иначе до
-                            // фотографий надо листать сами альбомы
-                            onCollapse()
-                            onOpenAlbum(a)
-                        },
-                        onSettings = { onAlbumSettings(a) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (idx == 0 && !rowMeasured) Modifier.onGloballyPositioned {
-                                    val h = with(density) {
-                                        it.size.height.toDp().value.roundToInt()
-                                    }
-                                    if (h > 0) { rowH = h; rowMeasured = true }
-                                } else Modifier
-                            )
-                    )
+                var firstRowSeen by remember { mutableStateOf(false) }
+                val pick = { a: VAlbum ->
+                    onCollapse()
+                    onOpenAlbum(a)
+                }
+                groups.forEach { g ->
+                    // Папка из одного альбома — не папка: лишний клик ради
+                    // одной строки. Так же решено в админке.
+                    if (g.key.isNotEmpty() && g.indexes.size > 1) {
+                        val open = g.key in openFolders
+                        val hasActive = g.indexes.any { shown[it].id == activeAlbum }
+                        AlbumFolderHeader(
+                            title = g.key,
+                            count = g.indexes.size,
+                            open = open,
+                            hasActive = hasActive
+                        ) {
+                            openFolders = if (open) openFolders - g.key
+                            else openFolders + g.key
+                        }
+                        if (open) {
+                            g.indexes.forEach { i ->
+                                val a = shown[i]
+                                AlbumItem(
+                                    album = a,
+                                    active = a.id == activeAlbum,
+                                    onOpen = { pick(a) },
+                                    onSettings = { onAlbumSettings(a) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        val a = shown[g.indexes[0]]
+                        AlbumItem(
+                            album = a,
+                            active = a.id == activeAlbum,
+                            onOpen = { pick(a) },
+                            onSettings = { onAlbumSettings(a) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (!firstRowSeen && !rowMeasured)
+                                        Modifier.onGloballyPositioned {
+                                            val h = with(density) {
+                                                it.size.height.toDp().value.roundToInt()
+                                            }
+                                            if (h > 0) {
+                                                rowH = h
+                                                rowMeasured = true
+                                                firstRowSeen = true
+                                            }
+                                        }
+                                    else Modifier
+                                )
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/**
+ * Шапка папки подборок в полке: ▸/▾, название, сколько внутри.
+ *
+ * Точка справа загорается, когда открытый сейчас альбом лежит в этой
+ * свёрнутой папке: иначе после выбора альбома папка схлопнута и непонятно,
+ * откуда взялись фотографии в ленте.
+ */
+@Composable
+private fun AlbumFolderHeader(
+    title: String,
+    count: Int,
+    open: Boolean,
+    hasActive: Boolean,
+    onToggle: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (hasActive) WebColors.AccentSoft else WebColors.Panel2)
+            .border(
+                1.dp,
+                if (hasActive) WebColors.Accent.copy(alpha = 0.45f) else WebColors.Line,
+                RoundedCornerShape(9.dp)
+            )
+            .clickable { onToggle() }
+            .padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            if (open) "\u25BE" else "\u25B8",
+            color = if (open) WebColors.Accent else WebColors.Muted,
+            fontSize = 13.sp,
+            modifier = Modifier.width(16.dp)
+        )
+        Text("📁", fontSize = 12.sp, color = WebColors.Muted)
+        Spacer(Modifier.width(7.dp))
+        Text(
+            title,
+            color = WebColors.Text,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Text(count.toString(), color = WebColors.Muted, fontSize = 11.5.sp)
     }
 }
 
