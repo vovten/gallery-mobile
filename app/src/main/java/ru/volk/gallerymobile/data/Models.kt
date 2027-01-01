@@ -1,6 +1,14 @@
 package ru.volk.gallerymobile.data
 
 import com.google.gson.annotations.SerializedName
+import ru.volk.gallerymobile.logic.albumFromPath
+import ru.volk.gallerymobile.logic.coordsText
+import ru.volk.gallerymobile.logic.createdText
+import ru.volk.gallerymobile.logic.dateDots
+import ru.volk.gallerymobile.logic.durationText
+import ru.volk.gallerymobile.logic.isVideoKind
+import ru.volk.gallerymobile.logic.pixelsText
+import ru.volk.gallerymobile.logic.sizeText
 import ru.volk.gallerymobile.ui.Lang
 import ru.volk.gallerymobile.ui.t
 
@@ -12,12 +20,6 @@ import ru.volk.gallerymobile.ui.t
  * Дальше либо заголовок "Authorization: Bearer <token>", либо ?token=<token>.
  * Все ответы JSON, ошибки — {"error": "..."} с кодом 4xx.
  */
-/** Расширения, которые сервер считает видео (совпадает с VID_EXTS в app.py). */
-private val VIDEO_EXTS = setOf(
-    "mp4", "m4v", "mov", "avi", "mkv", "webm", "3gp", "3g2", "mpg", "mpeg",
-    "wmv", "flv", "ts", "mts", "m2ts", "ogv"
-)
-
 data class Photo(
     @SerializedName("id") val id: Long = 0,
     @SerializedName("name") val name: String? = null,
@@ -59,84 +61,34 @@ data class Photo(
 ) {
     val displayTitle: String get() = title ?: name ?: "Без названия"
 
-    /**
-     * Видео ли это. Поле kind приходит с сервера, но старые версии бэкенда
-     * его не отдают — тогда остаётся расширение файла.
-     */
-    val isVideo: Boolean
-        get() = kind == "video" || (kind == null && ext in VIDEO_EXTS)
-
-    private val ext: String
-        get() = (name ?: path ?: "").substringAfterLast('.', "").lowercase()
+    /** Видео ли это: kind с сервера или расширение файла (logic.isVideoKind). */
+    val isVideo: Boolean get() = isVideoKind(kind, name, path)
 
     /** "1:07" или "1:02:03" — то же форматирование, что в вебе. */
-    val durationText: String?
-        get() {
-            val sec = (duration ?: return null).toInt()
-            if (sec <= 0) return null
-            val h = sec / 3600
-            val m = (sec % 3600) / 60
-            val s = sec % 60
-            return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
-        }
+    val durationText: String? get() = durationText(duration)
 
     /**
-     * Альбом (папка), где лежит фото. Сервер отдаёт полный путь, например
+     * Альбом (папка), где лежит файл. Сервер отдаёт полный путь, например
      * `/photos/public/2013/IMG_1.jpg` → «2013», `/photos/user/vovten/sync/a.jpg`
-     * → «vovten/sync». Первый сегмент после /photos/ — корень (public/user),
-     * он неинтересен, а имя файла — тем более.
+     * → «vovten/sync».
      */
-    val album: String?
-        get() {
-            val raw = path ?: return null
-            val parts = raw.trim('/').split('/').filter { it.isNotEmpty() }
-            if (parts.size < 3) return null
-            val rel = parts.drop(1).dropLast(1) // без корня и без имени файла
-            return rel.joinToString("/").ifEmpty { null }
-        }
+    val album: String? get() = albumFromPath(path)
 
     /**
-     * Строка места для просмотра: «📍 Омск» или «📍 54.9837, 73.3770».
+     * Строка места для просмотра: «Омск» или «54.9837, 73.3770».
      * Города нет — координаты всё равно полезны; нет и их — строки не будет.
      */
     val placeText: String?
-        get() {
-            place?.takeIf { it.isNotBlank() }?.let { return it }
-            val la = lat
-            val lo = lon
-            if (la == null || lo == null) return null
-            return String.format("%.4f, %.4f", la, lo)
-        }
+        get() = place?.takeIf { it.isNotBlank() } ?: coordsText(lat, lon)
 
     /** Есть ли по чему искать: город кликабелен, голые координаты — нет. */
     val placeSearchable: Boolean get() = !place.isNullOrBlank()
 
-    val pixels: String?
-        get() {
-            val ww = width ?: w
-            val hh = height ?: h
-            return if (ww != null && hh != null && ww > 0 && hh > 0) "$ww×$hh" else null
-        }
+    val pixels: String? get() = pixelsText(width, height, w, h)
 
-    val sizeText: String?
-        get() {
-            val s = size ?: return null
-            return when {
-                s >= 1024L * 1024L ->
-                    String.format("%.1f ", s / 1024.0 / 1024.0) + t("МБ", "MB")
-                s >= 1024L -> String.format("%d ", s / 1024) + t("КБ", "KB")
-                else -> "$s " + t("Б", "B")
-            }
-        }
+    val sizeText: String? get() = sizeText(size, Lang.isRu)
 
-    val dateText: String?
-        get() {
-            val d = date ?: return null
-            // "2026-11-29T20:20:40+00:00" -> "29.11.2026"
-            val datePart = d.substringBefore('T')
-            val parts = datePart.split('-')
-            return if (parts.size == 3) "${parts[2]}.${parts[1]}.${parts[0]}" else datePart
-        }
+    val dateText: String? get() = dateDots(date)
 
     /** Человеческая дата: "2026-12-21T…" -> "21 декабря 2026". */
     val dateLong: String?
@@ -656,13 +608,7 @@ data class AdminUser(
     @SerializedName("online") val online: Boolean = false
 ) {
     /** Дата создания строкой — как в вебе, только без локали браузера. */
-    val createdText: String
-        get() {
-            if (createdAt <= 0.0) return ""
-            val d = java.util.Date((createdAt * 1000L).toLong())
-            val f = java.text.SimpleDateFormat("dd.MM.yyyy", java.util.Locale.US)
-            return f.format(d)
-        }
+    val createdText: String get() = createdText(createdAt)
 }
 
 data class AdminUsersResponse(

@@ -106,6 +106,66 @@ object ApiFactory {
     @Volatile private var cachedBase: String? = null
     @Volatile private var cachedApi: GalleryApi? = null
 
+    /**
+     * Клиент со всеми нашими правилами, кроме плашки «Сохранение…»:
+     * упрямый DNS, таймауты под заливку, X-Client, токен, лог.
+     *
+     * Отдельной функцией — чтобы интеграционные тесты проверяли ровно тот
+     * стек, что уезжает в APK, а не его пересказ в тесте.
+     */
+    internal fun baseClient(version: String): OkHttpClient.Builder = OkHttpClient.Builder()
+        .dns(StickyDns)
+        .retryOnConnectionFailure(true)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        // Запись куска — это мегабайты по Wi-Fi телефона. Дефолтные
+        // 10 секунд рвали заливку на полуслове: сервер получал 1–2 МБ,
+        // а файл считался сломанным.
+        .writeTimeout(180, TimeUnit.SECONDS)
+        // Версия — в каждом запросе: по журналу сервера сразу видно,
+        // какая сборка стоит на телефоне (жалобы «не работает» без этого
+        // не отличить от старого APK).
+        .addInterceptor { chain ->
+            chain.proceed(
+                chain.request().newBuilder()
+                    .header("X-Client", "gallerymobile/" + version)
+                    .build()
+            )
+        }
+        .addInterceptor { chain ->
+            val req = chain.request()
+            val token = TokenStore.token
+            val out = if (token != null && req.header("Authorization") == null) {
+                req.newBuilder().header("Authorization", "Bearer $token").build()
+            } else req
+            chain.proceed(out)
+        }
+        .addInterceptor(
+            HttpLoggingInterceptor().apply {
+                level = HttpLoggingInterceptor.Level.BASIC
+            }
+        )
+
+    /**
+     * Собрать [GalleryApi] под произвольный адрес — тем же путём, что и в
+     * приложении. Нужно для интеграционных тестов: настоящий Retrofit,
+     * настоящий OkHttp, настоящий HTTP-сервер в тесте.
+     */
+    internal fun buildApi(
+        baseUrl: String,
+        version: String = "test",
+        decorate: ((OkHttpClient.Builder) -> Unit)? = null
+    ): GalleryApi {
+        val builder = baseClient(version)
+        decorate?.invoke(builder)
+        return Retrofit.Builder()
+            .baseUrl(baseUrl)
+            .client(builder.build())
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+            .create(GalleryApi::class.java)
+    }
+
     fun api(context: Context): GalleryApi {
         val base = Settings.baseUrl(context)
         // С пустым адресом Retrofit бросает IllegalArgumentException из недр
@@ -117,46 +177,11 @@ object ApiFactory {
         synchronized(this) {
             val again = cachedApi
             if (again != null && cachedBase == base) return again
-            val client = OkHttpClient.Builder()
-                .dns(StickyDns)
-                .retryOnConnectionFailure(true)
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(120, TimeUnit.SECONDS)
-                // Запись куска — это мегабайты по Wi-Fi телефона. Дефолтные
-                // 10 секунд рвали заливку на полуслове: сервер получал 1–2 МБ,
-                // а файл считался сломанным.
-                .writeTimeout(180, TimeUnit.SECONDS)
-                .addInterceptor(SavingInterceptor)
-                // Версия — в каждом запросе: по журналу сервера сразу видно,
-                // какая сборка стоит на телефоне (жалобы «не работает» без этого
-                // не отличить от старого APK).
-                .addInterceptor { chain ->
-                    chain.proceed(
-                        chain.request().newBuilder()
-                            .header("X-Client", "gallerymobile/" + verName(context.applicationContext))
-                            .build()
-                    )
-                }
-                .addInterceptor { chain ->
-                    val req = chain.request()
-                    val token = TokenStore.token
-                    val out = if (token != null && req.header("Authorization") == null) {
-                        req.newBuilder().header("Authorization", "Bearer $token").build()
-                    } else req
-                    chain.proceed(out)
-                }
-                .addInterceptor(
-                    HttpLoggingInterceptor().apply {
-                        level = HttpLoggingInterceptor.Level.BASIC
-                    }
-                )
-                .build()
-            val api = Retrofit.Builder()
-                .baseUrl(base)
-                .client(client)
-                .addConverterFactory(GsonConverterFactory.create())
-                .build()
-                .create(GalleryApi::class.java)
+            val api = buildApi(base, verName(context.applicationContext)) {
+                // Плашка «Сохранение…» нужна только живому приложению: в тестах
+                // интерфейса нет, а состояние Compose там ни к чему.
+                it.addInterceptor(SavingInterceptor)
+            }
             cachedBase = base
             cachedApi = api
             return api

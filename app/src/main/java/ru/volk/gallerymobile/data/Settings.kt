@@ -1,6 +1,7 @@
 package ru.volk.gallerymobile.data
 
 import android.content.Context
+import ru.volk.gallerymobile.logic.normalizeBaseUrl
 
 /**
  * Настройки приложения: адрес сервера и учётные данные.
@@ -171,13 +172,8 @@ object Settings {
         TokenStore.clear()
     }
 
-    private fun normalize(raw: String): String {
-        var v = raw.trim()
-        if (v.isEmpty()) return ""
-        if (!v.startsWith("http://") && !v.startsWith("https://")) v = "http://$v"
-        if (!v.endsWith("/")) v += "/"
-        return v
-    }
+    /** Канон адреса живёт в logic: одна реализация, покрытая тестами. */
+    private fun normalize(raw: String): String = normalizeBaseUrl(raw)
 
     /** Приведённый к канону адрес — для сравнения «изменилось ли» без правки текста в поле. */
     fun normalizedBaseUrl(raw: String): String = normalize(raw)

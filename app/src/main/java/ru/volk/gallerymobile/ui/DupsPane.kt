@@ -1,5 +1,6 @@
 package ru.volk.gallerymobile.ui
 
+import ru.volk.gallerymobile.logic.humanSizeRu as fmtSizeRu
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -521,15 +522,3 @@ private fun SmallBtn(
     }
 }
 
-/** Размер файла по-русски: 31,1 МБ. */
-internal fun fmtSizeRu(bytes: Long): String {
-    if (bytes <= 0) return "0 Б"
-    var v = bytes.toDouble()
-    val units = listOf("Б", "КБ", "МБ", "ГБ", "ТБ")
-    var i = 0
-    while (v >= 1024 && i < units.size - 1) {
-        v /= 1024
-        i++
-    }
-    return if (i == 0) "${v.toLong()} ${units[i]}" else String.format(Locale.US, "%.1f", v) + " " + units[i]
-}

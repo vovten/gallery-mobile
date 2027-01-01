@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    jacoco
 }
 
 android {
@@ -22,6 +23,8 @@ android {
         }
         debug {
             isMinifyEnabled = false
+            // Замер покрытия именно на debug-варианте: тесты гоняют его.
+            enableUnitTestCoverage = true
         }
     }
 
@@ -37,6 +40,11 @@ android {
     }
     composeOptions {
         kotlinCompilerExtensionVersion = "1.5.14"
+    }
+    testOptions {
+        // Логика в тестах не должна зависеть от заглушек android.jar:
+        // возвращаем нули вместо "not mocked" исключений.
+        unitTests.isReturnDefaultValues = true
     }
     packaging {
         resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
@@ -66,4 +74,74 @@ dependencies {
     // фоновая заливка переживает закрытие приложения и блокировку экрана
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Тесты: только JUnit, без Robolectric — вся проверяемая логика вынесена
+    // в чистые функции пакета logic. Интеграционные тесты поднимают настоящий
+    // HTTP-сервер на голых сокетах JDK, поэтому MockWebServer не нужен.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
+}
+
+// --- покрытие ---
+//
+// Порог висит только на пакете logic: он и есть «мозги» без Android, его
+// реально покрыть. Экранный код (Compose) в цифры не входит — врать графиком
+// покрытия хуже, чем честно ограничить область.
+val logicClasses = fileTree("$buildDir/tmp/kotlin-classes/debug") {
+    include("ru/volk/gallerymobile/logic/**")
+    exclude("**/R.class", "**/R$*.class", "**/BuildConfig.*")
+}
+val coverageExec = fileTree(buildDir) {
+    include("outputs/unit_test_code_coverage/debugUnitTest/testDebugUnitTest.exec")
+    include("jacoco/testDebugUnitTest.exec")
+}
+
+val jacocoTestReport by tasks.registering(JacocoReport::class) {
+    group = "verification"
+    description = "Покрытие пакета logic юнит-тестами"
+    dependsOn("testDebugUnitTest")
+
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+    classDirectories.setFrom(logicClasses)
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(coverageExec)
+
+    doFirst {
+        if (coverageExec.isEmpty) {
+            throw GradleException(
+                "Нет данных покрытия: сначала прогоните ./gradlew testDebugUnitTest"
+            )
+        }
+    }
+}
+
+val jacocoTestCoverageVerification by tasks.registering(JacocoCoverageVerification::class) {
+    group = "verification"
+    description = "Порог покрытия пакета logic"
+    dependsOn("testDebugUnitTest")
+
+    classDirectories.setFrom(logicClasses)
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(coverageExec)
+
+    violationRules {
+        rule {
+            element = "PACKAGE"
+            // 85% инструкций — нижняя граница, ниже которой появляется
+            // неисполненная ветка, о которой никто не знает.
+            limit {
+                counter = "INSTRUCTION"
+                value = "COVEREDRATIO"
+                minimum = "0.85".toBigDecimal()
+            }
+            limit {
+                counter = "BRANCH"
+                value = "COVEREDRATIO"
+                minimum = "0.75".toBigDecimal()
+            }
+        }
+    }
 }

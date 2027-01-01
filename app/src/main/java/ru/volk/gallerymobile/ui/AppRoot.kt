@@ -1,5 +1,6 @@
 package ru.volk.gallerymobile.ui
 
+import ru.volk.gallerymobile.logic.fmtNum
 import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
@@ -153,9 +154,6 @@ private val SORTS: List<Pair<String, String>>
         "name_asc" to t("По имени", "By name"),
         "size_desc" to t("По размеру", "By size")
     )
-
-private fun fmtNum(n: Int): String =
-    n.toString().reversed().chunked(3).joinToString(" ").reversed()
 
 @Composable
 fun AppRoot(viewModel: GalleryViewModel) {

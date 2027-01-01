@@ -1,5 +1,6 @@
 package ru.volk.gallerymobile.ui
 
+import ru.volk.gallerymobile.logic.humanSizeShort as humanSize
 import android.Manifest
 import android.content.Context
 import android.os.Build
@@ -1245,16 +1246,6 @@ private fun PhoneUploadSection(context: Context, onEnabled: () -> Unit = {}) {
     }
 }
 
-/** Размер по-человечески: «1,2 ГБ», «840 МБ». */
-private fun humanSize(bytes: Long): String {
-    val gb = 1024.0 * 1024 * 1024
-    return when {
-        bytes >= gb -> "%.1f ГБ".format(bytes / gb)
-        bytes >= 1024 * 1024 -> "%d МБ".format(bytes / (1024 * 1024))
-        bytes >= 1024 -> "%d КБ".format(bytes / 1024)
-        else -> "$bytes Б"
-    }
-}
 
 /**
  * Глаз для поля пароля — повторяет иконку с веб-формы входа: закрытый глаз

@@ -1,5 +1,15 @@
 package ru.volk.gallerymobile.ui
 
+import ru.volk.gallerymobile.logic.albumFolderKey
+import ru.volk.gallerymobile.logic.albumFolders as albumFoldersByTitle
+import ru.volk.gallerymobile.logic.coveredBy
+import ru.volk.gallerymobile.logic.deniedBy
+import ru.volk.gallerymobile.logic.humanSizeShort as humanSize
+import ru.volk.gallerymobile.logic.rootTitle
+import ru.volk.gallerymobile.logic.topDeny
+import ru.volk.gallerymobile.logic.topRoots
+import ru.volk.gallerymobile.logic.userDisplayName
+import ru.volk.gallerymobile.logic.userInitial
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -449,16 +459,11 @@ private fun PencilGlyph(tint: Color, modifier: Modifier = Modifier) {
 }
 
 /** Как зовут человека: имя и фамилия, а логин — только если имени нет. */
-private fun userTitle(u: AdminUser): String {
-    val full = (u.firstName.trim() + " " + u.lastName.trim()).trim()
-    return full.ifEmpty { u.fullName.trim() }.ifEmpty { u.username.trim() }
-}
+private fun userTitle(u: AdminUser): String =
+    userDisplayName(u.firstName, u.lastName, u.fullName, u.username)
 
 /** Первая буква имени (или логина), если фото нет. */
-private fun initialOf(u: AdminUser): String {
-    val name = u.firstName.trim().ifEmpty { u.username.trim() }
-    return name.take(1).uppercase().ifEmpty { "?" }
-}
+private fun initialOf(u: AdminUser): String = userInitial(u.firstName, u.username)
 
 @Composable
 private fun Badge(text: String, color: Color, bg: Color) {
@@ -1321,47 +1326,6 @@ private fun UserEditor(
 }
 
 /** Последний сегмент пути: «/photos/public» → «public», остальное — подсказкой. */
-private fun rootTitle(path: String): String =
-    path.trimEnd('/').substringAfterLast('/').ifBlank { path }
-
-/**
- * Оставить только верхние пути: если отмечено и «/photos/public», и «/photos/public/2026»,
- * хранить надо только родителя — потомок уже входит в него (так же делает веб).
- */
-private fun topRoots(checked: Set<String>): List<String> =
-    checked.filter { p -> checked.none { q -> q != p && p.startsWith("$q/") } }.sorted()
-
-/** Ближайший отмеченный предок пути — или null. */
-private fun coveredBy(path: String, checked: Set<String>): String? {
-    var i = path.lastIndexOf('/')
-    while (i > 0) {
-        val p = path.substring(0, i)
-        if (p in checked) return p
-        i = p.lastIndexOf('/')
-    }
-    return null
-}
-
-/** Ближайшее вычеркивание (сам путь или предок) — или null. */
-private fun deniedBy(path: String, deny: Set<String>): String? {
-    if (path in deny) return path
-    var i = path.lastIndexOf('/')
-    while (i > 0) {
-        val p = path.substring(0, i)
-        if (p in deny) return p
-        i = p.lastIndexOf('/')
-    }
-    return null
-}
-
-/** Вычеркивания — только верхние и только внутри выданного корня. */
-private fun topDeny(roots: Set<String>, deny: Set<String>): List<String> {
-    val tops = topRoots(roots)
-    return deny.filter { p ->
-        tops.any { p.startsWith("$it/") } && deny.none { q -> q != p && p.startsWith("$q/") }
-    }.sorted()
-}
-
 /**
  * Дерево каталогов с галочками — как в веб-админке (`/api/admin/tree`).
  * Подпапки грузятся по требованию, при раскрытии: дерево бывает большим,
@@ -1680,67 +1644,14 @@ private fun EyeGlyph(open: Boolean, tint: Color, modifier: Modifier = Modifier) 
 private const val GB = 1024L * 1024 * 1024
 
 /** Размер по-человечески: «1,2 ГБ», «840 МБ» — как в настройках. */
-private fun humanSize(bytes: Long): String {
-    val gb = 1024.0 * 1024 * 1024
-    return when {
-        bytes >= gb -> "%.1f ГБ".format(bytes / gb)
-        bytes >= 1024 * 1024 -> "%d МБ".format(bytes / (1024 * 1024))
-        bytes >= 1024 -> "%d КБ".format(bytes / 1024)
-        else -> "$bytes Б"
-    }
-}
-
 /** Папка альбомов в списке доступа: общая шапка названия и её альбомы. */
 private data class AlbumFolder(val key: String, val albums: List<VAlbum>)
 
-/** Шапка названия: «Новый год · 2009» → «Новый год», «Санкт-Петербург, 5–11
- *  августа 2022» → «Санкт-Петербург». Пусто — в папку не собирать: короткие
- *  шапки, шапки с цифрами и названия без букв остаются отдельными строками. */
-private fun albumFolderKey(title: String): String {
-    val t = title.trim()
-    if (t.isEmpty()) return ""
-    val cut = t.substringBefore('·').substringBefore(',').trim()
-    if (cut.length < 3 || cut == t) return ""
-    if (cut.any { it.isDigit() }) return ""
-    if (cut.none { it.isLetter() }) return ""
-    return cut
-}
 
-/** Раскладываем альбомы по папкам, сохраняя порядок сервера. Альбом, чьё имя
- *  совпало с шапкой («Рыбалка» и «Рыбалка · 2»), уезжает в ту же папку. */
-private fun albumFolders(albums: List<VAlbum>): List<AlbumFolder> {
-    val byKey = linkedMapOf<String, MutableList<VAlbum>>()
-    val lone = mutableListOf<VAlbum>()
-    albums.forEach { a ->
-        val k = albumFolderKey(a.displayName)
-        if (k.isEmpty()) lone += a else byKey.getOrPut(k) { mutableListOf() }.add(a)
-    }
-    val rest = mutableListOf<VAlbum>()
-    lone.forEach { a ->
-        val target = byKey[a.displayName]
-        if (target != null) target.add(0, a) else rest += a
-    }
-    val out = mutableListOf<AlbumFolder>()
-    val done = mutableSetOf<String>()
-    val restDone = mutableSetOf<Long>()
-    albums.forEach { a ->
-        val k = albumFolderKey(a.displayName)
-        val key = when {
-            a.displayName in byKey -> a.displayName
-            k.isNotEmpty() && k in byKey -> k
-            else -> ""
-        }
-        if (key.isEmpty()) {
-            if (restDone.add(a.id)) {
-                val one = rest.firstOrNull { it.id == a.id } ?: a
-                out += AlbumFolder("", listOf(one))
-            }
-        } else if (done.add(key)) {
-            out += AlbumFolder(key, byKey[key].orEmpty())
-        }
-    }
-    return out
-}
+/** Раскладка альбомов по папкам: правило в logic, здесь — модель интерфейса. */
+private fun albumFolders(albums: List<VAlbum>): List<AlbumFolder> =
+    albumFoldersByTitle(albums.map { it.displayName })
+        .map { f -> AlbumFolder(f.key, f.indexes.map(albums::get)) }
 
 /** Строка-папка: треугольник, название и сколько галочек внутри. */
 @Composable
