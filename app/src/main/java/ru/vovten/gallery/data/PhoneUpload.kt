@@ -209,16 +209,20 @@ object PhoneUpload {
     /**
      * WorkManager, initialised when needed.
      *
-     * It normally comes up by itself through androidx.startup, but on some firmware
-     * the initialiser does not run and `getInstance` throws IllegalStateException.
-     * Then we bring it up manually, the same way the stock initialiser does.
+     * The automatic androidx.startup initialiser is switched off in the manifest
+     * (two initialisations of the same singleton are a race), so here is the only
+     * place that brings WorkManager up: normally [GalleryApp]'s configuration is
+     * used, and if the platform refused we try the stock defaults.
      */
     private fun workManager(context: Context): WorkManager {
         val app = context.applicationContext
         return try {
             WorkManager.getInstance(app)
         } catch (e: IllegalStateException) {
-            runCatching { WorkManager.initialize(app, Configuration.Builder().build()) }
+            val cfg =
+                (app as? Configuration.Provider)?.workManagerConfiguration
+                    ?: Configuration.Builder().build()
+            runCatching { WorkManager.initialize(app, cfg) }
             WorkManager.getInstance(app)
         }
     }
