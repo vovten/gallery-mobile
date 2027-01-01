@@ -135,9 +135,9 @@ fun AppRoot(viewModel: GalleryViewModel) {
     var searchText by remember { mutableStateOf("") }
     // ---- folders are hidden by default, expanded with the 📁 button — like body.folders-collapsed
     var foldersOpen by rememberSaveable { mutableStateOf(false) }
-    // ---- collections live in their own panel under their own 🖼 button: they used
-    // to share one window with the folders, and only three rows were left for album
-    // management. They open one at a time — otherwise the grid slides down.
+    // ---- collections live in their own panel under their own 🖼 button: sharing a
+    // window with the folders leaves only three rows for album management. They open
+    // one at a time — otherwise the grid slides down.
     var albumsOpen by rememberSaveable { mutableStateOf(false) }
     // "back" on the main screen: the first time we warn, the second time we exit.
     // exitArmed lives exactly as long as the hint is shown.
@@ -157,9 +157,8 @@ fun AppRoot(viewModel: GalleryViewModel) {
             }
         }
 
-    // The last crash — to the server: it is Vova's device, the stack trace is needed
-    // here. Auto-offering to upload photos is gone: uploading is enabled only with a
-    // tick in the settings, deliberately.
+    // The last crash goes to the server: the stack trace is needed there. Uploading is
+    // enabled only by a tick in the settings, so the app never offers it by itself.
     LaunchedEffect(Unit) {
         if (Settings.hasAddress(context)) {
             CrashLog.flush(context)
@@ -494,7 +493,8 @@ private fun PhotosTab(
     }
 
     // One message for the whole app — a light text in the middle (see Notice).
-    // The old names are kept: there are many calls, and they all want the same thing.
+    // The short names below are aliases: the call sites are many and all want the same
+    // thing.
     fun toast(text: String) = Notice.say(text)
 
     fun notice(text: String) = Notice.say(text)
@@ -710,8 +710,8 @@ private fun PhotosTab(
                     Icon(
                         Icons.Filled.Home,
                         contentDescription = t("В начало", "Home"),
-                        // Blue only on the main screen: an open album is no longer the
-                        // beginning, and a highlighted home button there was misleading.
+                        // Blue only on the main screen: inside an open album a highlighted
+                        // home button was misleading.
                         tint =
                             if (state.dir.isBlank() && state.album == null &&
                                 state.year == null && state.month == null &&
@@ -724,7 +724,7 @@ private fun PhotosTab(
                         modifier = Modifier.size(22.dp).clickable { onHome() },
                     )
                     Spacer(Modifier.width(14.dp))
-                    // the order Vova asked for: home → funnel → strips → folders
+                    // the order of the bands: home → funnel → strips → folders
                     KindMenu(
                         current = state.kind,
                         isAdmin = viewModel.isAdmin,
@@ -1034,8 +1034,8 @@ private fun PhotosTab(
                 willHide = willHide,
                 busy = bulkBusy || albumBusy,
                 // The right to hide and the right to delete are not the same thing and not
-                // "admin". A person with hide permission used to see only "To album" in
-                // the multi-selection, although they could hide a single photo.
+                // "admin". A person with the hide permission sees both "Hide" and
+                // "To album" in the multi-selection.
                 canHide = viewModel.isAdmin || viewModel.canHide,
                 canDelete = viewModel.isAdmin || viewModel.canDelete,
                 inAlbum = state.album != null,
@@ -1395,9 +1395,9 @@ private fun FilterHeader(
     var albumsListOpen by rememberSaveable { mutableStateOf(true) }
 
     Column(Modifier.fillMaxWidth()) {
-        // the folders window is also part of the scrollable block, it goes away with
-        // the dates. The collections moved to their own 🖼 window: in the shared one only
-        // three rows were left for them,
+        // the folders window is also part of the scrollable block: it goes away with the
+        // dates. The collections have their own 🖼 window — the shared one keeps only
+        // three rows for album management,
         if (foldersOpen && viewModel.showFolders) {
             FolderPanel(
                 dir = state.dir,
@@ -1435,8 +1435,7 @@ private fun FilterHeader(
                 similarName = viewModel.similarName,
                 place = state.place,
                 // the root crumb names the funnel and means "everything from the start":
-                // it used to reset only the folder, and in "similar" a tap on the text
-                // "Photos and video" did nothing at all
+                // it resets the folder, the kind and the similar mode alike
                 onRoot = { viewModel.goHome() },
                 onPickDir = { viewModel.setDir(it) },
                 onClearYear = { viewModel.clearYear() },
@@ -1517,10 +1516,9 @@ private fun FilterHeader(
             StatusBar(state, onClearDir = { viewModel.setDir("") })
         }
 
-        // "＋ Album" from the selection. It used to live inside the months block, and
-        // that is drawn only when a year is chosen: a search without a year left one
-        // without the button at all. Now it stands under the total line ("found · shown",
-        // "names matched: N") — where the person has already read what was found.
+        // "＋ Album" from the selection. It stands under the total line ("found · shown",
+        // "names matched: N") — where the person has already read what was found — and
+        // not inside the months block, which is drawn only when a year is chosen.
         if (state.query.isNotBlank() || state.place.isNotBlank()) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -1785,8 +1783,8 @@ private fun KindMenu(
     // The first item: for the admin "Photos and video" (everything but the hidden), for
     // an ordinary person — "All". The hidden files are not given to them by rights, and
     // the clarification in the name only confused.
-    // In the funnel — "All", in the crumb on the main screen — "Photos and video": that
-    // is what Vova asked for. These are different places, and there is no confusion.
+    // The funnel says "All", the crumb on the main screen says "Photos and video":
+    // different places, no confusion.
     val defLabel = t("Все", "All")
     val defIcon = R.drawable.ic_kind_all
     val all =
@@ -2148,8 +2146,8 @@ private fun EventBand(
                         if (src != null) {
                             AsyncImage(
                                 // we do not build the ImageRequest in the composition
-                                // body: without remember it was recreated on every frame
-                                // of scrolling and the picture flickered
+                                // body: without remember it is recreated on every frame
+                                // of scrolling and the picture flickers
                                 model =
                                     remember(chip.cover) {
                                         ImageRequest.Builder(context)
@@ -2180,9 +2178,9 @@ private fun EventBand(
                             modifier = Modifier.padding(top = 1.dp, bottom = 5.dp),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            // "Make" and "No thanks" are twins: the first used to be
-                            // bold and filled, and read as "the main button of the screen",
-                            // although it is an equal choice.
+                            // "Make" and "No thanks" are twins: an equal choice, so both
+                            // look the same and neither reads as "the main button of the
+                            // screen".
                             Box(
                                 Modifier
                                     .clip(RoundedCornerShape(7.dp))
@@ -2221,8 +2219,7 @@ private fun EventBand(
 }
 
 /**
- * The "i" circle: a "show the explanation" button. One size for all cards — it
- * used to be drawn by hand inside its place in the album settings.
+ * The "i" circle: a "show the explanation" button. One size for all cards.
  */
 @Composable
 internal fun InfoDot(

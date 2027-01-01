@@ -1265,15 +1265,15 @@ class GalleryRepository(private val context: Context) {
     }
 
     /**
-     * Change one's own password (first sign-in with a temporary one, or just
-     * because). Returns an error text or null.
+     * Change one's own password (on the first sign-in with a temporary one, or later
+     * on request). Returns an error text or null.
      *
-     * After success the server drops all sessions, so the new password and the new
-     * token must be saved at once: otherwise the next launch would try the old
-     * password and the person would see "wrong login or password" out of nowhere.
+     * The server drops all sessions on success, so the new password and the new token
+     * must be saved at once: otherwise the next launch would try the previous password
+     * and the person would see "wrong login or password" out of nowhere.
      */
     suspend fun changePassword(new: String): String? {
-        // The old (temporary) password comes from the settings: the person just signed in with it.
+        // The current password comes from the settings: the person has just signed in with it.
         val old = Settings.password(context)
         return try {
             val r = api.changePassword(PasswordRequest(old, new))
@@ -1396,10 +1396,9 @@ class GalleryRepository(private val context: Context) {
     /**
      * The connection check for the settings screen.
      *
-     * We do not make people type the scheme: first we knock on /api/health — that
-     * shows whether there is a gallery at this address at all — and only then do
-     * we sign in. So "wrong password" is no longer confused with "wrong address",
-     * and an erased "https://" does not turn into a riddle.
+     * The scheme may be omitted: the check first asks /api/health — whether there is a
+     * gallery at this address at all — and only then signs in. So "wrong password" is
+     * not confused with "wrong address", and a missing "https://" is filled in.
      */
     suspend fun testConnection(
         baseUrl: String,

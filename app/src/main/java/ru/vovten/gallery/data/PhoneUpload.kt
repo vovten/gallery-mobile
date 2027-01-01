@@ -112,9 +112,8 @@ object PhoneUpload {
     /**
      * Someone else signed in while the upload belonged to the previous person.
      *
-     * The task used to keep running and put the phone's photos into the folder of
-     * whoever signed in: foreign photos in a foreign folder. Now the upload goes
-     * off together with the tick, and only the new user can enable it again.
+     * The upload goes off together with the tick and only the new user can enable it
+     * again: the phone's photos must not land in somebody else's folder.
      */
     fun onAccountChanged(context: Context) {
         val app = context.applicationContext
@@ -473,8 +472,8 @@ object PhoneUpload {
         val cr = context.contentResolver
         // Hopeless files are dropped right away: otherwise every run starts with
         // them and the counter stands at zero.
-        // The "bad" list was built by the previous build. If it was wrong (network,
-        // chunk size), these files would otherwise never be tried again.
+        // A "bad" mark left by an interrupted run (network, chunk size) is dropped
+        // too, so the file gets a fresh try.
         val ver = BAD_RESET
         if (Settings.phoneBadVer(context) != ver) {
             Settings.setPhoneBad(context, emptySet())
@@ -629,9 +628,9 @@ object PhoneUpload {
                     // Stopped — that is not a file failure and must not land in the errors.
                     throw e
                 } catch (e: Exception) {
-                    // No network — we do not mark the file unreadable and do not
-                    // count it as a failure: a single lost DNS used to write thirty
-                    // photos in a row into "bad", and they were never tried again.
+                    // No network — the file is not marked unreadable and not counted
+                    // as a failure: otherwise a lost DNS writes thirty photos in a row
+                    // into "bad", and they are never tried again.
                     if (isNetwork(e)) throw NetworkGone(describe(e))
                     // The link breaks on chunks — the file is not to blame: pause and
                     // retry later, otherwise one bad Wi-Fi day wrote everything that
@@ -810,9 +809,9 @@ object PhoneUpload {
                     // file, not the link — retrying is pointless.
                     if (read == 0) throw FileBroken("файл короче, чем показала галерея")
                     // We compare with the buffer size, not with "how much we wanted":
-                    // for a file smaller than a chunk read == want, and the whole
-                    // buffer used to go into the body — the server answered "the
-                    // chunk goes past the size".
+                    // for a file smaller than a chunk read == want, and writing the
+                    // whole buffer would make the server answer "the chunk goes past
+                    // the size".
                     val bytes = if (read == buf.size) buf else buf.copyOf(read)
                     try {
                         val reply = api.uploadPart(id, position, bytes.toRequestBody(CT))
@@ -1064,10 +1063,9 @@ object PhoneUpload {
     /**
      * Are we on a "real" network (Wi-Fi or cable) rather than mobile data?
      *
-     * `activeNetwork`/`getNetworkCapabilities` appeared only in API 23, while the
-     * app still runs on Android 5/6: there the old `activeNetworkInfo` is the only
-     * way to ask, and calling the new API unconditionally would crash with
-     * NoSuchMethodError.
+     * `activeNetwork`/`getNetworkCapabilities` exist from API 23; on Android 5/6 only
+     * the deprecated `activeNetworkInfo` can answer, and calling the newer API there
+     * fails with NoSuchMethodError.
      */
     private fun wifiOk(context: Context): Boolean {
         val cm =

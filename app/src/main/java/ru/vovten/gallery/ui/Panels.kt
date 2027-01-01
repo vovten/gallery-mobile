@@ -284,8 +284,7 @@ internal fun AutoScrollText(
     val overPx = (textW + gapPx - boxW).coerceAtLeast(0f)
     val shift = with(density) { overPx.toDp() }
     // The speed is constant — 75 dp per second: a short name travels slowly, a long
-    // one does not turn into credits. Previously the duration hit a ceiling and the
-    // speed jumped from row to row.
+    // one does not turn into credits.
     if (manual) {
         // Pull left — we see the tail of the name; back to the right — the beginning.
         // We do not go past zero: there must be no empty space on the right.
@@ -389,9 +388,9 @@ internal fun AlbumsPanel(
     // section ("Новый год · 2009" + "Новый год · 2012" → the folder "Новый год"). The
     // search filters the list before grouping — otherwise the not-found ones would hang in the folder.
     val groups = remember(shown) { albumFolders(shown.map { it.displayName }) }
-    // Open folders — one list of keys and an ordinary toggle. Two sets ("open" and
-    // "closed") once drifted apart already: the state lied.
-    // Everything is collapsed by default — Vova asked for that on 01.01.
+    // Open folders — one list of keys and an ordinary toggle: two sets ("open" and
+    // "closed") drift apart and the state starts to lie.
+    // Everything is collapsed by default.
     var openFolders by rememberSaveable { mutableStateOf(listOf<String>()) }
     Column(
         Modifier
@@ -649,9 +648,8 @@ internal fun AlbumFolderHeader(
             .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // There is no triangle on the left — Vova asked to remove it entirely. Expanding
-        // and collapsing is still a tap on the whole row, while openness is visible by
-        // the albums standing under the folder.
+        // There is no triangle on the left: expanding and collapsing is a tap on the
+        // whole row, and openness is visible by the albums standing under the folder.
         Text("📁", fontSize = 12.sp, color = WebColors.Muted)
         Spacer(Modifier.width(7.dp))
         Text(
@@ -691,9 +689,9 @@ internal fun AlbumItem(
     ) {
         Text("🖼", fontSize = 12.sp, color = WebColors.Muted)
         Spacer(Modifier.width(7.dp))
-        // The title takes all the free width. It used to have a number next to it, and
-        // the row split into "start of text … digit" — a long name broke in the middle,
-        // although the right side was empty.
+        // The title takes all the free width: with a number next to it the row splits
+        // into "start of text … digit", and a long name breaks in the middle although
+        // the right side is empty.
         AutoScrollText(
             album.displayName,
             color = if (active) WebColors.AccentText else WebColors.Text,
@@ -721,11 +719,10 @@ internal fun AlbumItem(
                 Text("👥", fontSize = 14.sp, color = WebColors.Accent, maxLines = 1)
             }
         }
-        // ⚙ — the settings of one's own album. A gear is always a gear: it used to
-        // turn into 👥 for a shared album, and the settings button stopped being
-        // recognised. The icons were 11 sp, a finger could not hit them: now each is in
-        // a 32 dp square target, while the icon itself is pressed to the right edge of
-        // the target — the row does not swell, the gear stands at the edge.
+        // ⚙ — the settings of one's own album. A gear is always a gear, shared album or
+        // not, so the button is recognised at once. Each icon sits in a 32 dp square
+        // target with the glyph pressed to the right edge of it: a finger can hit it and
+        // the row does not swell.
         // A stranger's album needs a gear too: it holds "Hide from my collections",
         // otherwise a shared album cannot be removed.
         if (album.canShare || album.canEdit || album.canHide) {

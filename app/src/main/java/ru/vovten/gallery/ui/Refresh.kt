@@ -18,9 +18,9 @@ import kotlinx.coroutines.delay
 /**
  * Pull-to-refresh: a small spinner in the middle of the screen.
  *
- * The stock PullRefreshIndicator draws a ring at the top edge — it blinks for
- * half a frame or overlaps the header, so Vova asked to drop it. The gesture
- * stays the same (rememberPullRefreshState), just without its own ring.
+ * The stock PullRefreshIndicator draws a ring at the top edge, where it blinks for
+ * half a frame and overlaps the header. The gesture is the same
+ * (rememberPullRefreshState), just without its own ring.
  */
 object Refresh {
     /** The minimum time the spinner stays up, so it does not flash for one frame. */

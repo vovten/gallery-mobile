@@ -307,9 +307,9 @@ data class AdminUserRequest(
 )
 
 /**
- * A kinship term: the user's word and the person it refers to.
- * For Vova "тёща" is Баба Ната, for Ksyusha "мама" is her too, while Vova's
- * "мама" is Galya.
+ * A kinship term: the user's word ("тёща", "мама") and the person it points at.
+ * The same word means different people for different accounts, so the term is
+ * stored per user.
  */
 data class KinRole(
     @SerializedName("term") val term: String = "",

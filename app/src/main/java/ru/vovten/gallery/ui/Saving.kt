@@ -38,8 +38,7 @@ import kotlinx.coroutines.delay
  * albums, accounts, settings, faces.
  *
  * It stays visible for at least [MIN_MS]: otherwise a fast answer makes it blink
- * and nobody can tell whether anything was saved. Vova asked for 1.5–2 seconds —
- * we take 1.8.
+ * and nobody can tell whether anything was saved.
  */
 object Saving {
     const val MIN_MS = 1800L

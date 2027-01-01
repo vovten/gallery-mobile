@@ -109,9 +109,9 @@ internal fun AlbumPickerDialog(
         },
         text = {
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
-                // The field and "Create" — on top, above the album list. They used to
-                // stand under the list, and on a long shelf they had to be looked for by
-                // scrolling: the person opened the dialog and did not see where to write.
+                // The field and "Create" stand on top, above the album list: on a long
+                // shelf anything below it has to be looked for by scrolling, while the
+                // person opens the dialog to write a name right away.
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },

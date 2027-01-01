@@ -38,10 +38,8 @@ fun sizeText(
 }
 
 /**
- * A size in Russian, with a decimal comma: "31,1 МБ".
- *
- * The old comment promised a comma while the code printed a dot (`Locale.US`) —
- * the mismatch is settled in favour of the comma: that is how people read it.
+ * A size in Russian with a decimal comma: "31,1 МБ". The separator is formatted with a
+ * fixed locale, so the phone's own locale does not turn it into a dot.
  */
 fun humanSizeRu(bytes: Long): String {
     if (bytes <= 0) return "0 Б"
@@ -114,8 +112,8 @@ fun coordsText(
 }
 
 /**
- * "1920×1080". Width and height come in two fields: `width/height` and `w/h` —
- * the old and the new backend. Zero and negative values are hidden.
+ * "1920×1080". The server sends the size in two pairs of fields — `width/height` and
+ * `w/h`; both are read. Zero and negative values are hidden.
  */
 fun pixelsText(
     width: Int?,

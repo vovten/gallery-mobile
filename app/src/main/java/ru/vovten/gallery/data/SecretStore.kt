@@ -64,9 +64,8 @@ object SecretStore {
         }
 
     /**
-     * The old build kept the secrets in the plain file (and before that — next to
-     * the settings). Move them into the encrypted one once and wipe the plain keys:
-     * a phone that upgraded must not keep a readable copy behind.
+     * Moves the secrets out of the plain file into the encrypted one and wipes the
+     * plain keys: an upgraded phone must not keep a readable copy behind.
      */
     private fun migrate(
         plain: SharedPreferences,

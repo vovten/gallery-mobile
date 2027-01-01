@@ -133,14 +133,14 @@ internal fun ZoomableImage(
         val scale = scaleState.floatValue
         val offset = offsetState.value
         if (src != null) {
-            // SubcomposeAsyncImage rather than AsyncImage with onSuccess: the loading
-            // and its "succeeded" used to live in different places, and the picture might
-            // not be drawn — a black screen, the spinner gone, and the frame never
-            // appeared. Here the loader draws the state itself, there is nothing to miss.
+            // SubcomposeAsyncImage rather than AsyncImage with onSuccess: there the
+            // loading state and its "succeeded" live in different places, and the frame
+            // may never be drawn — a black screen, the spinner gone. Here the loader
+            // draws the state itself, there is nothing to miss.
             SubcomposeAsyncImage(
                 // we remember the request: building it on every recomposition makes Coil
-                // consider the model new and start loading again — while the old frame is
-                // already erased by then
+                // consider the model new and start loading again, while the frame already
+                // on screen is erased by then
                 model =
                     remember(photo.id, src) {
                         ImageRequest.Builder(context)

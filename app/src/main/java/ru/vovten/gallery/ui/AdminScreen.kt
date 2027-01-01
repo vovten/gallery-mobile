@@ -576,9 +576,9 @@ private fun UserEditor(
     }
 
     // Which album folders the admin expanded by hand. All are collapsed by default:
-    // the album shelf is long, and expanded folders with ticks pushed the list two
-    // screens down. One set, not an "open/closed" pair: with two sets a repeated
-    // collapse did not work (the old "open" mark overrode the new "closed" one).
+    // the album shelf is long, and expanded folders with ticks push the list two
+    // screens down. One set of keys with a toggle, not an "open/closed" pair: two sets
+    // drift apart and the state starts to lie.
     val albumOpen = remember { mutableStateOf(setOf<String>()) }
 
     var busy by remember { mutableStateOf(false) }
@@ -705,8 +705,8 @@ private fun UserEditor(
                     newPwd = gen
                 }
             } else {
-                // We take the roles from the answer: if the card managed to be redrawn,
-                // the old word must not stay in the field.
+                // The roles come from the answer: a card redrawn after a rename must
+                // not keep the previous word in the field.
                 data.users.firstOrNull { it.id == user.id }?.let { fresh ->
                     kinRoles =
                         fresh.kin.groupBy { it.clusterId }

@@ -76,10 +76,10 @@ import ru.vovten.gallery.data.TrashPhoto
 /**
  * Global settings: search, the full scan, documents, trash cleanup.
  *
- * The explanations moved into the "i" icon: they used to be paragraphs of grey
- * text that made the tab look like a help page. There is no "Save" button here —
- * the value saves itself 900 ms after an edit, and the "Saving…" plate in the
- * middle is drawn by the request interceptor (ui/Saving.kt).
+ * The explanations live in the "i" icon, so the tab stays a settings sheet and not a
+ * help page. There is no "Save" button: the value saves itself 900 ms after an edit,
+ * and the "Saving…" plate in the middle is drawn by the request interceptor
+ * (ui/Saving.kt).
  */
 @Composable
 fun AdminSettingsPane(
@@ -816,8 +816,8 @@ fun AdminTrashPane(
             )
             Spacer(Modifier.weight(1f))
         }
-        // A tick separate from documents: one switch used to hide both scans of
-        // papers and plain junk — two different things under one flag.
+        // A tick separate from documents: scans of papers and plain junk are two
+        // different things and are hidden by different switches.
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1126,8 +1126,7 @@ fun AdminFacesPane(
     LaunchedEffect(key) { load(true) }
 
     // Min. photos and "No name" apply themselves, with the same pause as typing a
-    // name: a separate "Apply" button is no longer needed. The first launch does
-    // not count.
+    // name: no separate "Apply" button is needed. The first launch does not count.
     var filtersReady by remember { mutableStateOf(false) }
     LaunchedEffect(minSize, unnamedOnly) {
         if (!filtersReady) {
@@ -1198,9 +1197,9 @@ fun AdminFacesPane(
                     color = WebColors.Text,
                     modifier = Modifier.clickable { unnamedOnly = !unnamedOnly },
                 )
-                // The "Merge" button is no longer needed here: it lives in the
-                // selection bar at the bottom, and in the header it only confused —
-                // two identical buttons, one of them always grey.
+                // "Merge" lives in the selection bar at the bottom: a second copy in
+                // the header only confused — two identical buttons, one of them always
+                // grey.
             }
 
             error?.let {
@@ -1435,8 +1434,8 @@ private fun FaceCard(
     onMsg: (String) -> Unit,
     onStartSelect: () -> Unit = {},
     // The card announces that something is being typed in it. With the "no name"
-    // filter this matters: the name saves on a 900 ms pause, and the card used to
-    // disappear from under the finger in the middle of a word.
+    // filter this matters: the name saves on a 900 ms pause, and a card that keeps
+    // being redrawn would disappear from under the finger in the middle of a word.
     onEditing: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
@@ -1478,11 +1477,10 @@ private fun FaceCard(
         } else {
             val fresh = if (d.aliases.isNotEmpty()) d.aliases.joinToString(", ") else (d.name ?: "")
             saved = fresh
-            // While the request was running the person could keep typing — then the
-            // server answer must not overwrite the input. That is exactly what
-            // bothered Vova: letters vanished in the middle of typing. While the field
-            // is focused we do not overwrite it at all: the server normalises commas
-            // and turned "Петя," into "Петя".
+            // While the request is running the person may keep typing — then the server
+            // answer must not overwrite the input, or letters vanish in the middle of a
+            // word. While the field is focused it is never overwritten: the server
+            // normalises commas and would turn "Петя," into "Петя".
             if (!nameFocused && norm(text) == norm(raw)) text = fresh
             onSaved(d.name ?: "", d.aliases)
         }
@@ -1716,9 +1714,8 @@ internal fun birthFmt(iso: String?): String {
 }
 
 /** The Russian look of a date: day.month[.year], "1985-05-14" → "14.05.1985", "--05-14" →
- * "14.05": the year is optional. We cut the leading dashes by hand: "--05-14".split("-")
- * gives four pieces, not three — which is why a date without a year used to be shown as
- * a raw "--11-11". */
+ * "14.05": the year is optional. The leading dashes are cut by hand:
+ * "--05-14".split("-") gives four pieces, not three. */
 internal fun birthRu(iso: String?): String {
     if (iso.isNullOrBlank()) return ""
     var s = iso.trim()

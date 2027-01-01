@@ -292,11 +292,10 @@ class GalleryViewModel : ViewModel() {
         meAt = System.currentTimeMillis()
         val r = repo ?: return
         viewModelScope.launch {
-            // A failed request is not "not an admin". An IP block (429), a network
-            // flap or a 5xx used to switch the wrench off for good until an app
-            // restart — the person was left without the admin panel and did not
-            // know why. Now three attempts with a pause, and only an explicit
-            // server answer changes the flag.
+            // A failed request is not "not an admin": an IP block (429), a network
+            // flap or a 5xx must not switch the wrench off until an app restart. Three
+            // attempts with a pause, and only an explicit server answer changes the
+            // flag.
             var info: LoginResponse? = null
             var attempt = 0
             while (info == null && attempt < 3) {
@@ -323,7 +322,7 @@ class GalleryViewModel : ViewModel() {
     }
 
     /**
-     * Change one's own password on the first sign-in. The old one comes from the
+     * Change one's own password on the first sign-in. The current one comes from the
      * settings: the person has just signed in with it, no reason to type it again.
      * Returns an error text or null.
      */
@@ -396,9 +395,8 @@ class GalleryViewModel : ViewModel() {
 
     /**
      * @param ignoreSimilar a tap on the funnel or the sorting is a choice over the
-     * whole library. Such a request must go to the ordinary feed, even if the
-     * "similar" mode is still on for some reason: the screen used to stay on the
-     * collection when things got out of sync, and only a restart helped.
+     * whole library. Such a request goes to the ordinary feed even if the "similar"
+     * mode is still on: otherwise the screen stays on the collection.
      */
     fun refresh(
         reset: Boolean = true,
@@ -416,8 +414,8 @@ class GalleryViewModel : ViewModel() {
         }
         if (force) {
             // "The last tap wins": a filter choice does not queue behind a request
-            // that is no longer needed. A tap during loading used to be silently
-            // postponed, and the screen looked dead until an app restart.
+            // that is no longer needed, so a tap during loading is not postponed and the
+            // screen does not look dead.
             feedJob?.cancel()
             pendingReset = null
         }
@@ -461,8 +459,8 @@ class GalleryViewModel : ViewModel() {
                             (state.photos + page.items).distinctBy { it.id }
                         }
                     // The year strip is computed by a separate request. After an upload
-                    // from the phone it stayed stale: the "found" counter grew, while the
-                    // date filter kept the old numbers.
+                    // from the phone it must be re-read: otherwise the "found" counter
+                    // grows, while the date filter keeps the previous numbers.
                     if (reset) {
                         reloadFacets()
                         // the shelf lives on the main screen and changes with the day
@@ -740,8 +738,8 @@ class GalleryViewModel : ViewModel() {
     /** The type filter: everything / photos only / videos only / favourites. */
     fun setKind(code: String) {
         // A tap on the funnel is always a choice over the whole library. "Photos and
-        // videos" does not change the kind, and the early return used to leave the
-        // similar collection on screen; so we clear the mode and force the feed load.
+        // videos" does not change the kind, so the "similar" mode is cleared explicitly
+        // and the feed load is forced.
         note("воронка: «$code» similar=${similarId != null} loading=${state.loading}")
         dropSimilar()
         if (state.kind != code) {
@@ -1220,9 +1218,9 @@ class GalleryViewModel : ViewModel() {
 
     /** Home — the fullest reset: folder, year, month, search, sorting. */
     fun goHome() {
-        // "Home" also means leaving "similar". The early return used to look only
-        // at the filters: in a collection they are empty, and the home button did
-        // nothing although someone else's neighbours were on screen.
+        // "Home" also means leaving "similar": the filters are empty in a collection,
+        // so the check looks at the mode too, or the home button does nothing while
+        // someone else's neighbours are on screen.
         note(
             "домик: similar=${similarId != null} loading=${state.loading} " +
                 "dir=${state.dir.ifBlank { "-" }} kind=${state.kind.ifBlank { "-" }}",
@@ -1258,10 +1256,8 @@ class GalleryViewModel : ViewModel() {
                 authError = auth
                 return@launch
             }
-            // Years, folders and albums are three independent NAS requests. They
-            // used to run strictly one after another, and the "home" waited for
-            // their sum: on a cold cache that is two or three seconds instead of the
-            // longest of the three.
+            // Years, folders and albums are three independent NAS requests and run in
+            // parallel: "home" waits for the longest of them instead of their sum.
             val tlJob =
                 async(Dispatchers.IO) {
                     r.timeline(

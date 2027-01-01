@@ -6,9 +6,8 @@ import android.provider.MediaStore
 /**
  * A phone folder: how many photos and videos it holds and how much space that is.
  *
- * Why: the app used to decide by itself what to upload, and people had no idea
- * where the files came from. Now the whole folder list is shown and only the
- * ticked ones are uploaded.
+ * The whole folder list is shown and only the ticked ones are uploaded: the choice
+ * of what leaves the phone belongs to the person, not to the app.
  */
 data class MediaFolder(
     /** Same as MediaStore: "DCIM/Camera", no trailing slash. */

@@ -42,9 +42,8 @@ object Settings {
      * The secret file: password and session token. [SecretStore] keeps it encrypted
      * where the platform allows it and out of the cloud backup in any case.
      *
-     * The old build kept them next to the settings, so the first read moves them
-     * over and wipes the old keys — otherwise a phone that upgraded would still
-     * have the password in the backed-up file.
+     * Keys found in the settings file itself are moved over on the first read and
+     * wiped there: the password must not stay in the backed-up file.
      */
     private fun secrets(context: Context): SharedPreferences {
         val file = SecretStore.open(context)
@@ -174,8 +173,8 @@ object Settings {
             .remove(KEY_TOKEN_EXP)
             .apply()
         TokenStore.clear()
-        // The login changed — this is another person now: the previous upload is
-        // switched off, or the files would land in the new user's folder.
+        // The login changed — this is another person now: the upload is switched off,
+        // or the files would land in the new user's folder.
         PhoneUpload.onAccountChanged(context)
     }
 
@@ -261,14 +260,12 @@ object Settings {
     }
 
     /**
-     * The folders the person picked for uploading. Empty means upload nothing:
-     * the app does not decide on its own where the files come from.
+     * The folders the person picked for uploading. Empty means upload nothing: the app
+     * does not decide on its own where the files come from.
      *
-     * The set belongs to each login. There is one phone but several accounts on
-     * the server: the folder choice used to live in a shared place, so the next
-     * person to sign in saw someone else's folders and could carry their photos
-     * into a foreign folder. The old shared set moves once to its owner
-     * (`phoneOwner`), so nothing of Vova's was lost.
+     * The set belongs to each login: one phone may hold several accounts on the server,
+     * and a shared set would let the next person carry their photos into a foreign
+     * folder.
      */
     fun phoneDirs(context: Context): Set<String> {
         val p = prefs(context)
@@ -277,7 +274,7 @@ object Settings {
         if (p.contains(key)) {
             return (p.getStringSet(key, emptySet()) ?: emptySet()).toSet()
         }
-        // moving the old shared set — only for whoever enabled the upload
+        // the folder set is stored per login — only for whoever enabled the upload
         val legacy = p.getStringSet(KEY_PHONE_DIRS, emptySet()) ?: emptySet()
         if (legacy.isNotEmpty() && login.isNotBlank() && phoneOwner(context) == login) {
             p.edit().putStringSet(key, legacy).remove(KEY_PHONE_DIRS).apply()

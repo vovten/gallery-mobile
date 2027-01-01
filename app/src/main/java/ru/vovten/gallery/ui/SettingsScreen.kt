@@ -105,11 +105,10 @@ fun SettingsScreen(
     // and the language — on the phone and on the laptop they can differ.
     var memsOn by remember { mutableStateOf(Settings.memsOn(context)) }
     var eventsOn by remember { mutableStateOf(Settings.eventsOn(context)) }
-    // Four tabs: general, view, search and upload. It used to be one long sheet,
-    // and the upload block got lost between the language and the delay slider. The
-    // explanation for a "View" tab item: it opens in a dialog and is closed with a
-    // "Got it" button. It used to be one text for the whole tab, and it did not
-    // answer the question "what does this item do?".
+    // Four tabs: general, view, search and upload — in one long sheet the upload block
+    // gets lost between the language and the delay slider. The explanation for a "View"
+    // tab item opens in a dialog and is closed with a "Got it" button: one text for the
+    // whole tab does not answer "what does this item do?".
     var infoTitle by remember { mutableStateOf("") }
     var infoText by remember { mutableStateOf("") }
 
@@ -265,7 +264,7 @@ fun SettingsScreen(
                 if (base != good) base = good
                 onCredsChanged()
             } else if (isAuthFail(res.msg)) {
-                // Remembered: we no longer knock automatically with this pair
+                // Remembered: this pair is not checked automatically any more
                 failAuthSig = sig
             }
         } finally {
@@ -282,8 +281,8 @@ fun SettingsScreen(
     // While someone is typing in the field — including erasing letters — not a single
     // request. After 2 seconds of silence — exactly one sign-in attempt.
     LaunchedEffect(typing, base, user, pass) {
-        // The previous check could have been cancelled by a recomposition: "Checking…"
-        // has no right to live on its own.
+        // A recomposition cancels the previous check: "Checking…" must not live on its
+        // own.
         if (link is LinkState.Checking && !checking) link = LinkState.Idle
         // We compare in the normalised form rather than the raw field text: the
         // address "gallery.local:8091" and "http://gallery.local:8091/" are the same,
@@ -302,9 +301,9 @@ fun SettingsScreen(
             return@LaunchedEffect
         }
 
-        // We check first, then save. It used to be the other way round, and a
-        // half-erased password had time to get into the settings: all requests went
-        // with the wrong pair and the server closed access for a minute.
+        // We check first, then save: otherwise a half-erased password gets into the
+        // settings, all requests go with the wrong pair, and the server closes access
+        // for a minute.
         verifyAndSave()
     }
 
@@ -358,7 +357,7 @@ fun SettingsScreen(
         Settings.logout(context)
         pass = ""
         savedPass = ""
-        // "a refusal for this pair just happened" is no longer about anything
+        // the refusal no longer applies to the data in the field
         failAuthSig = null
         link = LinkState.Idle
         resultSig = null
@@ -528,8 +527,8 @@ fun SettingsScreen(
                             .onFocusChanged { passFocus = it.isFocused },
                 )
 
-                // The connection line right under the password: it used to hang at the very
-                // bottom, behind the settings block, and nobody saw it without scrolling.
+                // The connection line right under the password: at the very bottom it hid
+                // behind the settings block and was not seen without scrolling.
                 LinkStatus(link, typing, resultSig == sig, base.isBlank() || user.isBlank())
 
                 Spacer(Modifier.height(6.dp))

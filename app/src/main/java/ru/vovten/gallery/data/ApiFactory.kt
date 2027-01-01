@@ -18,13 +18,11 @@ import java.util.concurrent.TimeUnit
  */
 object ApiFactory {
     /**
-     * A resolver that does not give up on the first try.
+     * A DNS resolver that keeps the last good answer.
      *
-     * On Vova's Wi-Fi the link is fine, but `photo.vovten.ru` periodically
-     * "is not found by name": the home DNS does not always answer, while OkHttp
-     * fails the whole request after one miss. Here there are three attempts with a
-     * pause and remembering the last good address — the name is resolved once, and
-     * afterwards it works even with a silent DNS.
+     * Makes up to three attempts with a growing pause before giving up, so a single
+     * empty reply from the resolver does not fail the request. A successful answer is
+     * remembered per host name and served back when every attempt fails.
      */
     private object StickyDns : Dns {
         private val known = HashMap<String, List<InetAddress>>()

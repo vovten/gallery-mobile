@@ -164,9 +164,8 @@ fun ViewerScreen(
     var videoPlaying by remember { mutableStateOf(false) }
     LaunchedEffect(pager.currentPage) { videoPlaying = false }
 
-    // A plain Box: the frame height is no longer needed here — the file name sits
-    // on the bottom strip by itself, and the old BoxWithConstraints scope went
-    // unused.
+    // A plain Box: the frame height is not needed here — the file name sits on the
+    // bottom strip by itself.
     Box(
         Modifier
             .fillMaxSize()
@@ -452,8 +451,8 @@ fun ViewerScreen(
             }
 
             // The admin buttons as a separate layer in the top right corner: the header
-            // lines no longer spend a whole line on them, and the city with the folder
-            // sit close together.
+            // lines keep their space for the city and the folder, which then sit close
+            // together.
             if (canHideNow || canDeleteNow) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

@@ -289,9 +289,8 @@ internal fun PhoneUploadSection(
             PhoneUpload.disable(context)
             syncOn = false
         } else if (Settings.phoneSyncOn(context)) {
-            // The tick is on — the upload runs by itself. This used to only return the
-            // schedule (once every 6 hours), and right after installation the block was
-            // silent until the person unticked and ticked the box again.
+            // The tick is on — the upload runs by itself, and the block shows the
+            // schedule right away instead of staying silent until the box is reticked.
             PhoneUpload.schedule(context)
             if (Settings.phoneDirs(context).isNotEmpty() &&
                 !PhoneUpload.status.value.running
@@ -301,10 +300,9 @@ internal fun PhoneUploadSection(
         }
     }
 
-    // Three states, not two. While the server has not answered — "checking", not the
-    // block itself: the upload UI used to flash for half a second for those who are
-    // not allowed it, and only then disappear. A refusal is also said in words, not
-    // with an empty tab.
+    // Three states, not two. Until the server answers it is "checking", and not the
+    // block itself: the upload UI must not flash for half a second for those who are
+    // not allowed it. A refusal is said in words, not with an empty tab.
     if (server == null) {
         Text(
             t("Проверяю доступ к выгрузке…", "Checking upload access…"),
@@ -678,8 +676,8 @@ internal fun LinkStatus(
     fresh: Boolean,
     incomplete: Boolean,
 ) {
-    // No address or login — there is nothing to check, and we cannot promise a check.
-    // This used to leave a grey "I will check in a couple of seconds…" hanging forever.
+    // No address or login — there is nothing to check, and no check can be promised.
+    // A grey "I will check in a couple of seconds…" would hang there forever.
     if (incomplete) {
         val msg =
             if (typing) {
