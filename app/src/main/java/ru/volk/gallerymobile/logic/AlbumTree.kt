@@ -25,12 +25,19 @@ data class AlbumFolder(val key: String, val indexes: List<Int>)
 fun albumFolderKey(title: String): String {
     val text = title.trim()
     if (text.isEmpty()) return ""
-    val cut = text.substringBefore('·').substringBefore(',').trim()
+    val cut0 = text.substringBefore('·').substringBefore(',').trim()
+    // «Аня 2» → «Аня»: число в хвосте — номер продолжения подборки, а не часть
+    // имени. Только когда разделителя нет: «Год 2020 · весна» — это не «Год»,
+    // а «8 марта 2015» — не «8 марта».
+    val cut = if (cut0 == text) cut0.replace(TAIL_NUMBER, "").trim() else cut0
     if (cut.length < 3 || cut == text) return ""
     if (cut.any { it.isDigit() }) return ""
     if (cut.none { it.isLetter() }) return ""
     return cut
 }
+
+/** Хвостовой номер с любым разделителем: «Аня 2», «Аня-2», «Аня №2». */
+private val TAIL_NUMBER = Regex("[\\s\\-–—№#]*\\d+$")
 
 /**
  * Раскладываем альбомы по папкам, сохраняя порядок сервера.

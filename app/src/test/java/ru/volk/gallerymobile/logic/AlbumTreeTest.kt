@@ -77,6 +77,46 @@ class AlbumTreeTest {
         assertEquals("Санкт-Петербург", albumFolderKey("Санкт-Петербург · белые ночи"))
     }
 
+    @Test
+    fun `a trailing number makes the key`() {
+        // Вова: «Аня» и «Аня 2» — одна подборка, разделителя в имени нет.
+        assertEquals("Аня", albumFolderKey("Аня 2"))
+        assertEquals("Аня", albumFolderKey("Аня-2"))
+        assertEquals("Аня", albumFolderKey("Аня №2"))
+        assertEquals("Аня", albumFolderKey("Аня  12"))
+        assertEquals("Питер", albumFolderKey("Питер 2020"))
+    }
+
+    @Test
+    fun `a trailing number is not stripped after a separator`() {
+        // С разделителем номер уже часть второй половины, а не хвост имени.
+        assertEquals("", albumFolderKey("Год 2020 · весна"))
+        assertEquals("", albumFolderKey("8 марта · 2019"))
+    }
+
+    @Test
+    fun `a year in the tail does not fold`() {
+        assertEquals("", albumFolderKey("8 марта 2015"))
+        assertEquals("", albumFolderKey("2020"))
+        assertEquals("", albumFolderKey(" 2020 "))
+    }
+
+    @Test
+    fun `several trailing numbers share one folder`() {
+        val out = albumFolders(listOf("Аня", "Аня 2", "Аня 3"))
+        assertEquals(1, out.size)
+        assertEquals("Аня", out[0].key)
+        assertEquals(listOf(0, 1, 2), out[0].indexes)
+    }
+
+    @Test
+    fun `a numbered sequel joins even when the base album comes later`() {
+        val out = albumFolders(listOf("Аня 2", "Отпуск", "Аня"))
+        assertEquals(2, out.size)
+        assertEquals(AlbumFolder("Аня", listOf(2, 0)), out[0])
+        assertEquals(AlbumFolder("", listOf(1)), out[1])
+    }
+
     // --- раскладка по папкам ---
 
     @Test
