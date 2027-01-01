@@ -2168,18 +2168,21 @@ private fun FolderPanel(
                 }
             )
             Spacer(Modifier.width(6.dp))
+            // Квадрат 26 dp — ровно как у «+» в альбомах: две кнопки в одной
+            // строке разной высоты читались как небрежность.
             Box(
                 Modifier
+                    .size(26.dp)
                     .clip(RoundedCornerShape(7.dp))
                     .background(WebColors.Panel2)
                     .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
-                    .clickable { onToggleExpand() }
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .clickable { onToggleExpand() },
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     if (expanded) "\u2303" else "\u2304",
                     color = if (expanded) WebColors.Accent else WebColors.Muted,
-                    fontSize = 12.sp
+                    fontSize = 15.sp
                 )
             }
         }
@@ -2452,18 +2455,21 @@ private fun AlbumsPanel(
             Spacer(Modifier.width(6.dp))
             // Та же птичка, что у папок: ⌃ развёрнуто, ⌄ свёрнуто. Список
             // альбомов без своей прокрутки, поэтому «свернуть» = спрятать строки.
+            // Тот же квадрат 26 dp, что у «+»: одинаковые кнопки — одинаковая
+            // ширина, и поиск не прыгает при сворачивании.
             Box(
                 Modifier
+                    .size(26.dp)
                     .clip(RoundedCornerShape(7.dp))
                     .background(WebColors.Panel2)
                     .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
-                    .clickable { onToggleOpen() }
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                    .clickable { onToggleOpen() },
+                contentAlignment = Alignment.Center
             ) {
                 Text(
                     if (open) "\u2303" else "\u2304",
                     color = if (open) WebColors.Accent else WebColors.Muted,
-                    fontSize = 12.sp
+                    fontSize = 15.sp
                 )
             }
         }
@@ -2603,19 +2609,23 @@ private fun AlbumFolderHeader(
             .background(if (hasActive) WebColors.AccentSoft else WebColors.Panel2)
             .border(
                 1.dp,
-                if (hasActive) WebColors.Accent.copy(alpha = 0.45f) else WebColors.Line,
+                when {
+                    hasActive -> WebColors.Accent.copy(alpha = 0.45f)
+                    // Раскрытая папка тоже подсвечивается рамкой: треугольника
+                    // больше нет, и без неё состояние читалось бы только по
+                    // строкам внутри.
+                    open -> WebColors.Accent.copy(alpha = 0.25f)
+                    else -> WebColors.Line
+                },
                 RoundedCornerShape(9.dp)
             )
             .clickable { onToggle() }
-            .padding(start = 8.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+            .padding(start = 10.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            if (open) "\u25BE" else "\u25B8",
-            color = if (open) WebColors.Accent else WebColors.Muted,
-            fontSize = 13.sp,
-            modifier = Modifier.width(16.dp)
-        )
+        // Треугольника слева нет — Вова просил убрать совсем. Раскрытие и
+        // сворачивание остаётся тапом по всей строке, а открытость видна по
+        // тому, что под папкой стоят альбомы.
         Text("📁", fontSize = 12.sp, color = WebColors.Muted)
         Spacer(Modifier.width(7.dp))
         Text(
