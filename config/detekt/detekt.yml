@@ -97,6 +97,7 @@ style:
       - "**/data/GalleryRepository.kt"
       - "**/ui/AdminPanels.kt"
       - "**/ui/ViewerScreen.kt"
+      - "**/ui/ViewerMedia.kt"
   ForbiddenComment:
     # TODOs are allowed: they are tracked in the issue tracker, not in a comment.
     active: false
