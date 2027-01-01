@@ -1192,9 +1192,61 @@ private fun AlbumPickerDialog(
         },
         text = {
             Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
-                // В режиме создания список всех альбомов не нужен —
-                // только поле и проверка имени. При добавлении — список остаётся.
+                // Поле и «Создать» — сверху, над списком альбомов. Раньше они
+                // стояли под списком, и на длинной полке их приходилось искать
+                // прокруткой: человек открывал диалог и не видел, куда писать.
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(t("Название альбома", "Album title")) },
+                    singleLine = true,
+                    enabled = !busy,
+                    isError = dup != null,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(titleFocus)
+                )
+                if (dup != null) {
+                    Text(
+                        t("Альбом «${dup.displayName}» уже есть — введите другое имя",
+                          "Album “${dup.displayName}” already exists — pick another name"),
+                        color = Color(0xFFFF6B6B),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
+                }
+                if (canShare) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { shared = !shared }
+                            .padding(top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = shared,
+                            onCheckedChange = { shared = it },
+                            enabled = !busy
+                        )
+                        Text(t("Общий для всех", "Shared with everyone"), fontSize = 13.sp)
+                    }
+                }
+                TextButton(
+                    onClick = { onCreate(title, shared) },
+                    enabled = title.isNotBlank() && dup == null && !busy
+                ) {
+                    Text(
+                        if (count > 0) t("Создать и добавить", "Create and add")
+                        else t("Создать", "Create")
+                    )
+                }
+
+                // Список существующих альбомов — ниже: он нужен, только когда
+                // файлы добавляют в готовый альбом.
                 if (count > 0) {
+                    Spacer(Modifier.height(6.dp))
+                    HorizontalDivider(color = WebColors.Line)
+                    Spacer(Modifier.height(8.dp))
                     albums.forEach { a ->
                         Row(
                             Modifier
@@ -1227,56 +1279,6 @@ private fun AlbumPickerDialog(
                             modifier = Modifier.padding(vertical = 6.dp)
                         )
                     }
-
-                    Spacer(Modifier.height(10.dp))
-                    HorizontalDivider(color = WebColors.Line)
-                    Spacer(Modifier.height(10.dp))
-                }
-
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(t("Название альбома", "Album title")) },
-                    singleLine = true,
-                    enabled = !busy,
-                    isError = dup != null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(titleFocus)
-                )
-                if (dup != null) {
-                    Text(
-                        t("Альбом «${dup.displayName}» уже есть — введите другое имя",
-                          "Album “${dup.displayName}” already exists — pick another name"),
-                        color = Color(0xFFFF6B6B),
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-                if (canShare) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { shared = !shared }
-                            .padding(top = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = shared,
-                            onCheckedChange = { shared = it },
-                            enabled = !busy
-                        )
-                        Text(t("Общий для всех", "Shared with everyone"), fontSize = 13.sp)
-                    }
-                }
-                TextButton(
-                    onClick = { onCreate(title, shared) },
-                    enabled = title.isNotBlank() && dup == null && !busy
-                ) {
-                    Text(
-                        if (count > 0) t("Создать и добавить", "Create and add")
-                        else t("Создать", "Create")
-                    )
                 }
             }
         },

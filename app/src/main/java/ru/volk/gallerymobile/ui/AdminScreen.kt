@@ -551,11 +551,12 @@ private fun UserEditor(
         )
     }
 
-    // Какие папки альбомов админ раскрыл или свернул руками. По умолчанию
-    // папка раскрыта, если в ней уже стоит галочка, иначе свёрнута: список
-    // «Новый год · 2009/2012/…» из восьми строк читать невозможно.
+    // Какие папки альбомов админ раскрыл руками. По умолчанию свёрнуты все:
+    // полка альбомов длинная, и раскрытые папки с галочками отодвигали список
+    // на два экрана. Один set, а не пара «открытые/закрытые»: на двух наборах
+    // повторное сворачивание не срабатывало (старая отметка «открыто»
+    // перебивала новую «закрыто»).
     val albumOpen = remember { mutableStateOf(setOf<String>()) }
-    val albumShut = remember { mutableStateOf(setOf<String>()) }
 
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -848,6 +849,18 @@ private fun UserEditor(
                 },
                 modifier = Modifier.fillMaxWidth()
             )
+            Spacer(Modifier.height(2.dp))
+            // Действия над учётной записью — сразу под логином: в самом низу
+            // карточки их приходилось искать прокруткой всего экрана.
+            Row(Modifier.fillMaxWidth()) {
+                TextButton(onClick = { logoutAll() }, enabled = !busy) {
+                    Text(t("Разлогинить везде", "Sign out everywhere"), fontSize = 13.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { confirmDelete = true }, enabled = !busy) {
+                    Text(t("Удалить", "Delete"), color = WebColors.Bad, fontSize = 13.sp)
+                }
+            }
             Spacer(Modifier.height(4.dp))
         }
 
@@ -1060,19 +1073,16 @@ private fun UserEditor(
             albumFolders(albums).forEach { folder ->
                 val chosen = folder.albums.count { it.id in chosenAlbums }
                 if (folder.albums.size > 1) {
-                    val open = when {
-                        folder.key in albumOpen.value -> true
-                        folder.key in albumShut.value -> false
-                        else -> chosen > 0 || isAdmin
-                    }
+                    val open = folder.key in albumOpen.value
                     FolderRow(
                         title = folder.key,
                         chosen = chosen,
                         total = folder.albums.size,
                         open = open
                     ) {
-                        if (open) albumShut.value = albumShut.value + folder.key
-                        else albumOpen.value = albumOpen.value + folder.key
+                        albumOpen.value =
+                            if (open) albumOpen.value - folder.key
+                            else albumOpen.value + folder.key
                     }
                     if (open) folder.albums.forEach { a -> one(a, 26) }
                 } else {
@@ -1202,19 +1212,6 @@ private fun UserEditor(
                         savedText, color = WebColors.Muted,
                         fontSize = 11.sp, modifier = Modifier.alpha(0.7f)
                     )
-                }
-            }
-        }
-
-        if (!isNew) {
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth()) {
-                TextButton(onClick = { logoutAll() }, enabled = !busy) {
-                    Text(t("Разлогинить везде", "Sign out everywhere"), fontSize = 13.sp)
-                }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { confirmDelete = true }, enabled = !busy) {
-                    Text(t("Удалить", "Delete"), color = WebColors.Bad, fontSize = 13.sp)
                 }
             }
         }
