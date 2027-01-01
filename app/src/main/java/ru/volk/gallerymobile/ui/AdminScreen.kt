@@ -597,8 +597,8 @@ private fun UserEditor(
             return
         }
         // Пустое поле — законный выбор: сервер сам придумает временный пароль.
-        if (create && password.isNotEmpty() && password.length < 6) {
-            error = t("Пароль: минимум 6 символов", "Password: at least 6 characters")
+        if (create && password.isNotEmpty() && password.length < 8) {
+            error = t("Пароль: минимум 8 символов", "Password: at least 8 characters")
             return
         }
         // Сохраняем в области, которая живёт дольше экрана: «назад» — это не

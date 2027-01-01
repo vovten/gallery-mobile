@@ -53,8 +53,8 @@ fun PwdGateScreen(viewModel: GalleryViewModel) {
     fun send() {
         err = null
         when {
-            one.length < 6 -> err = t("Новый пароль: минимум 6 символов",
-                "New password: at least 6 characters")
+            one.length < 8 -> err = t("Новый пароль: минимум 8 символов",
+                "New password: at least 8 characters")
             one != two -> err = t("Пароли не совпадают", "Passwords do not match")
             else -> {
                 busy = true
