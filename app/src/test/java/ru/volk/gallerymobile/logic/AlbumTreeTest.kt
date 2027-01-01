@@ -60,9 +60,12 @@ class AlbumTreeTest {
     }
 
     @Test
-    fun `keys with digits are refused`() {
-        assertEquals("", albumFolderKey("Год 2020 · весна"))
-        assertEquals("", albumFolderKey("8 марта · 2019"))
+    fun `digits are allowed when the key has letters`() {
+        // «9 мая» — название, а не случайное число: 9 мая 2017 и 9 мая 2022
+        // должны стать одной папкой. Вова, 01.01.
+        assertEquals("9 мая", albumFolderKey("9 мая 2017"))
+        assertEquals("8 марта", albumFolderKey("8 марта · 2019"))
+        assertEquals("Год 2020", albumFolderKey("Год 2020 · весна"))
     }
 
     @Test
@@ -89,16 +92,27 @@ class AlbumTreeTest {
 
     @Test
     fun `a trailing number is not stripped after a separator`() {
-        // С разделителем номер уже часть второй половины, а не хвост имени.
-        assertEquals("", albumFolderKey("Год 2020 · весна"))
-        assertEquals("", albumFolderKey("8 марта · 2019"))
+        // С разделителем номер остаётся в шапке: это «Год 2020», а не «Год».
+        assertEquals("Год 2020", albumFolderKey("Год 2020 · весна"))
+        assertEquals("8 марта", albumFolderKey("8 марта · 2019"))
     }
 
     @Test
-    fun `a year in the tail does not fold`() {
-        assertEquals("", albumFolderKey("8 марта 2015"))
+    fun `a key of digits only is refused`() {
+        // Год в хвосте отрезается, а шапка без букв папкой не становится.
         assertEquals("", albumFolderKey("2020"))
         assertEquals("", albumFolderKey(" 2020 "))
+        assertEquals("", albumFolderKey("2020 2021"))
+        // А «8 марта 2015» — законная шапка «8 марта».
+        assertEquals("8 марта", albumFolderKey("8 марта 2015"))
+    }
+
+    @Test
+    fun `9 may albums share one folder`() {
+        val out = albumFolders(listOf("9 мая 2017", "9 мая 2022"))
+        assertEquals(1, out.size)
+        assertEquals("9 мая", out[0].key)
+        assertEquals(listOf(0, 1), out[0].indexes)
     }
 
     @Test
