@@ -1,6 +1,7 @@
 package ru.vovten.gallery.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import ru.vovten.gallery.logic.normalizeBaseUrl
 
 /**
@@ -9,6 +10,15 @@ import ru.vovten.gallery.logic.normalizeBaseUrl
  */
 object Settings {
     private const val PREFS = "gallery_mobile_prefs"
+
+    /**
+     * The password and the session token live in a separate file, so that the
+     * Android backup can skip it: Google's cloud has no business knowing the
+     * password to someone's home gallery. Everything else is backed up as before.
+     */
+    private const val SECRETS = "gallery_mobile_secrets"
+    private const val KEY_SECRETS_MOVED = "secrets_moved"
+
     private const val KEY_BASE_URL = "base_url"
     private const val KEY_USER = "username"
     private const val KEY_PASS = "password"
@@ -36,6 +46,31 @@ object Settings {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /**
+     * The secret file: password and session token.
+     *
+     * The old build kept them next to the settings, so the first read moves them
+     * over and wipes the old keys — otherwise a phone that upgraded would still
+     * have the password in the backed-up file.
+     */
+    private fun secrets(context: Context): SharedPreferences {
+        val app = context.applicationContext
+        val sec = app.getSharedPreferences(SECRETS, Context.MODE_PRIVATE)
+        if (sec.getBoolean(KEY_SECRETS_MOVED, false)) return sec
+        val old = prefs(context)
+        val edit = sec.edit().putBoolean(KEY_SECRETS_MOVED, true)
+        if (!sec.contains(KEY_PASS) && old.contains(KEY_PASS)) {
+            edit.putString(KEY_PASS, old.getString(KEY_PASS, "") ?: "")
+        }
+        if (!sec.contains(KEY_TOKEN) && old.contains(KEY_TOKEN)) {
+            edit.putString(KEY_TOKEN, old.getString(KEY_TOKEN, ""))
+            edit.putLong(KEY_TOKEN_EXP, old.getLong(KEY_TOKEN_EXP, 0L))
+        }
+        edit.apply()
+        old.edit().remove(KEY_PASS).remove(KEY_TOKEN).remove(KEY_TOKEN_EXP).apply()
+        return sec
+    }
+
     fun baseUrl(context: Context): String {
         val p = prefs(context)
         // The key exists but the value is empty — the address was erased on purpose.
@@ -55,7 +90,7 @@ object Settings {
     }
 
     fun password(context: Context): String {
-        val p = prefs(context)
+        val p = secrets(context)
         return if (p.contains(KEY_PASS)) p.getString(KEY_PASS, "") ?: "" else DEFAULT_PASS
     }
 
@@ -140,6 +175,8 @@ object Settings {
         prefs(context).edit()
             .putString(KEY_BASE_URL, if (base.isEmpty()) "" else normalize(base))
             .putString(KEY_USER, user.trim())
+            .apply()
+        secrets(context).edit()
             .putString(KEY_PASS, pass)
             .remove(KEY_TOKEN)
             .remove(KEY_TOKEN_EXP)
@@ -159,14 +196,15 @@ object Settings {
         val exp =
             System.currentTimeMillis() +
                 ((expiresInSeconds ?: 2_592_000L) * 1000L) - 60_000L
-        prefs(context).edit()
+        prefs(context).edit().remove(KEY_TOKEN).remove(KEY_TOKEN_EXP).apply()
+        secrets(context).edit()
             .putString(KEY_TOKEN, token)
             .putLong(KEY_TOKEN_EXP, exp)
             .apply()
     }
 
     fun loadToken(context: Context): String? {
-        val p = prefs(context)
+        val p = secrets(context)
         val token = p.getString(KEY_TOKEN, null) ?: return null
         val exp = p.getLong(KEY_TOKEN_EXP, 0L)
         if (exp in 1 until System.currentTimeMillis()) {
@@ -177,7 +215,7 @@ object Settings {
     }
 
     fun clearToken(context: Context) {
-        prefs(context).edit().remove(KEY_TOKEN).remove(KEY_TOKEN_EXP).apply()
+        secrets(context).edit().remove(KEY_TOKEN).remove(KEY_TOKEN_EXP).apply()
     }
 
     /**
@@ -187,7 +225,7 @@ object Settings {
      * stays open — the app has no other place to sign in.
      */
     fun logout(context: Context) {
-        prefs(context).edit()
+        secrets(context).edit()
             .remove(KEY_PASS)
             .remove(KEY_TOKEN)
             .remove(KEY_TOKEN_EXP)

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 11 and older: what goes to the cloud backup.
+
+  Everything is backed up as before, except the secret file: the password to the
+  home gallery and the session token have no business sitting in Google's cloud.
+  The rest (address, login, toggles, chosen upload folders) is not a secret and is
+  a nuisance to type again after a phone change.
+
+  The file name is the SharedPreferences name plus ".xml" — that is how Android
+  addresses it in the backup domain.
+-->
+<full-backup-content>
+    <exclude
+        domain="sharedpref"
+        path="gallery_mobile_secrets.xml" />
+</full-backup-content>
