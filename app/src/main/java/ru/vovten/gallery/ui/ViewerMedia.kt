@@ -226,8 +226,6 @@ internal fun VideoPage(
      * We report it upwards once: on this request the server will make a compatible copy.
      */
     onBroken: () -> Unit = {},
-    /** Transcoding state from the server: done / running / fail / none. */
-    onFixState: suspend (Long) -> String = { "none" },
 ) {
     val context = LocalContext.current
     val src = ApiFactory.absolute(context, photo.full ?: photo.thumb)
@@ -255,9 +253,6 @@ internal fun VideoPage(
     var scrubbing by remember(photo.id) { mutableStateOf(false) }
     // the "try again" counter: the server may have had time to make a compatible copy
     var retry by remember(photo.id) { mutableStateOf(0) }
-    // the server is making a light copy right now: the spinner has to say so, otherwise
-    // it looks like a dead download
-    var preparing by remember(photo.id) { mutableStateOf(false) }
     var scrubFrac by remember(photo.id) { mutableStateOf(0f) }
     // a double tap on the edge — seeking, like on YouTube. We show only the chevrons
     // at the edge (no numbers and no plate): it is a hint "where", not "how much".
@@ -281,11 +276,10 @@ internal fun VideoPage(
                     // costs twenty seconds of downloading over a slow link. The
                     // server sends lighter copies of such clips, and these thresholds
                     // are picked for them: six seconds is about two megabytes.
-                    //
-                    // The thresholds are capped by the clip length: a seven-second
-                    // clip can never hold twelve seconds of reserve, so after one
-                    // stall the player waited for data that does not exist and the
-                    // spinner hung forever.
+                    // The thresholds are a duration of media, and a clip can be
+                    // shorter than them: a seven-second clip can never hold twelve
+                    // seconds of reserve, so after one stall the player waited for
+                    // data that does not exist and the spinner hung forever.
                     val buf = bufferThresholds(((photo.duration ?: 0.0) * 1000).toLong())
                     val load =
                         DefaultLoadControl.Builder()
@@ -365,43 +359,24 @@ internal fun VideoPage(
         if (!active) exoPlayer?.pause()
     }
 
-    // A clip heavier than the phone link does not play: the download eats the
-    // whole channel, the reserve never fills and the spinner hangs. The threshold
-    // matches the server's own (six megabits), so both sides agree on what is heavy.
+    // A heavy clip (4K or ~50 Mbps) will almost certainly not play on the phone.
+    // We queue the transcoding at once on opening, without waiting for an error:
+    // while the person reads the message and presses "Retry", the copy is already
+    // being made. A repeated call does not bother the server — it sees
+    // "running"/"done" and stays quiet.
     val heavyVideo =
         remember(photo.id) {
             val px = (photo.w ?: 0).toLong() * (photo.h ?: 0).toLong()
             val dur = photo.duration ?: 0.0
             val mbps = if (dur > 0.5) (photo.size ?: 0L) * 8.0 / dur / 1_000_000.0 else 0.0
-            px >= 5_100_000L || mbps >= 6.0
+            px >= 5_100_000L || mbps >= 30.0
         }
-    // Not keyed on "retry": the reload below raises it, and the effect would start over
-    // and reload the clip again in a loop.
     LaunchedEffect(photo.id, active, heavyVideo) {
         if (active && heavyVideo) {
             // Half a second is too little: swiping through the feed flips clips fast,
             // and each would queue a job for ffmpeg. We wait until the person really stays.
             delay(2500)
-            // A repeated call does not bother the server — it sees "running"/"done"
-            // and stays quiet.
             onBroken()
-            preparing = true
-            // The copy takes about a second of work per second of the clip: we ask
-            // the server every two seconds and start the clip ourselves once it is
-            // ready. Waiting for a tap on "Retry" is not needed and looks like a hang.
-            var left = 30
-            while (left-- > 0) {
-                val state = onFixState(photo.id)
-                if (state == "done") {
-                    failed = false
-                    started = false
-                    retry++
-                    break
-                }
-                if (state == "fail") break
-                delay(2000)
-            }
-            preparing = false
         }
     }
 
@@ -617,26 +592,11 @@ internal fun VideoPage(
         when {
             failed || src == null -> Unit
             waiting ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(
-                        color = Color.White.copy(alpha = 0.9f),
-                        strokeWidth = 3.dp,
-                        modifier = Modifier.size(52.dp),
-                    )
-                    if (preparing) {
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            t(
-                                "Сервер готовит лёгкую копию — начнём сами.",
-                                "The server is making a light copy — it will start on its own.",
-                            ),
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 13.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 32.dp),
-                        )
-                    }
-                }
+                CircularProgressIndicator(
+                    color = Color.White.copy(alpha = 0.9f),
+                    strokeWidth = 3.dp,
+                    modifier = Modifier.size(52.dp),
+                )
             controls && (playing || wantsPlay) ->
                 Box(
                     Modifier

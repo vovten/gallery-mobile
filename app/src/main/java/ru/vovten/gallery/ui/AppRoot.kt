@@ -334,7 +334,6 @@ fun AppRoot(viewModel: GalleryViewModel) {
                     viewing = null
                 },
                 onVideoFix = { id -> viewModel.requestVideoFix(id) },
-                onVideoFixState = { id -> viewModel.videoFixState(id) },
                 // "albums only": the "📁 folder" line would lead to an empty feed
                 showFolder = viewModel.showFolders,
                 onOpenPlace = { place ->
