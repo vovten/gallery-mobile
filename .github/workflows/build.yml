@@ -2,13 +2,18 @@ name: build
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, dev ]
   pull_request:
   workflow_dispatch:
 
 jobs:
   assemble:
     runs-on: ubuntu-latest
+    env:
+      # Раннер ubuntu-latest приходит с готовым Android SDK; отдельный
+      # android-actions/setup-android ломался на скачивании cmdline-tools.
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
 
@@ -18,8 +23,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Android SDK
+        run: |
+          set -eu
+          test -d "$ANDROID_HOME" || { echo "нет SDK в $ANDROID_HOME"; exit 1; }
+          SM="$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -1 || true)"
+          if [ -n "$SM" ]; then
+            yes | "$SM" --licenses > /dev/null 2>&1 || true
+            "$SM" --install "platforms;android-34" "build-tools;34.0.0" > /dev/null || true
+          fi
+          echo "platforms:"; ls "$ANDROID_HOME/platforms" || true
+          echo "build-tools:"; ls "$ANDROID_HOME/build-tools" || true
 
       - name: Cache Gradle
         uses: actions/cache@v4
@@ -30,6 +44,23 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: ${{ runner.os }}-gradle-
 
+      # Тут же и интеграционные: ApiIntegrationTest поднимает настоящий
+      # HTTP-сервер через ServerSocket, устройство не нужно.
+      - name: Tests (unit + integration)
+        run: ./gradlew testDebugUnitTest --no-daemon --console=plain
+
+      # Стиль и статический анализ — отдельными шагами, чтобы в логе было
+      # видно, что именно упало: ktlint (формат), detekt (запахи кода),
+      # Android Lint (манифест, API, ресурсы). Падение любого — красный CI.
+      - name: Style (ktlint)
+        run: ./gradlew ktlintCheck --no-daemon --console=plain
+
+      - name: Static analysis (detekt)
+        run: ./gradlew detekt --no-daemon --console=plain
+
+      - name: Android Lint
+        run: ./gradlew lintDebug --no-daemon --console=plain
+
       - name: Assemble debug
         run: ./gradlew assembleDebug --no-daemon --console=plain
 
@@ -39,3 +70,22 @@ jobs:
           name: app-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lint-report
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/detekt
+            app/build/reports/ktlint
+          if-no-files-found: ignore

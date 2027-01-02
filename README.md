@@ -1,138 +1,104 @@
-# Gallery Mobile — Android-клиент для домашней фотогалереи
+# Gallery Mobile — Android client for a home photo gallery
 
-Телефонный клиент к самодельной фотогалерее (Python/FastAPI-бэкенд, ~23 000 фото).
-Сетка превью, полноэкранный просмотрщик со свайпом и зумом, поиск (включая голосовой),
-фильтры по годам, месяцам и папкам, публичные ссылки для «Поделиться».
+A phone client for a self-hosted photo gallery (Python backend, ~23 000 photos).
+Grid of previews, a full-screen viewer with swipe and pinch-to-zoom, search (voice
+included), filters by year, month and folder, albums, sharing links and an admin section.
 
-## 1.0.0 — поиск понимает имена и родню
+Kotlin + Jetpack Compose (Material 3). `minSdk 21`, `targetSdk 34`, no Google services.
+Application id: `ru.vovten.gallery`, package `ru.vovten.gallery.*`.
 
-- **Одно поле на всё, но с пониманием**: сервер разбирает фразу на человека и
-  описание. «Вовик», «Вовы», «Вовин» — один и тот же человек; «День рождения Вовы»
-  ищет «день рождения» только среди его фото.
-- **Роли родни** в админке: список именованных людей, напротив каждого — кто он вам
-  (папа, мама, тёща, тесть). Список личный: «мама» у разных людей — разные люди.
-  Падежи работают: «шашлыки с тёщей», «фото мамы».
-- **Строка статуса объясняет запрос**: «Человек: тёща · «шашлыки» · 54»,
-  «имён совпало: 2», «по «…» не нашлось, показываю все».
+> **Heads-up on the application id.** Up to 1.51.3 the app was published as
+> `ru.volk.gallerymobile`. The new id means Android treats it as a **different app**:
+> it installs alongside the old one, with an empty history — the server address and the
+> login have to be entered again, and the old build is uninstalled by hand.
 
-Kotlin + Jetpack Compose (Material 3), minSdk 21, targetSdk 34. Без Google-сервисов.
+## What it does
 
-## Что умеет
+- **Search in the header** — debounced input, a clear button, a 🎤 button (the system
+  recogniser, `ru-RU`), Enter searches immediately. One query for everything: the server
+  decides whether it is a person or the meaning of a frame (`/api/search`).
+- **“Understood as” line** — the query is split into a person, a date, a place and a
+  description: `Person: mum · «barbecue» · 54`. The cross resets the search entirely.
+- **Years and months** — a horizontal strip with counters (`/api/timeline`). Pick a year
+  and the month strip slides in; empty months are dimmed. A second tap on the year clears
+  the filter. Search works **inside** the chosen date instead of resetting it.
+- **Folders** — a `📁 name · N` strip with its own panel (two columns, tree navigation,
+  search by name at any depth, `dir=` filter). Hidden by default, shown by the toolbar
+  button, like `body.folders-collapsed` in the web client.
+- **Grid** — `LazyVerticalGrid` with `GridCells.Adaptive`, infinite scroll in pages of
+  120, face-count and relevance badges, a status line, pull-to-refresh.
+- **Viewer** — full screen, swipe left/right (`HorizontalPager`), pinch zoom 1–5x with
+  panning, double tap to zoom, tap hides the panels. Metadata on top: title, album, folder,
+  shooting place (a tap searches that city), date (a tap jumps the feed to that month),
+  similarity score in a semantic search. Admin-only extras: edit the date, hide the file
+  from everyone, delete it (with confirmation, the file goes to the server trash first).
+- **Notes on a file** — a shared family comment thread, one card per photo, with a counter
+  on the button.
+- **Video** — the server returns clips next to photos (`kind = video`, `duration` in
+  seconds). In the grid they get a triangle in the centre and the duration in a corner; in
+  the viewer ExoPlayer (media3) plays them: tap — play/pause, double tap on a half —
+  ±10 s, swipe — the neighbouring file, long tap — the caption, a progress bar with a
+  slider at the bottom. The player is created only for the active page, neighbours fetch
+  the poster only. Codecs are the system ones: HEVC/4K plays if the phone supports it,
+  otherwise “this phone cannot play this file” and a button to ask the server to transcode.
+- **Albums** — a shelf in its own 🖼 panel with a counter per album, creating an album from
+  the selection, adding to and removing from an album, album settings (name, “visible to
+  everyone”, guest links), deletion. Similar titles are folded into folders:
+  “New Year · 2009” + “New Year · 2012” → folder “New Year”; a folder with a single album
+  is not drawn.
+- **Selection mode** — a long press on a tile, then circles on every tile, a counter and
+  “All” on top, an action panel at the bottom: to album, hide/show, delete. Available to
+  everyone for albums; hiding and deletion follow the rights.
+- **Upload from the phone** — a WorkManager job (`PhoneUploadWorker`) with a notification
+  progress, quota and “only on Wi-Fi” settings, resumable chunked uploads.
+- **Duplicates** — the admin sees groups of identical files with the total size and can
+  remove the extra copies.
+- **Admin section** — accounts (create, password, login, flags, deletion, “close all
+  sessions”), folder rights as a tree with ticks and exclusions, people and family roles,
+  junk labels, duplicates, global settings (scan, trash, quotas).
+- **Password gate** — after signing in with a temporary password the server allows nothing
+  but changing it, so the whole app is covered by a “Set a new password” screen.
+- **Crash log** — an uncaught exception is written locally and can be sent to the server
+  with one tap; the app version goes into the server journal with every request.
+- **Settings** — server address, login, password, language (ru/en), upload options,
+  appearance, “Saving…” indicator behaviour.
 
-- **Поиск в шапке** — ввод с паузой, кнопка «стереть», кнопка 🎤 (системный
-  распознаватель, `ru-RU`), Enter — сразу. Один запрос на всё: сервер сам решает,
-  имя это человека или смысл кадра (`/api/search`).
-- **Годы и месяцы** — горизонтальная полоса со счётчиками (`/api/timeline`).
-  Выбрал год → выехала полоса месяцев, пустые неактивны. Повторный тап снимает фильтр.
-  Поиск работает **внутри** выбранной даты, а не сбрасывает её.
-- **Папки** — полоса `📁 имя · N`, фильтр влияет и на годы, и на альбомы (`dir=`).
-- **Сетка фото** — `LazyVerticalGrid`, `GridCells.Adaptive`, бесконечная прокрутка
-  по 120, бейджи числа лиц и релевантности, строка статуса.
-- **Просмотр** — полноэкранный, свайп влево/вправо (`HorizontalPager`), щипок — зум
-  1–5x с панорамированием, тап скрывает панели. Внизу: название, альбом, дата,
-  разрешение, размер.
-- **Видео** — сервер отдаёт ролики рядом с фото (поле `kind` = `video`, плюс
-  `duration` в секундах). В сетке у них треугольник по центру и длительность в углу,
-  в просмотре играет ExoPlayer (media3): тап — пуск/пауза, свайп влево-вправо —
-  соседний файл, долгий тап — описание кадра, снизу полоса прогресса и таймер.
-  Плеер создаётся только для активной страницы, соседние кадры тянут лишь обложку —
-  на слабом сервере это заметно. Кодеки берутся системные: HEVC/4K играет, если
-  телефон их умеет; иначе показывается «этот файл телефон не может воспроизвести».
-- **Удаление фото (только админ)** — красная корзина в шапке просмотра. Видна, если
-  `/api/me` вернул `is_admin`. Диалог подтверждения показывает имя файла и
-  предупреждает, если файл в папке синхронизации (TerraSync уберёт его и с телефона).
-  `POST /api/admin/photo/delete {id}` не стирает файл: сервер уносит его в корзину
-  (`PHOTO_TRASH`) и убирает запись из базы, так что ошибку можно откатить.
-  После удаления открывается соседнее фото, пустой список закрывает просмотр.
-- **Поделиться** — `POST /api/share` даёт публичную ссылку (~30 дней, работает без
-  входа). Дальше Telegram / MAX / ВКонтакте / Одноклассники / E-mail, «Скопировать»,
-  системный `ACTION_SEND`.
-- **Настройки** — адрес сервера, логин, пароль, тема (тёмная / светлая / системная),
-  язык (ru/en), «Проверить связь». Всё сохраняется автоматически, проверка связи идёт
-  сама после того, как ввод остановился. Диагностика двухшаговая: `/api/health`
-  («кто отвечает») и `/api/login` («пускают ли»).
-- **Темы** — тёмная и светлая, переключаются на лету. **Языки** — русский и английский,
-  строки инлайновые (`t("русский", "english")`), без `strings.xml`-раздувания.
+## Data model, briefly
 
-## Требования к серверу
+Retrofit + OkHttp. Sign-in is `POST api/login` → token, then `Authorization: Bearer
+<token>`; images (`/img/...`) are authorised with `?token=`. The client re-resolves the
+server name if the home DNS is silent (three attempts, remembering the last good address)
+and raises a shared “Saving…” indicator for every write request.
 
-Нужен бэкенд, отдающий такой контракт:
+## Build
 
-| Метод | Путь | Назначение |
-|---|---|---|
-| POST | `api/login` | `{username,password,remember}` → `{user,token,expires_in}` |
-| GET | `api/photos?offset=&limit=&sort=&dir=&year=&month=` | лента |
-| GET | `api/photos/{id}` | одно фото |
-| GET | `api/search?q=&offset=&limit=&dir=&year=&month=` | поиск |
-| GET | `api/albums` | альбомы (они же папки) |
-| GET | `api/folders?parent=` | дерево папок |
-| GET | `api/timeline?dir=&q=` | годы и месяцы со счётчиками |
-| GET | `api/health` | публичный ping, без токена |
-| POST | `api/share` | `{p}` → `{token,name,expires,url}` |
-| GET | `api/me` | текущий пользователь, в т.ч. `is_admin` |
-| POST | `api/admin/photo/delete` | `{id}` — только админ: файл в корзину сервера, запись из базы |
-
-Картинки: `/img/thumb/?p=<path>`, `/img/preview/?p=<path>`, `/img/tv/full/?p=<path>`.
-Путь в `p` приходит **уже url-encoded** — повторно кодировать нельзя. Авторизация
-картинок — `?token=` в URL.
-
-`sorted`: `taken_desc` (по умолчанию), `taken_asc`, `name_asc`, `size_desc`.
-`limit` по умолчанию 120, максимум 500.
-
-## Настройка
-
-Адрес сервера вводится в приложении и хранится в `SharedPreferences` — пересборка не
-нужна. **Умолчаний в сборке нет**: адрес и логин пустые, при первом запуске
-приложение показывает экран «Подключение к серверу не настроено» и кнопку
-в настройки. Пока адрес не введён, в сеть оно не стучится вообще.
-
-## Сборка
-
-JDK 17, Android SDK platform 34, build-tools 34.0.0.
+Requires JDK 17 and the Android SDK (build-tools 34).
 
 ```bash
-export JAVA_HOME=/path/to/jdk
-export ANDROID_HOME=/path/to/android-sdk
-export PATH=$JAVA_HOME/bin:/path/to/gradle-8.7/bin:$PATH
-gradle assembleDebug --no-daemon --console=plain --max-workers=1
+./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest      # unit + integration tests
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`.
+The integration tests start a real HTTP server on `127.0.0.1` over bare
+`java.net.ServerSocket` and drive the real Retrofit/OkHttp stack, so field names, query
+parameters and headers are checked as they actually go over the wire. No Robolectric:
+all unit tests are plain JUnit.
 
-`local.properties` с `sdk.dir` в репозиторий не попадает. Про память: проект собирался
-в контейнере с лимитом 2 ГБ, поэтому в `gradle.properties` стоит `-Xmx900m`,
-метаспейс 320 МБ, SerialGC, инпрокессный Kotlin, без демона и параллельности.
-С `-Xmx2048m` Gradle стабильно убивает OOM. На обычной машине эти настройки можно
-поднять.
+Coverage gate: `logic` package only (`jacoco`), currently 100 %.
 
-## Структура
+## CI
 
-```
-app/src/main/java/ru/volk/gallerymobile/
-├── MainActivity.kt
-├── data/          Models, GalleryApi, ApiFactory, GalleryRepository, Settings
-└── ui/            Theme, Lang, AppRoot, ViewerScreen, ShareSheet, SettingsScreen,
-                   GalleryViewModel
-```
+GitHub Actions (`.github/workflows/ci.yml`) runs `testDebugUnitTest` and `assembleDebug`
+on every push to `main` and `dev`, using the Android SDK preinstalled on the runner, and
+uploads the test report and the APK as artifacts.
 
-- `ui/AppRoot.kt` — шапка, полосы лет/месяцев/папок, сетка, альбомы, статус.
-- `ui/ViewerScreen.kt` — свайп-просмотрщик с зумом.
-- `ui/ShareSheet.kt` — окно «Поделиться».
-- `ui/SettingsScreen.kt` — настройки с дебаунс-проверкой связи.
+## Versioning
 
-## Иконка
+`versionName` / `versionCode` in `app/build.gradle.kts` are bumped for **every** published
+APK. The current build is `1.51.4` (`versionCode` 213).
 
-Adaptive-иконка: синий градиент (вектор с `aapt:attr`), белая карточка с тремя
-«фотографиями» и подсолнухом. Legacy PNG для Android 7 и ниже — во всех плотностях.
+## Comments and language
 
-## Что дальше
-
-- Оффлайн-кэш обложек и последней ленты
-- Двойной тап для зума
-- Логин-экран вместо тихого входа гостем
-- Сохранение фото в галерею телефона
-- Прокси 720p для 4K/HEVC, которые не тянет телефон
-
-## Лицензия
-
-MIT — см. `LICENSE`.
+All code comments are in English. User-visible strings are Russian by default and
+English when the language is switched to `en`; both live next to each other in `t("ru",
+"en")` calls and in `ui/Lang.kt`.

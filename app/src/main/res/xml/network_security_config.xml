@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Clear text is allowed on purpose: the gallery lives on a NAS inside the home
+  network, where the traffic does not leave the wire and there is no certificate
+  for "192.168.1.51" (no CA will issue one for a private address).
+
+  The config cannot whitelist private subnets: Android matches domains, not IP
+  ranges, while the address is typed by the person and changes from flat to flat.
+  So clear text stays allowed platform-wide, and the app itself refuses to make
+  it look normal: `logic/Urls.isCleartextToInternet` checks the address and the
+  settings screen warns when http goes out to the open internet.
+
+  Everything else is locked down to the system store: user-installed certificates
+  are not trusted, so a "corporate proxy" on the phone cannot read the session.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
