@@ -237,6 +237,9 @@ internal fun VideoPage(
     var buffering by remember(photo.id) { mutableStateOf(false) }
     // the bar and the play/pause button show up on a tap and hide while the clip plays
     var controls by remember(photo.id) { mutableStateOf(true) }
+    // what the user asked for, as opposed to what the player is doing right now: a tap on
+    // "play" flips the button to "pause" at once, while the player still fills its buffer
+    var wantsPlay by remember(photo.id) { mutableStateOf(false) }
     var touchedAt by remember(photo.id) { mutableStateOf(0L) }
     var positionMs by remember(photo.id) { mutableStateOf(0L) }
     var lengthMs by remember(photo.id) {
@@ -264,19 +267,17 @@ internal fun VideoPage(
                 null
             } else {
                 src?.let { url ->
-                    // The NAS pushes video at 3-11 MB/s while a phone clip runs at
-                    // 2-4 MB/s, so a two-second head start turns into constant
-                    // "plays — refills" swings. The player fills a time-based reserve
-                    // instead of a size-based one and starts only with 12 s of media
-                    // buffered ahead; that still begins far earlier than waiting for
-                    // the whole file.
+                    // The player fills a time-based reserve instead of a size-based one:
+                    // it starts with 4 s of media buffered ahead (about a second of
+                    // downloading) and keeps half a minute in front, so a short dip in
+                    // the Wi-Fi link does not stop the clip.
                     val load =
                         DefaultLoadControl.Builder()
                             .setBufferDurationsMs(
                                 30_000, // keep at least half a minute in front while playing
                                 120_000, // upper bound: two minutes of media is plenty
-                                12_000, // start playback once this much is buffered
-                                20_000, // after a stall, refill this much before resuming
+                                4_000, // start playback once this much is buffered
+                                10_000, // after a stall, refill this much before resuming
                             )
                             .setPrioritizeTimeOverSizeThresholds(true)
                             .build()
@@ -311,6 +312,9 @@ internal fun VideoPage(
                     // BUFFERING is also raised in the middle of a clip when the network
                     // falls behind: the spinner and the grey run on the bar cover both
                     buffering = playbackState == Player.STATE_BUFFERING
+                    // the clip is over: the button goes back to "play", otherwise it would
+                    // keep the last answer to a tap and never show the replay arrow
+                    if (playbackState == Player.STATE_ENDED) wantsPlay = false
                     if (playbackState == Player.STATE_READY) {
                         val d = exoPlayer?.duration ?: 0L
                         if (d > 0) lengthMs = d
@@ -372,10 +376,11 @@ internal fun VideoPage(
         }
     }
 
-    // The bar and the play/pause button hide by themselves while the clip plays: a tap
-    // brings them back for a couple of seconds, as on YouTube. While paused they stay.
-    LaunchedEffect(playing, touchedAt) {
-        if (playing) {
+    // The bar and the play/pause button hide by themselves once the user asked for
+    // playback, not when the first frame is finally drawn: the button has to answer the
+    // tap at once, otherwise a slow start looks like a dead button. While paused they stay.
+    LaunchedEffect(wantsPlay, playing, touchedAt) {
+        if (wantsPlay || playing) {
             controls = true
             delay(2600)
             controls = false
@@ -437,8 +442,12 @@ internal fun VideoPage(
                             val p = latestPlayer.value ?: return@detectTapGestures
                             // While the clip plays the controls are hidden and a tap only
                             // brings them back; the pause comes from the second tap.
-                            if (playing && !controls) return@detectTapGestures
-                            if (p.isPlaying) {
+                            if ((playing || wantsPlay) && !controls) return@detectTapGestures
+                            if (p.isPlaying || wantsPlay) {
+                                // a second tap cancels the request too: while the player is
+                                // still filling the buffer it must stop waiting, not start
+                                // playing later out of the blue
+                                wantsPlay = false
                                 p.pause()
                             } else {
                                 // The clip has played to the end: ExoPlayer no longer reacts
@@ -455,6 +464,7 @@ internal fun VideoPage(
                                     started = true
                                 }
                                 p.play()
+                                wantsPlay = true
                             }
                         },
                         // A double tap on half of the screen: left — back, right — forward,
@@ -554,34 +564,40 @@ internal fun VideoPage(
         // The play/pause button: one circle, the icon follows the state — "play" while
         // paused, "pause" while playing (as on YouTube). It is a hint rather than a
         // separate target: the tap is caught by the full-screen overlay below, so a press
-        // on the circle toggles exactly once. While the player waits for data the circle
-        // gives way to a spinner.
+        // on the circle toggles exactly once. A tap on "play" turns the icon into "pause"
+        // at once, even while the player is still filling its buffer: the answer to the
+        // tap must not wait for the first frame.
         val waiting = !started || buffering
         when {
             failed || src == null -> Unit
-            waiting ->
-                CircularProgressIndicator(
-                    color = Color.White.copy(alpha = 0.85f),
-                    strokeWidth = 2.5.dp,
-                    modifier = Modifier.size(if (started) 46.dp else 34.dp),
-                )
-            !playing || controls ->
+            controls && (playing || wantsPlay) ->
                 Box(
                     Modifier
                         .size(72.dp)
                         .background(Color.Black.copy(alpha = 0.42f), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (playing) {
-                        PauseGlyph(Modifier.size(34.dp))
-                    } else {
-                        Icon(
-                            Icons.Filled.PlayArrow,
-                            contentDescription = t("Смотреть", "Play"),
-                            tint = Color.White,
-                            modifier = Modifier.size(40.dp),
-                        )
-                    }
+                    PauseGlyph(Modifier.size(34.dp))
+                }
+            waiting ->
+                CircularProgressIndicator(
+                    color = Color.White.copy(alpha = 0.85f),
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(if (started) 46.dp else 34.dp),
+                )
+            controls ->
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.PlayArrow,
+                        contentDescription = t("Смотреть", "Play"),
+                        tint = Color.White,
+                        modifier = Modifier.size(40.dp),
+                    )
                 }
         }
 
