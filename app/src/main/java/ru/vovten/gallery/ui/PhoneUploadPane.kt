@@ -347,6 +347,7 @@ internal fun PhoneUploadSection(
                 colors = CheckboxDefaults.colors(checkedColor = WebColors.Accent),
             )
         }
+        Spacer(Modifier.width(6.dp))
         Text(
             t("Выгружать фото и видео на сервер", "Upload photos and videos to the server"),
             fontSize = 14.sp,
@@ -540,6 +541,7 @@ internal fun PhoneUploadSection(
                                 onCheckedChange = { saveDirs(if (on) dirs - f.path else dirs + f.path) },
                                 colors = CheckboxDefaults.colors(checkedColor = WebColors.Accent),
                             )
+                            Spacer(Modifier.width(6.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(f.path, fontSize = 13.sp, color = WebColors.Text)
                                 Text(
@@ -863,6 +865,8 @@ internal fun CheckRow(
                 colors = CheckboxDefaults.colors(checkedColor = WebColors.Accent),
             )
         }
+        // The tick carries no gap of its own and the label stuck to its frame.
+        Spacer(Modifier.width(6.dp))
         Text(
             label,
             fontSize = 14.sp,
