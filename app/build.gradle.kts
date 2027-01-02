@@ -14,8 +14,8 @@ android {
         applicationId = "ru.vovten.gallery"
         minSdk = 21
         targetSdk = 34
-        versionCode = 220
-        versionName = "1.51.10"
+        versionCode = 221
+        versionName = "1.51.11"
     }
 
     buildTypes {
