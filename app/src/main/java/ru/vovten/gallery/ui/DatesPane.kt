@@ -95,6 +95,20 @@ fun AdminDatesPane(
     }
 
     Column(Modifier.fillMaxSize()) {
+        // Short explanation first: without it the list of folders reads as a bug report.
+        Text(
+            t(
+                "Дата ставится всей папке сразу. Время суток у каждого снимка остаётся своё, " +
+                    "файлы не меняются — правку можно снять в просмотрщике кнопкой «Дата из файла».",
+                "One date is set for the whole folder at once. Every shot keeps its own time of day, " +
+                    "the files stay untouched — the change can be undone in the viewer with «From file».",
+            ),
+            color = WebColors.Muted,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+        )
+
         Row(
             Modifier
                 .fillMaxWidth()
