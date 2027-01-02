@@ -1482,18 +1482,21 @@ private fun FilterHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Spacer(Modifier.weight(1f))
+                // The same 26 dp square and the same glyph size as the arrow on the
+                // folders and albums shelfs: every collapse control looks alike.
                 Box(
                     Modifier
+                        .size(26.dp)
                         .clip(RoundedCornerShape(7.dp))
                         .background(WebColors.Panel2)
                         .border(1.dp, WebColors.Line, RoundedCornerShape(7.dp))
-                        .clickable { onToggleMonths() }
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .clickable { onToggleMonths() },
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         if (monthsOpen) "⌃" else "⌄",
                         color = if (monthsOpen) WebColors.Accent else WebColors.Muted,
-                        fontSize = 12.sp,
+                        fontSize = 15.sp,
                     )
                 }
             }
