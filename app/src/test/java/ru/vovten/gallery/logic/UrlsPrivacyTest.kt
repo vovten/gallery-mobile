@@ -103,3 +103,33 @@ class UrlsPrivacyTest {
         assertFalse(isCleartextToInternet("   "))
     }
 }
+
+class CacheKeyTest {
+    @Test
+    fun `token is dropped so a clip is found again after relogin`() {
+        val a = cacheKey("http://nas:8091/img/full/?p=/photos/user/a.mp4&token=AAA")
+        val b = cacheKey("http://nas:8091/img/full/?p=/photos/user/a.mp4&token=BBB")
+        assertEquals(a, b)
+        assertEquals("http://nas:8091/img/full/?p=/photos/user/a.mp4", a)
+    }
+
+    @Test
+    fun `other parameters stay`() {
+        assertEquals(
+            "http://nas/img/full/?p=/x.mp4&v=2",
+            cacheKey("http://nas/img/full/?p=/x.mp4&v=2&token=T"),
+        )
+    }
+
+    @Test
+    fun `a url without a token is unchanged`() {
+        val url = "http://nas:8091/img/full/?p=/photos/user/a.mp4"
+        assertEquals(url, cacheKey(url))
+        assertEquals("http://nas/x.mp4", cacheKey("http://nas/x.mp4"))
+    }
+
+    @Test
+    fun `a bare token leaves no question mark`() {
+        assertEquals("http://nas/x.mp4", cacheKey("http://nas/x.mp4?token=T"))
+    }
+}

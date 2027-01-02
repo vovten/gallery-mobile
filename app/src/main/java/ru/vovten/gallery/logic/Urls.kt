@@ -110,3 +110,22 @@ fun isCleartextToInternet(raw: String): Boolean {
     if (host.isBlank()) return false
     return !isPrivateHost(host)
 }
+
+/**
+ * The key under which a downloaded clip is kept on the phone.
+ *
+ * The access token travels in the query string and changes between sessions, so a
+ * URL taken as is would look like a new clip every time and the cache would never
+ * be hit. Everything except `token` is kept: for `/img/full/?p=…` the path itself
+ * names the file.
+ */
+fun cacheKey(url: String): String {
+    val cut = url.indexOf('?')
+    if (cut < 0) return url
+    val base = url.substring(0, cut)
+    val rest =
+        url.substring(cut + 1)
+            .split('&')
+            .filter { it.isNotBlank() && !it.startsWith("token=") }
+    return if (rest.isEmpty()) base else base + "?" + rest.joinToString("&")
+}

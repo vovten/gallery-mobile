@@ -65,6 +65,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import coil.compose.SubcomposeAsyncImage
@@ -73,6 +74,7 @@ import coil.request.ImageRequest
 import kotlinx.coroutines.delay
 import ru.vovten.gallery.data.ApiFactory
 import ru.vovten.gallery.data.Photo
+import ru.vovten.gallery.data.VideoCache
 import kotlin.math.abs
 
 @Composable
@@ -285,6 +287,12 @@ internal fun VideoPage(
                             .build()
                     ExoPlayer.Builder(context)
                         .setLoadControl(load)
+                        // Downloads land in the on-phone cache, so a repeated viewing
+                        // of the same clip does not download it again.
+                        .setMediaSourceFactory(
+                            DefaultMediaSourceFactory(context)
+                                .setDataSourceFactory(VideoCache.dataSource(context)),
+                        )
                         .build()
                         .apply {
                             setMediaItem(MediaItem.fromUri(url))
