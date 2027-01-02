@@ -578,18 +578,18 @@ internal fun VideoPage(
         // at once, even while the player is still filling its buffer: the answer to the
         // tap must not wait for the first frame.
         // The spinner answers "the clip is on its way", not "the button was pressed":
-        // it is shown while the player fills its buffer — after the first tap, when the
-        // first frame has not been drawn yet, and in the middle of a clip when the
-        // network falls behind. A paused clip with no request behind it shows the play
-        // arrow instead: there is nothing to wait for.
-        val waiting = buffering || (wantsPlay && !started)
+        // it is shown while the player is not playing yet — after a tap, until sound and
+        // picture really move, and in the middle of a clip when the network falls behind.
+        // The first drawn frame is not enough: the picture can sit on that frame while
+        // the decoder waits for more data, so the condition is playback itself.
+        val waiting = buffering || (wantsPlay && !playing)
         when {
             failed || src == null -> Unit
             waiting ->
                 CircularProgressIndicator(
-                    color = Color.White.copy(alpha = 0.85f),
-                    strokeWidth = 2.5.dp,
-                    modifier = Modifier.size(44.dp),
+                    color = Color.White.copy(alpha = 0.9f),
+                    strokeWidth = 3.dp,
+                    modifier = Modifier.size(52.dp),
                 )
             controls && (playing || wantsPlay) ->
                 Box(
