@@ -63,6 +63,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
@@ -263,11 +264,30 @@ internal fun VideoPage(
                 null
             } else {
                 src?.let { url ->
-                    ExoPlayer.Builder(context).build().apply {
-                        setMediaItem(MediaItem.fromUri(url))
-                        playWhenReady = false
-                        prepare()
-                    }
+                    // The NAS pushes video at 3-11 MB/s while a phone clip runs at
+                    // 2-4 MB/s, so a two-second head start turns into constant
+                    // "plays — refills" swings. The player fills a time-based reserve
+                    // instead of a size-based one and starts only with 12 s of media
+                    // buffered ahead; that still begins far earlier than waiting for
+                    // the whole file.
+                    val load =
+                        DefaultLoadControl.Builder()
+                            .setBufferDurationsMs(
+                                30_000, // keep at least half a minute in front while playing
+                                120_000, // upper bound: two minutes of media is plenty
+                                12_000, // start playback once this much is buffered
+                                20_000, // after a stall, refill this much before resuming
+                            )
+                            .setPrioritizeTimeOverSizeThresholds(true)
+                            .build()
+                    ExoPlayer.Builder(context)
+                        .setLoadControl(load)
+                        .build()
+                        .apply {
+                            setMediaItem(MediaItem.fromUri(url))
+                            playWhenReady = false
+                            prepare()
+                        }
                 }
             }
         }
