@@ -486,4 +486,19 @@ interface GalleryApi {
         @Query("limit") limit: Int = 60,
         @Query("offset") offset: Int = 0,
     ): PhotoPage
+
+    /**
+     * Folders with suspicious dates. tz is the phone's offset in minutes: the server
+     * decides which calendar day a shot belongs to by it.
+     */
+    @GET("api/admin/dates/suspect")
+    suspend fun datesSuspect(
+        @Query("tz") tz: Int,
+    ): DatesSuspectResponse
+
+    /** Give one whole folder a single date; the time of day of each shot is kept. */
+    @POST("api/admin/dates/apply")
+    suspend fun datesApply(
+        @Body body: DatesApplyRequest,
+    ): DatesApplyResponse
 }

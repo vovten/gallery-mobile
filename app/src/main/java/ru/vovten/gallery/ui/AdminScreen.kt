@@ -98,6 +98,7 @@ enum class AdminTab(val label: String) {
     // "Duplicates" before "Junk": duplicates are removed more often, it is the first place the admin goes
     DUPS(t("Дубли", "Dups")),
     TRASH(t("Мусор", "Junk")),
+    DATES(t("Даты", "Dates")),
     OTHER(t("Прочее", "Other")),
 }
 
@@ -249,6 +250,7 @@ fun AdminScreen(
                             )
                         AdminTab.TRASH -> AdminTrashPane(repo = repo) { message = it }
                         AdminTab.DUPS -> AdminDupsPane(repo = repo) { message = it }
+                        AdminTab.DATES -> AdminDatesPane(repo = repo) { message = it }
                         AdminTab.FACES -> AdminFacesPane(repo = repo) { message = it }
                         AdminTab.OTHER -> AdminSettingsPane(repo = repo) { message = it }
                     }
