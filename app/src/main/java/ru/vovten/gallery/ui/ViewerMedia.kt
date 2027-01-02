@@ -361,16 +361,15 @@ internal fun VideoPage(
     }
 
     // The progress bar: our own timer is enough, a listener on every millisecond is not
-    // needed. The buffer position is read here too — it grows while the clip is still
-    // loading, not only while it plays.
-    LaunchedEffect(playing, buffering) {
-        while (playing || buffering) {
+    // needed. The buffer position is read here too, and the loop keeps running while the
+    // clip is paused: the player goes on filling the reserve, and the grey run has to
+    // show that, otherwise a pause looks like the download has stopped.
+    LaunchedEffect(photo.id, retry) {
+        while (true) {
             positionMs = exoPlayer?.currentPosition ?: positionMs
             bufferedMs = exoPlayer?.bufferedPosition ?: bufferedMs
             delay(250)
         }
-        positionMs = exoPlayer?.currentPosition ?: positionMs
-        bufferedMs = exoPlayer?.bufferedPosition ?: bufferedMs
     }
 
     // The bar and the play/pause button hide by themselves while the clip plays: a tap
