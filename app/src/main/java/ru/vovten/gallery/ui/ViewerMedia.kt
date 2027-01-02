@@ -267,17 +267,19 @@ internal fun VideoPage(
                 null
             } else {
                 src?.let { url ->
-                    // The player fills a time-based reserve instead of a size-based one.
-                    // Over a mobile link the clip arrives at roughly a megabyte per
-                    // second, so the reserve has to cover the download of the first
-                    // seconds: ten seconds of media is about five megabytes.
+                    // The reserve is measured in seconds of media, but the wait
+                    // before the first frame is measured in megabytes downloaded: a
+                    // second of a 20 Mbit/s clip is 2.5 MB, so a ten-second reserve
+                    // costs twenty seconds of downloading over a slow link. The
+                    // server sends lighter copies of such clips, and these thresholds
+                    // are picked for them: six seconds is about two megabytes.
                     val load =
                         DefaultLoadControl.Builder()
                             .setBufferDurationsMs(
-                                30_000, // keep at least half a minute in front while playing
+                                20_000, // keep at least twenty seconds in front while playing
                                 120_000, // upper bound: two minutes of media is plenty
-                                10_000, // start playback once this much is buffered
-                                15_000, // after a stall, refill this much before resuming
+                                6_000, // start playback once this much is buffered
+                                12_000, // after a stall, refill this much before resuming
                             )
                             .setPrioritizeTimeOverSizeThresholds(true)
                             .build()
