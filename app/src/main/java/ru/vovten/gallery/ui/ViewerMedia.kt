@@ -577,9 +577,20 @@ internal fun VideoPage(
         // on the circle toggles exactly once. A tap on "play" turns the icon into "pause"
         // at once, even while the player is still filling its buffer: the answer to the
         // tap must not wait for the first frame.
-        val waiting = !started || buffering
+        // The spinner answers "the clip is on its way", not "the button was pressed":
+        // it is shown while the player fills its buffer — after the first tap, when the
+        // first frame has not been drawn yet, and in the middle of a clip when the
+        // network falls behind. A paused clip with no request behind it shows the play
+        // arrow instead: there is nothing to wait for.
+        val waiting = buffering || (wantsPlay && !started)
         when {
             failed || src == null -> Unit
+            waiting ->
+                CircularProgressIndicator(
+                    color = Color.White.copy(alpha = 0.85f),
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(44.dp),
+                )
             controls && (playing || wantsPlay) ->
                 Box(
                     Modifier
@@ -589,12 +600,6 @@ internal fun VideoPage(
                 ) {
                     PauseGlyph(Modifier.size(34.dp))
                 }
-            waiting ->
-                CircularProgressIndicator(
-                    color = Color.White.copy(alpha = 0.85f),
-                    strokeWidth = 2.5.dp,
-                    modifier = Modifier.size(if (started) 46.dp else 34.dp),
-                )
             controls ->
                 Box(
                     Modifier
