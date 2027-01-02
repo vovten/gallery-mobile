@@ -98,6 +98,7 @@ enum class AdminTab(val label: String) {
     // "Duplicates" before "Junk": duplicates are removed more often, it is the first place the admin goes
     DUPS(t("Дубли", "Dups")),
     TRASH(t("Мусор", "Junk")),
+    DATES(t("Даты", "Dates")),
     OTHER(t("Прочее", "Other")),
 }
 
@@ -249,6 +250,7 @@ fun AdminScreen(
                             )
                         AdminTab.TRASH -> AdminTrashPane(repo = repo) { message = it }
                         AdminTab.DUPS -> AdminDupsPane(repo = repo) { message = it }
+                        AdminTab.DATES -> AdminDatesPane(repo = repo) { message = it }
                         AdminTab.FACES -> AdminFacesPane(repo = repo) { message = it }
                         AdminTab.OTHER -> AdminSettingsPane(repo = repo) { message = it }
                     }
@@ -855,17 +857,6 @@ private fun UserEditor(
             )
             Spacer(Modifier.height(8.dp))
         } else if (uTab == 0) {
-            // Actions on the account — above the login field: at the very bottom of the
-            // card they had to be looked for by scrolling the whole screen.
-            Row(Modifier.fillMaxWidth()) {
-                TextButton(onClick = { logoutAll() }, enabled = !busy) {
-                    Text(t("Разлогинить везде", "Sign out everywhere"), fontSize = 13.sp)
-                }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { confirmDelete = true }, enabled = !busy) {
-                    Text(t("Удалить", "Delete"), color = WebColors.Bad, fontSize = 13.sp)
-                }
-            }
             Text(
                 t("Создан: ${user.createdText}", "Created: ${user.createdText}"),
                 color = WebColors.Muted,
@@ -958,6 +949,34 @@ private fun UserEditor(
             if (!isNew && password.isNotBlank()) {
                 TextButton(onClick = { setPassword() }, enabled = !saving) {
                     Text(t("Задать пароль", "Set password"), fontSize = 13.sp)
+                }
+            }
+
+            // Account actions sit right under the password: signing out everywhere and
+            // deleting belong to access, and that is the block the password lives in.
+            // "Sign out" is flush with the left edge of the fields, "Delete" — on the right.
+            if (!isNew) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
+                        onClick = { logoutAll() },
+                        enabled = !busy,
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                    ) {
+                        Text(t("Разлогинить везде", "Sign out everywhere"), fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(
+                        onClick = { confirmDelete = true },
+                        enabled = !busy,
+                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                    ) {
+                        Text(t("Удалить", "Delete"), color = WebColors.Bad, fontSize = 13.sp)
+                    }
                 }
             }
         }

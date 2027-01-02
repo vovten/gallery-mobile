@@ -1095,6 +1095,36 @@ class GalleryRepository(private val context: Context) {
     }
 
     /**
+     * Folders whose dates look wrong: the folder name says one date, the database
+     * another, or the whole folder sits on 1 January because the EXIF date was lost.
+     * The phone's offset goes to the server so both sides agree on the calendar day.
+     */
+    suspend fun datesSuspect(tz: Int): Pair<DatesSuspectResponse?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            api.datesSuspect(tz) to null
+        } catch (e: Exception) {
+            null to adminFailure(e, t("Не удалось получить даты: ", "Could not load dates: "))
+        }
+    }
+
+    /** Give the whole folder one date; only the calendar changes, the time of day stays. */
+    suspend fun datesApply(
+        root: String,
+        rel: String,
+        date: String,
+        days: Int,
+        tz: Int,
+    ): Pair<DatesApplyResponse?, String?> {
+        ensureAuth()?.let { return null to it }
+        return try {
+            api.datesApply(DatesApplyRequest(root = root, rel = rel, date = date, days = days, tz = tz)) to null
+        } catch (e: Exception) {
+            null to adminFailure(e, t("Не удалось поставить дату: ", "Could not set the date: "))
+        }
+    }
+
+    /**
      * Duplicate groups. The first call is computed by the search service (~4 s),
      * after that the gallery serves them from its cache, so paging is cheap.
      */

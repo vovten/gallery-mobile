@@ -75,6 +75,7 @@ import kotlinx.coroutines.delay
 import ru.vovten.gallery.data.ApiFactory
 import ru.vovten.gallery.data.Photo
 import ru.vovten.gallery.data.VideoCache
+import ru.vovten.gallery.logic.bufferThresholds
 import kotlin.math.abs
 
 @Composable
@@ -275,13 +276,18 @@ internal fun VideoPage(
                     // costs twenty seconds of downloading over a slow link. The
                     // server sends lighter copies of such clips, and these thresholds
                     // are picked for them: six seconds is about two megabytes.
+                    // The thresholds are a duration of media, and a clip can be
+                    // shorter than them: a seven-second clip can never hold twelve
+                    // seconds of reserve, so after one stall the player waited for
+                    // data that does not exist and the spinner hung forever.
+                    val buf = bufferThresholds(((photo.duration ?: 0.0) * 1000).toLong())
                     val load =
                         DefaultLoadControl.Builder()
                             .setBufferDurationsMs(
-                                20_000, // keep at least twenty seconds in front while playing
+                                buf.keep, // how much to keep in front of the playhead
                                 120_000, // upper bound: two minutes of media is plenty
-                                6_000, // start playback once this much is buffered
-                                12_000, // after a stall, refill this much before resuming
+                                buf.start, // start playback once this much is buffered
+                                buf.resume, // after a stall, refill this much
                             )
                             .setPrioritizeTimeOverSizeThresholds(true)
                             .build()

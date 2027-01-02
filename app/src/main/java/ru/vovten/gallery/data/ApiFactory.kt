@@ -71,11 +71,14 @@ object ApiFactory {
                 }
             // Scanning and training on the rubbish is not "saving": they have their
             // own life, a percentage by the button. The "Saving…" plate lied there.
+            // Asking for a light copy of a video is not saving either: the plate
+            // landed on top of the viewer on every clip and read as a stuck app.
             val quiet =
                 path.startsWith("/api/upload/") ||
                     path == "/api/login" || path == "/api/logout" ||
                     path == "/api/password" || path == "/api/client-log" ||
-                    path == "/api/scan" || path == "/api/admin/trash/train"
+                    path == "/api/scan" || path == "/api/video/fix" ||
+                    path == "/api/admin/trash/train"
             if (!writes || quiet) return chain.proceed(req)
             val delete = path.contains("delete") || path.contains("trash")
             ru.vovten.gallery.ui.Saving.begin(

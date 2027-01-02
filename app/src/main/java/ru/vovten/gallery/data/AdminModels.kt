@@ -328,3 +328,50 @@ data class BirthReply(
 )
 
 // ---------- uploading from the phone (server 1.9.0) ----------
+
+/**
+ * A folder whose dates look wrong: the date written in the folder name disagrees
+ * with the database ("name"), or the whole folder sits on 1 January ("stub"),
+ * which is how a lost EXIF date looks.
+ */
+data class DateGroup(
+    val key: String = "",
+    val root: String = "",
+    val rel: String = "",
+    val title: String = "",
+    val count: Int = 0,
+    /** "name" or "stub" — the reason the folder got into the list. */
+    val kind: String = "",
+    /** The date the folder has now: "ГГГГ-ММ-ДД". */
+    val have: String = "",
+    /** The date taken from the folder name; empty when there is none. */
+    val suggest: String = "",
+    /** Over how many days the photos should be spread. */
+    val days: Int = 1,
+    /** How many photos fall outside the main date. */
+    val mismatch: Int = 0,
+)
+
+data class DatesSuspectResponse(
+    val groups: List<DateGroup> = emptyList(),
+    val total: Int = 0,
+)
+
+/** Body of a bulk date change: the whole folder gets one date. */
+data class DatesApplyRequest(
+    val root: String,
+    val rel: String,
+    /** "ГГГГ-ММ-ДД". */
+    val date: String,
+    /** Over how many days to spread the photos, 1..31. */
+    val days: Int = 1,
+    /** Time zone offset in minutes, the same one the list was computed with. */
+    val tz: Int = 0,
+)
+
+data class DatesApplyResponse(
+    val ok: Boolean = false,
+    val count: Int = 0,
+    val date: String = "",
+    val days: Int = 1,
+)
