@@ -1792,9 +1792,9 @@ private fun KindMenu(
     val defIcon = R.drawable.ic_kind_all
     val all =
         listOf(
+            // A single "All" for everybody. The second one, "with the hidden shown",
+            // read as a copy of the first: the hidden have their own item below.
             Triple("", defLabel, defIcon),
-            // "All" with the hidden shown — admin only
-            Triple("all", t("Все", "All"), R.drawable.ic_kind_all),
             Triple("photo", t("Фото", "Photos"), R.drawable.ic_kind_photo),
             Triple("video", t("Видео", "Videos"), R.drawable.ic_kind_video),
             // by default only the admin sees the hidden; the item goes before the favourites
@@ -1820,15 +1820,11 @@ private fun KindMenu(
         }
     // An ordinary user sees only the allowed items. If the server is old and sent
     // nothing, allowed = ["all"] → everything is allowed.
-    // "All" with the hidden shown — admin only: the hidden is not available to an
-    // ordinary user, and the item would be a copy of the first one
     val options =
         if (isAdmin) {
             all
         } else {
-            all.filter {
-                it.first != "all" && enabled(codeOf(it.first))
-            }
+            all.filter { enabled(codeOf(it.first)) }
         }
     Box {
         Icon(
