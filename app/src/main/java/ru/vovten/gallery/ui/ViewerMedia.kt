@@ -230,6 +230,13 @@ internal fun VideoPage(
     var started by remember(photo.id) { mutableStateOf(false) }
     var playing by remember(photo.id) { mutableStateOf(false) }
     var failed by remember(photo.id) { mutableStateOf(false) }
+    // how much of the clip has already landed in the buffer: the grey run on the bar
+    var bufferedMs by remember(photo.id) { mutableStateOf(0L) }
+    // the player is waiting for data — a spinner takes the place of the play button
+    var buffering by remember(photo.id) { mutableStateOf(false) }
+    // the bar and the play/pause button show up on a tap and hide while the clip plays
+    var controls by remember(photo.id) { mutableStateOf(true) }
+    var touchedAt by remember(photo.id) { mutableStateOf(0L) }
     var positionMs by remember(photo.id) { mutableStateOf(0L) }
     var lengthMs by remember(photo.id) {
         mutableStateOf(((photo.duration ?: 0.0) * 1000).toLong())
@@ -281,6 +288,9 @@ internal fun VideoPage(
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
+                    // BUFFERING is also raised in the middle of a clip when the network
+                    // falls behind: the spinner and the grey run on the bar cover both
+                    buffering = playbackState == Player.STATE_BUFFERING
                     if (playbackState == Player.STATE_READY) {
                         val d = exoPlayer?.duration ?: 0L
                         if (d > 0) lengthMs = d
@@ -330,13 +340,29 @@ internal fun VideoPage(
         }
     }
 
-    // the progress bar: our own timer is enough, a listener on every millisecond is not needed
-    LaunchedEffect(playing) {
-        while (playing) {
-            positionMs = exoPlayer?.currentPosition ?: 0L
-            delay(400)
+    // The progress bar: our own timer is enough, a listener on every millisecond is not
+    // needed. The buffer position is read here too — it grows while the clip is still
+    // loading, not only while it plays.
+    LaunchedEffect(playing, buffering) {
+        while (playing || buffering) {
+            positionMs = exoPlayer?.currentPosition ?: positionMs
+            bufferedMs = exoPlayer?.bufferedPosition ?: bufferedMs
+            delay(250)
         }
         positionMs = exoPlayer?.currentPosition ?: positionMs
+        bufferedMs = exoPlayer?.bufferedPosition ?: bufferedMs
+    }
+
+    // The bar and the play/pause button hide by themselves while the clip plays: a tap
+    // brings them back for a couple of seconds, as on YouTube. While paused they stay.
+    LaunchedEffect(playing, touchedAt) {
+        if (playing) {
+            controls = true
+            delay(2600)
+            controls = false
+        } else {
+            controls = true
+        }
     }
 
     // we dim the chevrons ourselves: keeping them until the next gesture is visual noise
@@ -388,7 +414,11 @@ internal fun VideoPage(
                 .pointerInput(photo.id, exoPlayer) {
                     detectTapGestures(
                         onTap = {
+                            touchedAt = System.currentTimeMillis()
                             val p = latestPlayer.value ?: return@detectTapGestures
+                            // While the clip plays the controls are hidden and a tap only
+                            // brings them back; the pause comes from the second tap.
+                            if (playing && !controls) return@detectTapGestures
                             if (p.isPlaying) {
                                 p.pause()
                             } else {
@@ -412,6 +442,7 @@ internal fun VideoPage(
                         // 10 s each. Like on YouTube; a normal tap is still play/pause, but
                         // it fires with the double-tap delay.
                         onDoubleTap = { off ->
+                            touchedAt = System.currentTimeMillis()
                             val p = latestPlayer.value ?: return@detectTapGestures
                             val back = off.x < size.width / 2f
                             // Every next press within 1.5 s adds 5 s to the step: 10, 15, 20…
@@ -501,21 +532,38 @@ internal fun VideoPage(
             }
         }
 
-        // the big "play" button while it is not playing
-        if (src != null && !playing && !failed) {
-            Box(
-                Modifier
-                    .size(72.dp)
-                    .background(Color.Black.copy(alpha = 0.45f), androidx.compose.foundation.shape.CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Filled.PlayArrow,
-                    contentDescription = t("Смотреть", "Play"),
-                    tint = Color.White,
-                    modifier = Modifier.size(40.dp),
+        // The play/pause button: one circle, the icon follows the state — "play" while
+        // paused, "pause" while playing (as on YouTube). It is a hint rather than a
+        // separate target: the tap is caught by the full-screen overlay below, so a press
+        // on the circle toggles exactly once. While the player waits for data the circle
+        // gives way to a spinner.
+        val waiting = !started || buffering
+        when {
+            failed || src == null -> Unit
+            waiting ->
+                CircularProgressIndicator(
+                    color = Color.White.copy(alpha = 0.85f),
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(if (started) 46.dp else 34.dp),
                 )
-            }
+            !playing || controls ->
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .background(Color.Black.copy(alpha = 0.42f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (playing) {
+                        PauseGlyph(Modifier.size(34.dp))
+                    } else {
+                        Icon(
+                            Icons.Filled.PlayArrow,
+                            contentDescription = t("Смотреть", "Play"),
+                            tint = Color.White,
+                            modifier = Modifier.size(40.dp),
+                        )
+                    }
+                }
         }
 
         if (failed) {
@@ -551,17 +599,10 @@ internal fun VideoPage(
                     )
                 }
             }
-        } else if (!started && !playing && src != null) {
-            // a small ring in the centre, as when loading a photo
-            CircularProgressIndicator(
-                color = Color.White.copy(alpha = 0.8f),
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(34.dp),
-            )
         }
 
         // the progress bar with a slider: a tap — seek to the point, a drag — scrubbing
-        if ((started || playing) && !failed && lengthMs > 0) {
+        if ((started || playing) && !failed && lengthMs > 0 && (!playing || controls)) {
             Column(
                 Modifier
                     .align(Alignment.BottomCenter)
@@ -579,6 +620,10 @@ internal fun VideoPage(
                         (positionMs.toFloat() / total.toFloat()).coerceIn(0f, 1f)
                     }
                 val shownMs = if (scrubbing) (scrubFrac * total).toLong() else positionMs
+                // the downloaded part runs ahead of the thumb and is drawn as a separate,
+                // lighter segment: that is what makes the wait visible
+                val bufferedFrac =
+                    (bufferedMs.toFloat() / total.toFloat()).coerceIn(0f, 1f)
 
                 Canvas(
                     Modifier
@@ -614,13 +659,26 @@ internal fun VideoPage(
                 ) {
                     val y = size.height / 2f
                     val stroke = 3.dp.toPx()
+                    // the whole length — a barely visible track
                     drawLine(
-                        Color.White.copy(alpha = 0.28f),
+                        Color.White.copy(alpha = 0.22f),
                         Offset(0f, y),
                         Offset(size.width, y),
                         strokeWidth = stroke,
                         cap = StrokeCap.Round,
                     )
+                    // what has already been downloaded — a light grey run that keeps
+                    // growing ahead of the thumb, as on YouTube
+                    if (bufferedFrac > frac) {
+                        drawLine(
+                            Color.White.copy(alpha = 0.45f),
+                            Offset(size.width * frac, y),
+                            Offset(size.width * bufferedFrac, y),
+                            strokeWidth = stroke,
+                            cap = StrokeCap.Round,
+                        )
+                    }
+                    // played — the brightest part
                     drawLine(
                         Color.White,
                         Offset(0f, y),
@@ -641,6 +699,32 @@ internal fun VideoPage(
                 )
             }
         }
+    }
+}
+
+/**
+ * The pause sign: two rounded bars. material-icons-core has no Pause glyph, and the
+ * extended package is tens of megabytes for one icon, so it is drawn here.
+ */
+@Composable
+internal fun PauseGlyph(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        val barW = w * 0.24f
+        val corner = CornerRadius(barW * 0.2f)
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(w * 0.2f, h * 0.14f),
+            size = Size(barW, h * 0.72f),
+            cornerRadius = corner,
+        )
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(w * 0.56f, h * 0.14f),
+            size = Size(barW, h * 0.72f),
+            cornerRadius = corner,
+        )
     }
 }
 
