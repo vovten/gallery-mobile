@@ -100,6 +100,8 @@ fun ViewerScreen(
     onOpenPlace: (String) -> Unit = {},
     /** The phone could not play the video — we ask the server to transcode it. */
     onVideoFix: (Long) -> Unit = {},
+    /** State of the light copy, polled while the viewer waits for it. */
+    onVideoFixState: suspend (Long) -> String = { "none" },
     /**
      * Editing the date by hand (admin only): (photo, "YYYY-MM-DDTHH:MM" or null, reset).
      * null — success, otherwise an error text for the dialog.
@@ -188,6 +190,7 @@ fun ViewerScreen(
                     onTap = { showInfo = !showInfo },
                     onPlayState = { videoPlaying = it },
                     onBroken = { onVideoFix(item.id) },
+                    onFixState = onVideoFixState,
                     // the buttons at the bottom live while the video is paused — we raise the bar above them
                     bottomPad = if (videoPlaying) 8.dp else 66.dp,
                 )

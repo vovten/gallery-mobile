@@ -1340,6 +1340,12 @@ class GalleryViewModel : ViewModel() {
         }
     }
 
+    /** State of the light copy: done / running / fail / none. */
+    suspend fun videoFixState(id: Long): String {
+        val r = repo ?: return "none"
+        return withContext(Dispatchers.IO) { r.videoFixState(id) }
+    }
+
     /** Notes of this photo. Empty when the server is unreachable: an empty list does not lie. */
     suspend fun photoNotes(photo: Photo): List<PhotoNote> {
         val r = repo ?: return emptyList()

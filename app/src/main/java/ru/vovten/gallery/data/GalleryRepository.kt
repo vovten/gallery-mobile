@@ -506,6 +506,20 @@ class GalleryRepository(private val context: Context) {
         }
     }
 
+    /**
+     * Transcoding state for the clip: done / running / fail / none. The viewer
+     * polls it while the server prepares a light copy, so playback starts on its
+     * own instead of asking the person to press "Retry".
+     */
+    suspend fun videoFixState(id: Long): String {
+        ensureAuth()?.let { return "fail" }
+        return try {
+            api.videoFixState(id).state ?: "none"
+        } catch (e: Exception) {
+            "none"
+        }
+    }
+
     /** Hide the file from everyone or bring it back (admin only). null — success. */
     suspend fun setHidden(
         id: Long,
